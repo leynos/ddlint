@@ -297,7 +297,7 @@ The ticket's own inventory was captured on content tree
 `6d7dd56f51452c0c55830396ba8d79d5031ae5db06a4721d60709c0b73ac3b15`. It is
 historical evidence only and does not validate any later tree.
 
-### Package verification, tree `65f1e651`
+### Package verification, tree `0e2c5ca8`
 
 Table 7. Package verification record.
 
@@ -349,7 +349,7 @@ Edits to this page after the recorded commit are documentation-only. The
 package route is bound to the tree above; the later documentation gates are
 recorded separately.
 
-### Resolved graph, tree `65f1e651`
+### Resolved graph, tree `0e2c5ca8`
 
 `Cargo.lock` is ignored, so the graph is captured rather than committed. The
 capture uses the pinned toolchain, the resolved lock, and the normal and build
