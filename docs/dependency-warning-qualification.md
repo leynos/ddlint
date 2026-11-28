@@ -141,10 +141,10 @@ Table 3. Diagnostics, sites, owners, and dispositions.
 
 | Crate            | Version  | Lint                                   | Count | Site (first of group)                                                     | Path and constraint                                   | Upstream owner                | Disposition                          |
 | ---------------- | -------- | -------------------------------------- | ----- | ------------------------------------------------------------------------- | ----------------------------------------------------- | ----------------------------- | ------------------------------------ |
-| `num-traits`     | `0.2.19` | `deprecated` (constants and modules)   | 365   | `src/bounds.rs:3`, `src/cast.rs:4`, `src/lib.rs:243`, `src/float.rs:803`  | direct dependency; `ddlint ^0.2`                      | `rust-num/num-traits`         | awaiting upstream release            |
+| `num-traits`     | `0.2.19` | `deprecated` (constants and modules)   | 365   | `src/bounds.rs:3`, `src/cast.rs:4`, `src/lib.rs:243`, `src/float.rs:803`  | direct dependency; `ddlint ^0.2`                      | `rust-num/num-traits`         | contribute upstream fix              |
 | `rayon`          | `1.12.0` | `unused_imports`                       | 44    | `src/iter/blocks.rs:1`, `src/iter/chain.rs:1`, `src/iter/empty.rs:1`      | direct dependency; `ddlint ^1.10`                     | `rayon-rs/rayon`              | awaiting upstream release            |
-| `rayon`          | `1.12.0` | `deprecated` (`fetch_update`)          | 4     | `src/iter/par_bridge.rs:113`, `src/iter/skip_any.rs:105`                  | direct dependency; `ddlint ^1.10`                     | `rayon-rs/rayon`              | awaiting upstream release            |
-| `num-integer`    | `0.1.47` | `deprecated` (constants and functions) | 42    | `src/roots.rs:259`, `src/lib.rs:512`                                      | `num-bigint -> num-integer`; `num-bigint ^0.1`        | `rust-num/num-integer`        | awaiting upstream release            |
+| `rayon`          | `1.12.0` | `deprecated` (`fetch_update`)          | 4     | `src/iter/par_bridge.rs:113`, `src/iter/skip_any.rs:105`                  | direct dependency; `ddlint ^1.10`                     | `rayon-rs/rayon`              | contribute upstream fix              |
+| `num-integer`    | `0.1.47` | `deprecated` (constants and functions) | 42    | `src/roots.rs:259`, `src/lib.rs:512`                                      | `num-bigint -> num-integer`; `num-bigint ^0.1`        | `rust-num/num-integer`        | contribute upstream fix              |
 | `memoffset`      | `0.9.1`  | `unexpected_cfgs`                      | 24    | `src/lib.rs:59`, `src/offset_of.rs:23`, `src/raw_field.rs:22`             | `rowan -> memoffset`; `rowan ^0.9`                    | `Gilnaa/memoffset`            | contribute upstream fix              |
 | `regex-syntax`   | `0.6.29` | `deprecated`                           | 9     | `src/ast/mod.rs:236`, `src/ast/parse.rs:1537`, `src/hir/interval.rs:5`    | `logos-codegen -> regex-syntax`; `logos-codegen ^0.6` | `rust-lang/regex`             | resolved by separate major migration |
 | `regex-syntax`   | `0.6.29` | `dead_code`, `noop_method_call`        | 2     | `src/hir/interval.rs:423`, `src/ast/parse.rs:379`                         | `logos-codegen -> regex-syntax`; `logos-codegen ^0.6` | `rust-lang/regex`             | resolved by separate major migration |
@@ -154,7 +154,7 @@ Table 3. Diagnostics, sites, owners, and dispositions.
 | `ahash`          | `0.8.15` | `unexpected_cfgs`, `dead_code`         | 4     | `src/fallback_hash.rs:236`, `src/random_state.rs:53`, `src/convert.rs:68` | `chumsky -> hashbrown -> ahash`; `hashbrown ^0.8.7`   | `tkaitchuck/aHash`            | contribute upstream fix              |
 | `hashbrown`      | `0.14.5` | `dead_code`                            | 2     | `src/raw/mod.rs:4442`, `src/raw/mod.rs:4447`                              | `chumsky` and `rowan -> hashbrown`                    | `rust-lang/hashbrown`         | awaiting upstream release            |
 | `allocator-api2` | `0.2.22` | `dangerous_implicit_autorefs`          | 0     | `src/stable/vec/mod.rs:1902` (fixed)                                      | `chumsky -> hashbrown -> allocator-api2`; `^0.2.9`    | `zakarumych/allocator-api2`   | fixed in-range                       |
-| `text-size`      | `1.1.1`  | `deprecated` (`std::u32`)              | 1     | `src/size.rs:8`                                                           | `rowan -> text-size`; `rowan ^1.1`                    | `rust-analyzer/text-size`     | awaiting upstream release            |
+| `text-size`      | `1.1.1`  | `deprecated` (`std::u32`)              | 1     | `src/size.rs:8`                                                           | `rowan -> text-size`; `rowan ^1.1`                    | `rust-analyzer/text-size`     | contribute upstream fix              |
 | `chumsky`        | `0.9.3`  | `mismatched_lifetime_syntaxes`         | 1     | `src/recursive.rs:31`                                                     | direct dependency; `ddlint ^0.9`                      | `zesterer/chumsky` (Codeberg) | resolved by separate major migration |
 
 The four largest groups are new since the ticket was written. They are
@@ -175,8 +175,10 @@ Table 4. Groups that appeared with the newer compiler.
 
 None of these has an in-range fix: `num-traits 0.2.19`, `rayon 1.12.0`,
 `num-integer 0.1.47`, and `text-size 1.1.1` are each the newest release in
-their line. Every one therefore carries "awaiting upstream release" rather than
-a waiver.
+their line. `num-traits`, `num-integer`, `text-size`, and the four `rayon`
+`fetch_update` diagnostics carry "contribute upstream fix". The 44 `rayon`
+unused imports are fixed by merged [PR 1306][rayon-1306], which postdates the
+`1.12.0` release, so they carry "awaiting upstream release".
 
 Neither the `rayon` nor the `num-traits` family is a `ddlint` defect: both are
 direct dependencies whose registry sources use constructs the compiler
@@ -187,7 +189,8 @@ Cargo's lint cap is not treated as a waiver anywhere in this table.
 
 ## Upstream ownership searches
 
-The exact-owner searches were run on 2026-10-28 and repeated on 2026-11-23.
+The exact-owner searches were run on 2026-10-28, repeated on 2026-11-23, and
+extended on 2026-11-28 for the four families the compiler date introduced.
 
 - `dtolnay/thiserror`: `mismatched_lifetime_syntaxes` and `"hiding a lifetime"`
   returned no issue or pull request.
@@ -207,6 +210,19 @@ The exact-owner searches were run on 2026-10-28 and repeated on 2026-11-23.
   archived on 2 April 2026.
 - `zakarumych/allocator-api2`: [issue 41][a2-41] and [PR 42][a2-42] are the
   existing coverage. `0.2.22`, published 2026-11-26, carries the one-line fix.
+- `rust-num/num-traits`: `deprecated` and `MAX MIN` found no report for these
+  deprecations. Next action: contribute the associated-constant replacements;
+  the owner action is not initiated by this qualification.
+- `rayon-rs/rayon`: `unused import plumbing` found [PR 1306][rayon-1306],
+  merged 2026-06-27, which fixes the 44 imports after the `1.12.0` release of
+  2026-04-14; the diagnostic clears on the next release.
+  `fetch_update deprecated` returned nothing, so those four need a contributed
+  fix.
+- `rust-num/num-integer`: `deprecated` and `min_value` found only the
+  unrelated `Integer::divides` deprecation, so a contributed fix is the next
+  action.
+- `rust-analyzer/text-size`: `deprecated` and `std::u32` found no matching
+  report, so a contributed fix is the next action.
 
 A zero-result search is not proof that no owner exists; it records what was
 searched and when.
@@ -495,16 +511,18 @@ The `+468` is not a dependency regression and must not be waived. It is the 469
 diagnostics the compiler date introduced across six crates, less the one
 `allocator-api2` diagnostic that `0.2.22` fixed. Four of the six (`num-traits`,
 `rayon`, `num-integer`, and `text-size`) are each at their newest in-range
-release and carry "awaiting upstream release". The other two are the 9
-`regex-syntax` and 4 `logos-codegen` additions, already covered by their
-separate major migrations. A compiler-date rollback would hide all of them
-again; that would be exactly the kind of suppression the ticket forbids.
+release and carry "contribute upstream fix", except the 44 `rayon` unused
+imports, which await the release carrying [PR 1306][rayon-1306]. The other two
+are the 9 `regex-syntax` and 4 `logos-codegen` additions, already covered by
+their separate major migrations. A compiler-date rollback would hide all of
+them again; that would be exactly the kind of suppression the ticket forbids.
 
 [ci-run]: https://github.com/leynos/ddlint/actions/runs/46193589555
 [issue-400]: https://github.com/leynos/ddlint/issues/400
 [a2-41]: https://github.com/zakarumych/allocator-api2/issues/41
 [a2-42]: https://github.com/zakarumych/allocator-api2/pull/42
 [ahash-269]: https://github.com/tkaitchuck/aHash/pull/269
+[rayon-1306]: https://github.com/rayon-rs/rayon/pull/1306
 [t-thiserror]: https://github.com/leynos/ddlint/issues/468
 [t-logos]: https://github.com/leynos/ddlint/issues/469
 [t-chumsky]: https://github.com/leynos/ddlint/issues/470
