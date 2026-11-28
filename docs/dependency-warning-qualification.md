@@ -29,11 +29,14 @@ No file outside `docs/` changes for the qualification itself. See
 
 ## Validation route
 
-The ticket's v6 route names ten commands, but its list was not supplied for
-this candidate. The reconstruction below records nine in order and does not
-identify the missing one; the qualification therefore covers these nine steps
-and makes no claim about the tenth. They run from the repository root in this
-order:
+The ticket's v6 route names ten commands and reports command and `tee` exit
+`0/0` for all ten on content tree `da7bde9cc360dcd598b00eecbaae7740239dd283`.
+Neither the ticket nor the owner supplied the command list; the issue names the
+count and the result, not the commands. This ledger therefore records the nine
+commands it can evidence, in order, and deliberately does not name a tenth: any
+name would be a guess, and the historical `0/0` result belongs to the earlier
+tree, not this candidate. The unidentified command is outside this
+qualification. The nine steps run from the repository root in this order:
 
 1. `make fmt`
 2. `make check-fmt`
