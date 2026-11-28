@@ -187,6 +187,47 @@ cannot be fixed from this repository.
 
 Cargo's lint cap is not treated as a waiver anywhere in this table.
 
+### Verbatim diagnostic messages
+
+The messages below are copied verbatim from `package.log` (Table 7); the counts
+and sites are in Table 3. Type-specific variants repeat the wording with a
+different type name.
+
+<!-- markdownlint-disable MD013 --><!-- Diagnostic messages stay intact for
+reviewability. -->
+
+```text
+num-traits: use of deprecated constant `core::usize::MAX`: replaced by the `MAX` associated constant on this type
+num-traits: use of deprecated module `core::u32`: all constants in this module replaced by associated constants on the type
+rayon: unused import: `super::plumbing::*`
+rayon: unused import: `crate::iter::plumbing::*`
+rayon: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
+num-integer: use of deprecated constant `core::u64::MAX`: replaced by the `MAX` associated constant on this type
+num-integer: use of deprecated associated function `core::num::<impl i8>::min_value`: replaced by the `MIN` associated constant on this type
+memoffset: unexpected `cfg` condition name: CFG (one per cfg name; see the Table 3 footnote)
+regex-syntax 0.6.29: use of deprecated module `std::u32`: all constants in this module replaced by associated constants on the type
+regex-syntax 0.6.29: use of deprecated constant `std::u32::MAX`: replaced by the `MAX` associated constant on this type
+regex-syntax 0.6.29: method `symmetric_difference` is never used
+regex-syntax 0.6.29: call to `.borrow()` on a reference in this situation does nothing
+thiserror-impl 1.0.69: hiding a lifetime that's elided elsewhere is confusing
+logos-codegen 0.13.0: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+logos-codegen 0.13.0: hiding a lifetime that's elided elsewhere is confusing
+ahash 0.8.15: unexpected `cfg` condition value: `128`
+ahash 0.8.15: unexpected `cfg` condition name: `fuzzing`
+ahash 0.8.15: methods `read_u128x2`, `read_u128x4`, `read_last_u16`, `read_last_u128x2`, and `read_last_u128x4` are never used
+hashbrown 0.14.5: struct `RawIterHash` is never constructed
+hashbrown 0.14.5: struct `RawIterHashInner` is never constructed
+text-size 1.1.1: use of deprecated module `std::u32`: all constants in this module replaced by associated constants on the type
+chumsky 0.9.3: hiding a lifetime that's elided elsewhere is confusing
+allocator-api2 0.2.21: implicit autoref creates a reference to the dereference of a raw pointer (baseline; no longer emitted)
+```
+
+<!-- markdownlint-enable MD013 -->
+
+The complete very verbose log is retained by the run owner and identified by
+the SHA-256 in Table 7. The ledger records every distinct message shape so a
+maintainer can match a diagnostic to a row without opening that file.
+
 ## Upstream ownership searches
 
 The exact-owner searches were run on 2026-10-28, repeated on 2026-11-23, and
