@@ -152,7 +152,7 @@ Table 3. Diagnostics, sites, owners, and dispositions.
 | `logos-codegen`  | `0.13.0` | `deprecated` (`usize::max_value`)      | 4     | `src/graph/meta.rs:85`, `src/graph/meta.rs:104`                           | `logos-derive -> logos-codegen`; `^0.13`              | `maciejhirsz/logos`           | resolved by separate major migration |
 | `logos-codegen`  | `0.13.0` | `mismatched_lifetime_syntaxes`         | 1     | `src/generator/tables.rs:25`                                              | `logos-derive -> logos-codegen`; `^0.13`              | `maciejhirsz/logos`           | resolved by separate major migration |
 | `ahash`          | `0.8.15` | `unexpected_cfgs`, `dead_code`         | 4     | `src/fallback_hash.rs:236`, `src/random_state.rs:53`, `src/convert.rs:68` | `chumsky -> hashbrown -> ahash`; `hashbrown ^0.8.7`   | `tkaitchuck/aHash`            | contribute upstream fix              |
-| `hashbrown`      | `0.14.5` | `dead_code`                            | 2     | `src/raw/mod.rs:4442`, `src/raw/mod.rs:4447`                              | `chumsky` and `rowan -> hashbrown`                    | `rust-lang/hashbrown`         | awaiting upstream release            |
+| `hashbrown`      | `0.14.5` | `dead_code`                            | 2     | `src/raw/mod.rs:4442`, `src/raw/mod.rs:4447`                              | `chumsky` and `rowan -> hashbrown`; both must move    | `rust-lang/hashbrown`         | resolved by separate major migration |
 | `allocator-api2` | `0.2.22` | `dangerous_implicit_autorefs`          | 0     | `src/stable/vec/mod.rs:1902` (fixed)                                      | `chumsky -> hashbrown -> allocator-api2`; `^0.2.9`    | `zakarumych/allocator-api2`   | fixed in-range                       |
 | `text-size`      | `1.1.1`  | `deprecated` (`std::u32`)              | 1     | `src/size.rs:8`                                                           | `rowan -> text-size`; `rowan ^1.1`                    | `rust-analyzer/text-size`     | contribute upstream fix              |
 | `chumsky`        | `0.9.3`  | `mismatched_lifetime_syntaxes`         | 1     | `src/recursive.rs:31`                                                     | direct dependency; `ddlint ^0.9`                      | `zesterer/chumsky` (Codeberg) | resolved by separate major migration |
@@ -198,7 +198,12 @@ extended on 2026-11-28 for the four families the compiler date introduced.
   request.
 - `rust-lang/hashbrown`: `RawIterHash` returned related iterator work but
   nothing about the `raw` feature gating producing dead code;
-  `"never constructed"` returned nothing.
+  `"never constructed"` returned nothing. `0.14.5` is the last `0.14` release
+  and its Unreleased section is empty, so no `0.14` patch will fix it. The site
+  is gone in `0.15` and later. Clearing it needs both holders to move off
+  `^0.14`: `chumsky 0.14` moves its own edge, but `rowan 0.17.0` and
+  `0.18.0-alpha.2` still require `hashbrown ^0.14.3`, so the
+  [rowan review][t-rowan] is the blocker.
 - `rust-lang/regex`: `symmetric_difference "never used"` returned nothing.
 - `Gilnaa/memoffset`: `rustc-check-cfg` over all issues and pull requests
   returned nothing. Issues were disabled when the ticket was written and are
