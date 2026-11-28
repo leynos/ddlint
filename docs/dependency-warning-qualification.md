@@ -255,17 +255,17 @@ picture, so no migration may be sold as a clean sweep.
 
 Table 6. Measured effect of each candidate migration.
 
-| Change                            | Measured effect on this inventory                                                                                                                          |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logos 0.13 -> 0.15.1`            | Removes both `regex-syntax 0.6.29` diagnostics and the `logos-codegen` lifetime diagnostic, but adds `lazy_static 1.5.1` with its own lifetime diagnostic. |
-| `logos 0.13 -> 0.16.1`            | Same three removals, but pulls `regex-automata 0.4` and `aho-corasick 1.1.5`, adding 5 warnings across those two crates.                                   |
-| `thiserror 1.0.69 -> 2.0.21`      | Removes all nine `thiserror-impl` diagnostics.                                                                                                             |
-| `chumsky 0.9.3 -> 0.13.0`         | Removes the `chumsky` lifetime diagnostic but adds one `unused_import` warning. Moves `hashbrown` to `0.15.5`.                                             |
-| `chumsky 0.9.3 -> 0.14.2`         | Same one-for-one trade, with `hashbrown 0.16.1`.                                                                                                           |
-| `rowan 0.17 -> 0.18.0-alpha.2`    | No effect; `0.18.0-alpha.2` still declares `hashbrown 0.14.3` and `memoffset 0.9`.                                                                         |
-| `hashbrown 0.14.5 -> 0.17.2`      | Removes the two `hashbrown` diagnostics, but still resolves `allocator-api2 0.2.22` transitively and cannot help while `rowan` pins `0.14.3`.              |
-| `allocator-api2 0.2.21 -> 0.2.22` | Fixed in range: the one-line fix is published on the `0.2` line, so the caret resolution clears the diagnostic with no consumer change.                    |
-| `memoffset 0.9.1`                 | Unchanged; `0.9.1` is the newest release and `rowan 0.18.0-alpha.2` still requires `0.9`.                                                                  |
+| Change                            | Measured effect on this inventory                                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logos 0.13 -> 0.15.1`            | Removes both `regex-syntax 0.6.29` diagnostics and the `logos-codegen` lifetime diagnostic, but adds `lazy_static 1.5.1` with its own lifetime diagnostic.                                                    |
+| `logos 0.13 -> 0.16.1`            | Same three removals, but pulls `regex-automata 0.4` and `aho-corasick 1.1.5`, adding 5 warnings across those two crates.                                                                                      |
+| `thiserror 1.0.69 -> 2.0.21`      | Removes all nine `thiserror-impl` diagnostics.                                                                                                                                                                |
+| `chumsky 0.9.3 -> 0.13.0`         | Removes the `chumsky` lifetime diagnostic but adds one `unused_import` warning. Moves `hashbrown` to `0.15.5`.                                                                                                |
+| `chumsky 0.9.3 -> 0.14.2`         | Same one-for-one trade, with `hashbrown 0.16.1`.                                                                                                                                                              |
+| `rowan 0.17 -> 0.18.0-alpha.2`    | No effect; `0.18.0-alpha.2` still declares `hashbrown 0.14.3` and `memoffset 0.9`.                                                                                                                            |
+| `hashbrown 0.14.5 -> 0.17.2`      | The two `hashbrown` diagnostics clear only after both `chumsky` and `rowan` leave `0.14`; changing `hashbrown` alone cannot help while `rowan` pins `0.14.3`, and `allocator-api2 0.2.22` remains transitive. |
+| `allocator-api2 0.2.21 -> 0.2.22` | Fixed in range: the one-line fix is published on the `0.2` line, so the caret resolution clears the diagnostic with no consumer change.                                                                       |
+| `memoffset 0.9.1`                 | Unchanged; `0.9.1` is the newest release and `rowan 0.18.0-alpha.2` still requires `0.9`.                                                                                                                     |
 
 A scratch consumer built from `chumsky 0.14.2`, `logos 0.16.1`,
 `thiserror 2.0.21`, `rowan 0.18.0-alpha.2`, `hashbrown 0.17.2`,
