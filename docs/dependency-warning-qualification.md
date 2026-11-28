@@ -145,7 +145,7 @@ Table 3. Diagnostics, sites, owners, and dispositions.
 | `rayon`          | `1.12.0` | `unused_imports`                       | 44    | `src/iter/blocks.rs:1`, `src/iter/chain.rs:1`, `src/iter/empty.rs:1`      | direct dependency; `ddlint ^1.10`                     | `rayon-rs/rayon`              | awaiting upstream release            |
 | `rayon`          | `1.12.0` | `deprecated` (`fetch_update`)          | 4     | `src/iter/par_bridge.rs:113`, `src/iter/skip_any.rs:105`                  | direct dependency; `ddlint ^1.10`                     | `rayon-rs/rayon`              | contribute upstream fix              |
 | `num-integer`    | `0.1.47` | `deprecated` (constants and functions) | 42    | `src/roots.rs:259`, `src/lib.rs:512`                                      | `num-bigint -> num-integer`; `num-bigint ^0.1`        | `rust-num/num-integer`        | contribute upstream fix              |
-| `memoffset`      | `0.9.1`  | `unexpected_cfgs`                      | 24    | `src/lib.rs:59`, `src/offset_of.rs:23`, `src/raw_field.rs:22`             | `rowan -> memoffset`; `rowan ^0.9`                    | `Gilnaa/memoffset`            | contribute upstream fix              |
+| `memoffset`      | `0.9.1`  | `unexpected_cfgs`[^memoffset-cfgs]     | 24    | `src/lib.rs:59`, `src/offset_of.rs:23`, `src/raw_field.rs:22`             | `rowan -> memoffset`; `rowan ^0.9`                    | `Gilnaa/memoffset`            | contribute upstream fix              |
 | `regex-syntax`   | `0.6.29` | `deprecated`                           | 9     | `src/ast/mod.rs:236`, `src/ast/parse.rs:1537`, `src/hir/interval.rs:5`    | `logos-codegen -> regex-syntax`; `logos-codegen ^0.6` | `rust-lang/regex`             | resolved by separate major migration |
 | `regex-syntax`   | `0.6.29` | `dead_code`, `noop_method_call`        | 2     | `src/hir/interval.rs:423`, `src/ast/parse.rs:379`                         | `logos-codegen -> regex-syntax`; `logos-codegen ^0.6` | `rust-lang/regex`             | resolved by separate major migration |
 | `thiserror-impl` | `1.0.69` | `mismatched_lifetime_syntaxes`         | 9     | `src/attr.rs:48`, `src/prop.rs:7`                                         | `thiserror -> thiserror-impl`; `=1.0.69`              | `dtolnay/thiserror`           | resolved by separate major migration |
@@ -187,6 +187,11 @@ cannot be fixed from this repository.
 
 Cargo's lint cap is not treated as a waiver anywhere in this table.
 
+[^memoffset-cfgs]: The 24 `memoffset` diagnostics are seven distinct
+messages, counted per cfg name in the package log: `allow_clippy` (6),
+`stable_offset_of` (6), `tuple_ty` (4), `stable_const` (2), `raw_ref_macros`
+(2), `maybe_uninit` (2), and `doctests` (2).
+
 ### Verbatim diagnostic messages
 
 The messages below are copied verbatim from `package.log` (Table 7); the counts
@@ -204,7 +209,13 @@ rayon: unused import: `crate::iter::plumbing::*`
 rayon: use of deprecated method `std::sync::atomic::Atomic::<usize>::fetch_update`: renamed to `try_update` for consistency
 num-integer: use of deprecated constant `core::u64::MAX`: replaced by the `MAX` associated constant on this type
 num-integer: use of deprecated associated function `core::num::<impl i8>::min_value`: replaced by the `MIN` associated constant on this type
-memoffset: unexpected `cfg` condition name: CFG (one per cfg name; see the Table 3 footnote)
+memoffset: unexpected `cfg` condition name: `allow_clippy` (6)
+memoffset: unexpected `cfg` condition name: `stable_offset_of` (6)
+memoffset: unexpected `cfg` condition name: `tuple_ty` (4)
+memoffset: unexpected `cfg` condition name: `stable_const` (2)
+memoffset: unexpected `cfg` condition name: `raw_ref_macros` (2)
+memoffset: unexpected `cfg` condition name: `maybe_uninit` (2)
+memoffset: unexpected `cfg` condition name: `doctests` (2)
 regex-syntax 0.6.29: use of deprecated module `std::u32`: all constants in this module replaced by associated constants on the type
 regex-syntax 0.6.29: use of deprecated constant `std::u32::MAX`: replaced by the `MAX` associated constant on this type
 regex-syntax 0.6.29: method `symmetric_difference` is never used
