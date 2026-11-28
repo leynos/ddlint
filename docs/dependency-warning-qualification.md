@@ -102,8 +102,8 @@ Table 2. Resolved versions and the constraint edges that pin them.
 
 | Crate            | Resolved | Constraint that admits it                                           | Dependency path                                                                         |
 | ---------------- | -------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `allocator-api2` | `0.2.21` | `hashbrown 0.14.5` requires `0.2.9`                                 | `ddlint -> chumsky 0.9.3 -> hashbrown 0.14.5 -> allocator-api2`                         |
-| `ahash`          | `0.8.13` | `hashbrown 0.14.5` requires `0.8.7`                                 | `ddlint -> chumsky 0.9.3 -> hashbrown 0.14.5 -> ahash` (via `hashbrown` defaults)       |
+| `allocator-api2` | `0.2.22` | `hashbrown 0.14.5` requires `0.2.9`                                 | `ddlint -> chumsky 0.9.3 -> hashbrown 0.14.5 -> allocator-api2`                         |
+| `ahash`          | `0.8.15` | `hashbrown 0.14.5` requires `0.8.7`                                 | `ddlint -> chumsky 0.9.3 -> hashbrown 0.14.5 -> ahash` (via `hashbrown` defaults)       |
 | `hashbrown`      | `0.14.5` | `chumsky 0.9.3` requires `0.14.2`; `rowan 0.17.0` requires `0.14.3` | `ddlint -> chumsky 0.9.3 / rowan 0.17.0 -> hashbrown`                                   |
 | `memoffset`      | `0.9.1`  | `rowan 0.17.0` requires `0.9`                                       | `ddlint -> rowan 0.17.0 -> memoffset`                                                   |
 | `regex-syntax`   | `0.6.29` | `logos-codegen 0.13.0` requires `0.6`                               | `ddlint -> logos 0.13.0 -> logos-derive 0.13.0 -> logos-codegen 0.13.0 -> regex-syntax` |
@@ -112,16 +112,17 @@ Table 2. Resolved versions and the constraint edges that pin them.
 | `thiserror-impl` | `1.0.69` | `thiserror 1.0.69` requires `1.0.69`                                | `ddlint -> thiserror 1.0.69 -> thiserror-impl`                                          |
 
 Three observations follow from the constraint column. First, the fresh
-resolution selects the newest release in every caret range. `ahash 0.8.13`
-(2026-11-23) is newer than the `0.8.12` the ticket recorded, but it leaves all
-four `ahash` diagnostics in place; `chumsky`, `logos`, `hashbrown 0.14`,
-`memoffset`, `regex-syntax 0.6`, `allocator-api2 0.2`, and `thiserror 1.x` are
-already at the newest release in their lines. Second, several crates are pinned
-indirectly: `memoffset` and `regex-syntax 0.6` cannot move without a `rowan` or
-`logos` change. Third, `hashbrown 0.14.5` has two independent holders.
-`chumsky 0.9.3` is one, but `rowan 0.17.0` requires `hashbrown ^0.14.3` on its
-own, so a Chumsky migration alone does not remove that edge. This matters for
-the `hashbrown` and `ahash` rows below.
+resolution selects the newest release in every caret range. `allocator-api2`
+resolves to `0.2.22`, published on 2026-11-26, whose one-line fix clears its
+diagnostic. `ahash 0.8.15` (2026-11-28) still leaves all four `ahash`
+diagnostics in place; `chumsky`, `logos`, `hashbrown 0.14`, `memoffset`,
+`regex-syntax 0.6`, and `thiserror 1.x` are already at the newest release in
+their lines. Second, several crates are pinned indirectly: `memoffset` and
+`regex-syntax 0.6` cannot move without a `rowan` or `logos` change. Third,
+`hashbrown 0.14.5` has two independent holders. `chumsky 0.9.3` is one, but
+`rowan 0.17.0` requires `hashbrown ^0.14.3` on its own, so a Chumsky migration
+alone does not remove that edge. This matters for the `hashbrown` and `ahash`
+rows below.
 
 ## Diagnostics and dispositions
 
@@ -150,9 +151,9 @@ Table 3. Diagnostics, sites, owners, and dispositions.
 | `thiserror-impl` | `1.0.69` | `mismatched_lifetime_syntaxes`         | 9     | `src/attr.rs:48`, `src/prop.rs:7`                                         | `thiserror -> thiserror-impl`; `=1.0.69`              | `dtolnay/thiserror`           | resolved by separate major migration |
 | `logos-codegen`  | `0.13.0` | `deprecated` (`usize::max_value`)      | 4     | `src/graph/meta.rs:85`, `src/graph/meta.rs:104`                           | `logos-derive -> logos-codegen`; `^0.13`              | `maciejhirsz/logos`           | resolved by separate major migration |
 | `logos-codegen`  | `0.13.0` | `mismatched_lifetime_syntaxes`         | 1     | `src/generator/tables.rs:25`                                              | `logos-derive -> logos-codegen`; `^0.13`              | `maciejhirsz/logos`           | resolved by separate major migration |
-| `ahash`          | `0.8.13` | `unexpected_cfgs`, `dead_code`         | 4     | `src/fallback_hash.rs:179`, `src/random_state.rs:57`, `src/convert.rs:67` | `chumsky -> hashbrown -> ahash`; `hashbrown ^0.8.7`   | `tkaitchuck/aHash`            | contribute upstream fix              |
+| `ahash`          | `0.8.15` | `unexpected_cfgs`, `dead_code`         | 4     | `src/fallback_hash.rs:236`, `src/random_state.rs:53`, `src/convert.rs:68` | `chumsky -> hashbrown -> ahash`; `hashbrown ^0.8.7`   | `tkaitchuck/aHash`            | contribute upstream fix              |
 | `hashbrown`      | `0.14.5` | `dead_code`                            | 2     | `src/raw/mod.rs:4442`, `src/raw/mod.rs:4447`                              | `chumsky` and `rowan -> hashbrown`                    | `rust-lang/hashbrown`         | awaiting upstream release            |
-| `allocator-api2` | `0.2.21` | `dangerous_implicit_autorefs`          | 1     | `src/stable/vec/mod.rs:1902`                                              | `chumsky -> hashbrown -> allocator-api2`; `^0.2.9`    | `zakarumych/allocator-api2`   | awaiting upstream release            |
+| `allocator-api2` | `0.2.22` | `dangerous_implicit_autorefs`          | 0     | `src/stable/vec/mod.rs:1902` (fixed)                                      | `chumsky -> hashbrown -> allocator-api2`; `^0.2.9`    | `zakarumych/allocator-api2`   | fixed in-range                       |
 | `text-size`      | `1.1.1`  | `deprecated` (`std::u32`)              | 1     | `src/size.rs:8`                                                           | `rowan -> text-size`; `rowan ^1.1`                    | `rust-analyzer/text-size`     | awaiting upstream release            |
 | `chumsky`        | `0.9.3`  | `mismatched_lifetime_syntaxes`         | 1     | `src/recursive.rs:31`                                                     | direct dependency; `ddlint ^0.9`                      | `zesterer/chumsky` (Codeberg) | resolved by separate major migration |
 
@@ -205,7 +206,7 @@ The exact-owner searches were run on 2026-10-28 and repeated on 2026-11-23.
   returned zero open, closed, or all results. The GitHub repository was
   archived on 2 April 2026.
 - `zakarumych/allocator-api2`: [issue 41][a2-41] and [PR 42][a2-42] are the
-  existing coverage; no `0.2.x` backport request existed before this update.
+  existing coverage. `0.2.22`, published 2026-11-26, carries the one-line fix.
 
 A zero-result search is not proof that no owner exists; it records what was
 searched and when.
@@ -233,25 +234,26 @@ picture, so no migration may be sold as a clean sweep.
 
 Table 6. Measured effect of each candidate migration.
 
-| Change                           | Measured effect on this inventory                                                                                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logos 0.13 -> 0.15.1`           | Removes both `regex-syntax 0.6.29` diagnostics and the `logos-codegen` lifetime diagnostic, but adds `lazy_static 1.5.1` with its own lifetime diagnostic. |
-| `logos 0.13 -> 0.16.1`           | Same three removals, but pulls `regex-automata 0.4` and `aho-corasick 1.1.5`, adding 5 warnings across those two crates.                                   |
-| `thiserror 1.0.69 -> 2.0.21`     | Removes all nine `thiserror-impl` diagnostics.                                                                                                             |
-| `chumsky 0.9.3 -> 0.13.0`        | Removes the `chumsky` lifetime diagnostic but adds one `unused_import` warning. Moves `hashbrown` to `0.15.5`.                                             |
-| `chumsky 0.9.3 -> 0.14.2`        | Same one-for-one trade, with `hashbrown 0.16.1`.                                                                                                           |
-| `rowan 0.17 -> 0.18.0-alpha.2`   | No effect; `0.18.0-alpha.2` still declares `hashbrown 0.14.3` and `memoffset 0.9`.                                                                         |
-| `hashbrown 0.14.5 -> 0.17.2`     | Removes the two `hashbrown` diagnostics, but still resolves `allocator-api2 0.2.21` transitively and cannot help while `rowan` pins `0.14.3`.              |
-| `allocator-api2 0.2.21 -> 0.4.0` | Removes the diagnostic at the `0.4.0` source site, but stays outside `hashbrown`'s `^0.2.9`, so it cannot be resolved by the consumer.                     |
-| `memoffset 0.9.1`                | Unchanged; `0.9.1` is the newest release and `rowan 0.18.0-alpha.2` still requires `0.9`.                                                                  |
+| Change                            | Measured effect on this inventory                                                                                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logos 0.13 -> 0.15.1`            | Removes both `regex-syntax 0.6.29` diagnostics and the `logos-codegen` lifetime diagnostic, but adds `lazy_static 1.5.1` with its own lifetime diagnostic. |
+| `logos 0.13 -> 0.16.1`            | Same three removals, but pulls `regex-automata 0.4` and `aho-corasick 1.1.5`, adding 5 warnings across those two crates.                                   |
+| `thiserror 1.0.69 -> 2.0.21`      | Removes all nine `thiserror-impl` diagnostics.                                                                                                             |
+| `chumsky 0.9.3 -> 0.13.0`         | Removes the `chumsky` lifetime diagnostic but adds one `unused_import` warning. Moves `hashbrown` to `0.15.5`.                                             |
+| `chumsky 0.9.3 -> 0.14.2`         | Same one-for-one trade, with `hashbrown 0.16.1`.                                                                                                           |
+| `rowan 0.17 -> 0.18.0-alpha.2`    | No effect; `0.18.0-alpha.2` still declares `hashbrown 0.14.3` and `memoffset 0.9`.                                                                         |
+| `hashbrown 0.14.5 -> 0.17.2`      | Removes the two `hashbrown` diagnostics, but still resolves `allocator-api2 0.2.22` transitively and cannot help while `rowan` pins `0.14.3`.              |
+| `allocator-api2 0.2.21 -> 0.2.22` | Fixed in range: the one-line fix is published on the `0.2` line, so the caret resolution clears the diagnostic with no consumer change.                    |
+| `memoffset 0.9.1`                 | Unchanged; `0.9.1` is the newest release and `rowan 0.18.0-alpha.2` still requires `0.9`.                                                                  |
 
 A scratch consumer built from `chumsky 0.14.2`, `logos 0.16.1`,
 `thiserror 2.0.21`, `rowan 0.18.0-alpha.2`, `hashbrown 0.17.2`,
 `allocator-api2 0.4.0`, and `memoffset 0.9.1` reported 33 diagnostics across
 six crates: fewer than 44, but with different owners, and still carrying
-`allocator-api2 0.2.21`, `hashbrown 0.14.5`, and `memoffset 0.9.1` through
-`rowan`. That is a migration problem to be reviewed on its own terms, not a
-warning-cleanup that can be smuggled into this ticket.
+`allocator-api2 0.2.21` (the probe predates the `0.2.22` release),
+`hashbrown 0.14.5`, and `memoffset 0.9.1` through `rowan`. That is a migration
+problem to be reviewed on its own terms, not a warning-cleanup that can be
+smuggled into this ticket.
 
 ## Consumer changes
 
@@ -266,12 +268,14 @@ ticket requires to be reviewed separately.
 
 ## Upstream contacts
 
-No upstream issue or pull request was opened by this qualification. The
-dispositions are recorded above with the contact that already exists for each:
+No upstream issue or pull request was opened by this qualification. One comment
+was posted on the existing `allocator-api2` thread, and `0.2.22` then shipped
+the fix; no further external contact was made. The dispositions are recorded
+above with the contact that already exists for each:
 
-- `allocator-api2`: [issue 41][a2-41] and [PR 42][a2-42] already cover the
-  defect; the remaining ask is a `0.2.x` release, recorded as a comment on that
-  thread rather than a new report: [issue comment 7109286384][a2-comment].
+- `allocator-api2`: resolved in range by `0.2.22` (2026-11-26), which carries
+  the one-line fix from [PR 42][a2-42]. The request was recorded as a comment
+  on [issue 41][a2-41] before the release; no further external contact was made.
 - `ahash`: no existing owner, so a fix is to be contributed.
 - `memoffset`: issues are enabled again as of 2026-11-23, but no fix or pull
   request exists and the repository has been dormant since 2024-03-26. An issue
@@ -297,15 +301,15 @@ historical evidence only and does not validate any later tree.
 
 Table 7. Package verification record.
 
-| Field                 | Value                                                              |
-| --------------------- | ------------------------------------------------------------------ |
-| Commit                | `a108de736d6de44819186ae73eebdc62145b4b22`                         |
-| Content tree          | `65f1e6519cd2acb94ee1770f16a00b516aa4cf91`                         |
-| Package command       | `RUSTFLAGS="-D warnings" cargo package -p ddlint -vv`              |
-| Command exit          | `0`                                                                |
-| `tee` exit            | `0`                                                                |
-| `package.log` SHA-256 | `9cd7bbcada15bf507bd199892153ca8e6414b3c104c05c9c244ef6cbc81326d7` |
-| Declared warnings     | `513`                                                              |
+| Field                 | Value                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| Commit                | `1bf8c7590249ac0c12d5720c1758cddab1f19fea`                                           |
+| Content tree          | `0e2c5ca8a8d64f541cd5c01b9bb861740157cd44`                                           |
+| Package command       | `env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS="-D warnings" cargo package -p ddlint -vv` |
+| Command exit          | `0`                                                                                  |
+| `tee` exit            | `0`                                                                                  |
+| `package.log` SHA-256 | `f687d8eeacf26d7e712b8ae3b48ad9dce1c62f598d6c020058295e48e8290825`                   |
+| Declared warnings     | `512`                                                                                |
 
 `CARGO_ENCODED_RUSTFLAGS` was unset in the shell that produced this record; the
 documented form clears it explicitly so the denial cannot be dropped by an
@@ -333,14 +337,13 @@ Table 8. Warnings per crate.
 | `logos-codegen`  | 5        |
 | `ahash`          | 4        |
 | `hashbrown`      | 2        |
-| `allocator-api2` | 1        |
 | `text-size`      | 1        |
 | `chumsky`        | 1        |
-| **Total**        | **513**  |
+| **Total**        | **512**  |
 
 Attribution note: `cargo` builds crates in parallel and interleaves their
 diagnostics. Attribution here comes from each diagnostic's own `-->` path,
-which reconciles to the same 513 the toolchain declares.
+which reconciles to the same 512 the toolchain declares.
 
 Edits to this page after the recorded commit are documentation-only. The
 package route is bound to the tree above; the later documentation gates are
@@ -360,14 +363,14 @@ Table 9. Resolved-graph capture record.
 
 | Field          | Value                                                              |
 | -------------- | ------------------------------------------------------------------ |
-| Content tree   | `65f1e6519cd2acb94ee1770f16a00b516aa4cf91`                         |
+| Content tree   | `0e2c5ca8a8d64f541cd5c01b9bb861740157cd44`                         |
 | Command exit   | `0`                                                                |
 | `tee` exit     | `0`                                                                |
 | Output lines   | `273`                                                              |
-| SHA-256 digest | `2cee172f4ebf84c065b2ff67bb6b2378d4f5c35b3c0fd07473b8eeae849ae0ff` |
+| SHA-256 digest | `33f666ef491e812c3417dabf277175f689d235f78fc4e25d8d490441517f5737` |
 
 The capture resolves the twelve crates in Table 8, including
-`allocator-api2 0.2.21`, `ahash 0.8.13`, `hashbrown 0.14.5`, `memoffset 0.9.1`,
+`allocator-api2 0.2.22`, `ahash 0.8.15`, `hashbrown 0.14.5`, `memoffset 0.9.1`,
 `regex-syntax 0.6.29`, `text-size 1.1.1`, `chumsky 0.9.3`,
 `logos-codegen 0.13.0`, and `thiserror-impl 1.0.69`.
 
@@ -385,7 +388,7 @@ names, because `main` moved the pin while this work was in progress. Merging
 was unavoidable: the branch conflicted with `main`, and a conflicting pull
 request runs no CI at all.
 
-The compiler change is the reason the inventory grew from 44 to 513. The newer
+The compiler change is the reason the inventory grew from 44 to 512. The newer
 compiler enables deprecation diagnostics the older one did not report, so the
 two numbers measure different compilers rather than a regression in `ddlint` or
 its dependencies. Table 4 separates the groups that appeared with the newer
@@ -453,9 +456,10 @@ Table 11. CI step results for run `45337172520`.
 ## Differences from the baseline
 
 The ticket's baseline is 44 warnings across eight crates on
-`nightly-2025-09-16`. The current candidate reports 513 across twelve crates on
-`nightly-2026-11-09`. The difference is almost entirely the compiler date, which
-`main` moved while this work was in progress.
+`nightly-2025-09-16`. The current candidate reports 512 across eleven crates on
+`nightly-2026-11-09`; a twelfth, `allocator-api2`, now emits none. The
+difference is almost entirely the compiler date, which `main` moved while this
+work was in progress.
 
 Table 12. Baseline versus current candidate.
 
@@ -468,20 +472,22 @@ Table 12. Baseline versus current candidate.
 | `regex-syntax`   | 2        | 11      | +9       | newer compiler's `deprecated` lints     |
 | `thiserror-impl` | 9        | 9       | 0        | unchanged                               |
 | `logos-codegen`  | 1        | 5       | +4       | newer compiler's `deprecated` lints     |
-| `ahash`          | 4        | 4       | 0        | `0.8.13` moves the sites; no net change |
+| `ahash`          | 4        | 4       | 0        | `0.8.15` moves the sites; no net change |
 | `hashbrown`      | 2        | 2       | 0        | unchanged                               |
-| `allocator-api2` | 1        | 1       | 0        | unchanged                               |
+| `allocator-api2` | 1        | 0       | -1       | fixed in `0.2.22`                       |
 | `text-size`      | —        | 1       | +1       | newer compiler's `deprecated` lint      |
 | `chumsky`        | 1        | 1       | 0        | unchanged                               |
-| **Total**        | **44**   | **513** | **+469** | compiler date                           |
+| **Total**        | **44**   | **512** | **+468** | compiler date and `0.2.22`              |
 
-Every original group survives at the same count. `ahash` resolves to `0.8.13`
-(2026-11-23), which registers `vaes` and moves the three sites, but leaves the
-`128` condition value, the `fuzzing` condition name, and the dead-code methods
-in place, so its four diagnostics are unchanged in number.
+Every original group survives at the same count except `allocator-api2`, whose
+single diagnostic is fixed in range. `ahash` resolves to `0.8.15` (2026-11-28),
+which moves the sites but leaves the `128` condition value, the `fuzzing`
+condition name, and the dead-code methods in place, so its four diagnostics are
+unchanged in number.
 
-The `+469` is not a dependency regression and must not be waived. It is
-recorded as 469 diagnostics across six crates. Four of them (`num-traits`,
+The `+468` is not a dependency regression and must not be waived. It is the 469
+diagnostics the compiler date introduced across six crates, less the one
+`allocator-api2` diagnostic that `0.2.22` fixed. Four of the six (`num-traits`,
 `rayon`, `num-integer`, and `text-size`) are each at their newest in-range
 release and carry "awaiting upstream release". The other two are the 9
 `regex-syntax` and 4 `logos-codegen` additions, already covered by their
@@ -492,7 +498,6 @@ again; that would be exactly the kind of suppression the ticket forbids.
 [issue-400]: https://github.com/leynos/ddlint/issues/400
 [a2-41]: https://github.com/zakarumych/allocator-api2/issues/41
 [a2-42]: https://github.com/zakarumych/allocator-api2/pull/42
-[a2-comment]: https://github.com/zakarumych/allocator-api2/issues/41#issuecomment-7109286384
 [ahash-269]: https://github.com/tkaitchuck/aHash/pull/269
 [t-thiserror]: https://github.com/leynos/ddlint/issues/468
 [t-logos]: https://github.com/leynos/ddlint/issues/469
