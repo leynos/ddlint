@@ -369,10 +369,10 @@ Table 9. Resolved-graph capture record.
 | Output lines   | `273`                                                              |
 | SHA-256 digest | `33f666ef491e812c3417dabf277175f689d235f78fc4e25d8d490441517f5737` |
 
-The capture resolves the twelve crates in Table 8, including
-`allocator-api2 0.2.22`, `ahash 0.8.15`, `hashbrown 0.14.5`, `memoffset 0.9.1`,
-`regex-syntax 0.6.29`, `text-size 1.1.1`, `chumsky 0.9.3`,
-`logos-codegen 0.13.0`, and `thiserror-impl 1.0.69`.
+The capture resolves the eleven warning-producing crates in Table 8, plus
+`allocator-api2 0.2.22`, which emits none. The set includes `ahash 0.8.15`,
+`hashbrown 0.14.5`, `memoffset 0.9.1`, `regex-syntax 0.6.29`, `text-size 1.1.1`,
+`chumsky 0.9.3`, `logos-codegen 0.13.0`, and `thiserror-impl 1.0.69`.
 
 This is point-in-time evidence, not a reproducible guarantee. `Cargo.lock` is
 ignored, so a later registry index could select a different caret-compatible
@@ -424,24 +424,30 @@ recorded per step.
   `65f1e6519cd2acb94ee1770f16a00b516aa4cf91`, exit `0`.
 - Step 2, `make check-fmt`: local run on the same tree, exit `0`. The CI
   `Format` step also runs this target.
-- Step 3, `make typecheck`: local run, exit `0`.
-- Step 4, `make lint`: local run, exit `0`. The CI `Lint` step also runs this
-  target, including the rolling Whitaker suite.
+- Step 3, `make typecheck`: local run on content tree
+  `65f1e6519cd2acb94ee1770f16a00b516aa4cf91`, exit `0`. That tree is
+  code-identical to the package tree `0e2c5ca8`; only documentation differs.
+- Step 4, `make lint`: local run on the same tree, exit `0`. The CI `Lint`
+  step also runs this target, including the rolling Whitaker suite.
 - Step 5, `make test`: the local run was stopped by the harness time limit
   while the trybuild user-interface suite was still running. The CI `Test` step
   runs `make test` on the same content and succeeded, and that is the recorded
   result. The interruption is not a test failure.
-- Step 6, `make markdownlint`: local run, exit `0`. The CI `Lint Markdown`
-  step runs the markdownlint action directly rather than this target.
-- Step 7, `make nixie`: local run, exit `0`. No CI step runs this target.
+- Step 6, `make markdownlint`: local run on content tree
+  `65f1e6519cd2acb94ee1770f16a00b516aa4cf91`, exit `0`, and re-run after each
+  later documentation edit. The CI `Lint Markdown` step runs the markdownlint
+  action directly rather than this target and re-validates each pushed commit.
+- Step 7, `make nixie`: local run on the same tree, exit `0`, and re-run after
+  each later documentation edit. No CI step runs this target.
 
 The CI run below is the external, immutable reference for the steps CI runs.
-Run [45337172520][ci-run] on commit `8cd46985c9a7f95796174746c72842627636a9bc`
-completed seven steps successfully. It does not cover `make nixie`, the
+Run [46193589555][ci-run] on commit `db4812abd02cad8ac87dee5d2dbf3774a0eb1fbc`
+completed seven steps successfully. Later documentation-only commits are
+re-validated by their own CI runs. The run does not cover `make nixie`, the
 resolved-graph capture, or package verification; those rely on their own
 records above.
 
-Table 11. CI step results for run `45337172520`.
+Table 11. CI step results for run `46193589555`.
 
 | Step                              | Conclusion |
 | --------------------------------- | ---------- |
@@ -494,7 +500,7 @@ release and carry "awaiting upstream release". The other two are the 9
 separate major migrations. A compiler-date rollback would hide all of them
 again; that would be exactly the kind of suppression the ticket forbids.
 
-[ci-run]: https://github.com/leynos/ddlint/actions/runs/45337172520
+[ci-run]: https://github.com/leynos/ddlint/actions/runs/46193589555
 [issue-400]: https://github.com/leynos/ddlint/issues/400
 [a2-41]: https://github.com/zakarumych/allocator-api2/issues/41
 [a2-42]: https://github.com/zakarumych/allocator-api2/pull/42
