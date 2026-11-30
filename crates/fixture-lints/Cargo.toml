@@ -15,7 +15,7 @@ quote = "1.0"
 syn = { version = "3.0.9", features = ["full"] }
 
 [dev-dependencies]
-rstest = "0.28"
+rstest = "0.29"
 
 [lints]
 workspace = true
