@@ -33,7 +33,7 @@ test-support = []
 
 [dev-dependencies]
 fixture-lints = { path = "crates/fixture-lints" }
-rstest = "0.28"
+rstest = "0.29"
 rstest-bdd = "0.6.0"
 rstest-bdd-macros = "0.6.0"
 insta = "1.47.2"
