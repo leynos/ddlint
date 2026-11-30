@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (redesigned for the upstream-fidelity policy; awaiting approval)
+Status: READY (D5, D9, D10, and D11 approved 2026-11-30; D7 awaiting
+confirmation)
 
 Branch: `2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders`
 
@@ -14,176 +15,214 @@ Roadmap item: `2.6.9` in `docs/roadmap.md`.
 ## Purpose / big picture
 
 `ddlint` lints programs written for VMware's Differential Datalog (DDlog). Its
-span scanner finds declarations in the token stream and reports most
-declaration errors; typed accessors over the concrete syntax tree (CST) then
-expose each declaration to lint rules.
+*span scanner* splits the token stream into declarations and reports most
+declaration errors. *Accessors* are typed wrappers over the concrete syntax
+tree (CST) that expose each declaration to lint rules. The project treats any
+difference from upstream DDlog as a bug (`AGENTS.md`, "Upstream fidelity").
 
-A DDlog relation may declare a primary key. Upstream reads the clause as
-`primary key`, one parenthesized *binder* (a lowercase variable standing for
-the row), and a required expression that computes the key from that row:
+A relation may declare a primary key. Upstream reads the clause as
+`primary key`, one parenthesized *binder* (a lowercase variable naming the
+row), and a required expression that computes the key:
 
 ```haskell
 key_expr = withPos $ KeyExpr nopos <$> (parens varIdent) <*> expr
 ```
 
-ddlint accepts three forms that upstream rejects: a capitalized binder, several
-binders, and no expression. After this change each reports `D-REL-007`:
+ddlint accepts three forms that upstream rejects: a capitalized binder, more
+than one binder, and no expression. After this change, each reports `D-REL-007`
+and the relation is not exposed:
 
 ```ddlog
 input relation A(x: u32) primary key (x) x.id    // accepted
 input relation B(x: u32) primary key (Foo) Foo.x // D-REL-007 at Foo
-input relation C(a: u32) primary key (a, b) a    // D-REL-007 at (
-input relation D(x: u32) primary key (x)         // D-REL-007 at )
+input relation C(a: u32) primary key (a, b) a    // D-REL-007 at the key's (
+input relation D(x: u32) primary key (x)         // D-REL-007 at the key's )
 ```
 
-Import aliases need the opposite correction. The specification requires a
-lowercase alias, but upstream accepts any case and a scoped path, and an
-upstream program uses `import tinyset as TS`. ddlint will accept
-`import foo as Baz` and `import foo as a::b`, and `Import::alias()` will return
-the whole alias.
+A rejected clause also stops leaking tokens to the rule scanner, so each line
+above produces exactly one error. Today, rejected keys produce a second,
+uncoded error.
+
+Imports change the other way. Upstream accepts an alias of any case and a
+scoped alias (`import tinyset as TS`), and rejects malformed imports. ddlint
+does the opposite: it truncates `import foo as a::b` to the alias `a` and
+silently accepts `import foo as`, `import foo as type`, and `import foo::`.
+After this change, ddlint accepts the upstream forms, returns the full alias,
+and rejects the malformed ones.
 
 ## Constraints
 
-- Implementation begins only after explicit user approval.
 - Upstream DDlog at commit `ca5ded823dc2c01bc33aac44e526c12d2fed03a6` is the
-  authority. No intentional superset or subset is recorded.
-- Violations reuse `D-REL-007` and its canonical message. No new code or
-  message is added.
-- ddlint is unreleased. Callers and tests change together; there are no shims,
-  migration diagnostics, migration-guide entries, or breaking-change framing.
-- Authorized public API change: `PrimaryKey` exposes `binder()` and a
-  non-optional `expression()`; `binders()` and `binder_names()` are removed.
-- No dependency, configuration, build, or CI change.
-- Source files stay at or below 400 lines; every module starts with `//!`;
-  Whitaker's macro-aware cognitive complexity limit is 9. Test assertions carry
-  diagnostics. Production code does not use `expect`.
+  authority. Record no intentional superset or subset.
+- Violations reuse `D-REL-007` and its canonical message. Malformed imports use
+  the existing uncoded import-scanner errors. Add no new codes.
+- ddlint is unreleased. Change callers and tests together. Add no shims,
+  migration diagnostics, or breaking-change framing.
+- The only authorized public API change: `PrimaryKey` exposes `binder()` and
+  non-optional `expression()`, and drops `binders()` and `binder_names()`.
+  `expression()` stays a `const fn` (`tests/ui/const_api_pass.rs` compiles it).
+- No change to dependencies, configuration, build, or CI.
+- Keep each source file at or below 400 lines and start every module with
+  `//!`. Whitaker's macro-aware cognitive-complexity limit is 9. Production
+  code must not use `expect`. Every assertion carries a message.
 - Do not edit completed ExecPlans.
-- Out of scope: transformer declarations (2.6.16), where keys may be placed
-  (2.6.17), and `;` at statement level (2.6.10).
+- Out of scope, each scheduled: transformers (2.6.16), key placement (2.6.17),
+  grammar-driven expression extent (2.6.18), reserved words (2.6.19), the
+  required relation kind (2.6.20), and statement-level `;` (2.6.10).
 
 ## Tolerances (exception triggers)
 
-Compare with `git merge-base HEAD origin/main`, excluding `docs/execplans/`.
-Count net lines (additions minus deletions) with `git diff --numstat`. Enforce
-each category independently. Code is `*.rs`, `*.dl`, and `*.feature`;
-configuration is Cargo, Make, CI, and lint settings; documentation is other
-Markdown. Files under `proptest-regressions/` are excluded but must be reviewed.
+Measure against `git merge-base HEAD origin/main`, excluding `docs/execplans/`,
+as net lines (additions minus deletions) from `git diff --numstat`. Enforce
+each category separately:
 
-- Code: stop beyond 44 files or 1,400 net lines in total, of which `EP-M3` and
-  `EP-M4` together may use at most 10 files and 250 lines.
-- Documentation: stop beyond 15 files or 400 net lines.
-- Configuration: stop on any change.
-- Public API: stop if more than the authorized change is needed.
-- Scanner: the recovery change in `D11` is authorized by approval of this plan.
-  Stop if statement-boundary, `;`, or rule-scanner grammar must also change.
-- Gates: stop after three unsuccessful fix rounds.
-- Time: stop if a milestone exceeds four active hours.
-- Ambiguity: stop if evidence challenges a decision below.
+- Code (`*.rs`, `*.feature`, `*.dl`): stop beyond 48 files or 1,500 lines.
+  `EP-M3` and `EP-M4` together may use at most 10 files and 300 lines.
+- Documentation (other Markdown): stop beyond 16 files or 450 lines.
+- Configuration (Cargo, Make, CI, lint settings): stop on any change.
+- Files under `proptest-regressions/` are excluded from the counts. Review
+  them.
 
-Budget rationale: a review counted 36 to 40 code files. Twenty-five mention
-`primary key`, of which about five need no edit; scanner recovery adds
-`span_scanner.rs`, `parser/mod.rs`, and `relations/mod.rs`; imports add three,
-consolidation two, and new modules and tests about six. Multi-binder and
-expression-less strategies and the `INV-TERM` fixtures need restructuring, not
-one-for-one edits. Plan 2.6.6.1 set 1,100 net Rust lines and finished at 2,062;
-2.6.8 set 1,600 and finished at 3,120. Both overran on tests. `EP-M3` and
-`EP-M4` are independent and may be delivered as separate pull requests.
+Stop also if:
+
+- more than the authorized API change is needed;
+- recovery needs anything beyond `D11`, or rule-scanner grammar must change;
+- a gate still fails after three fix rounds;
+- a milestone exceeds four active hours; or
+- evidence contradicts a decision below.
+
+Budget basis: the inventory under `Context and orientation` names about 21
+existing code files to change. Recovery adds three, imports three,
+consolidation two, and new modules and tests about seven, about 36 in all. Two
+earlier plans overran on test volume: 2.6.6.1 budgeted 1,100 lines and used
+2,062; 2.6.8 budgeted 1,600 and used 3,120. `EP-M3` and `EP-M4` are independent
+and may ship as separate pull requests.
 
 ## Risks
 
-- Duplicate diagnostics. A rejected or recoverable clause leaks tokens into the
-  rule scanner, which reports a second, uncoded error. Confirmed by the `EP-M0`
-  probe for already rejected forms. Severity: high. Likelihood: certain without
-  `D11`.
-- Expression on a later line. Upstream ignores newlines; ddlint reads an
-  expression only on the same line as `)`. Requiring one would reject valid
-  input unless the search crosses newlines (`D5`). Severity: medium.
-  Likelihood: high without `D5`.
-- Fixture migration hides a regression. Severity: medium. Likelihood: medium.
-  Migrate in its own commit, changing only key text and expected values.
+- **Fixture migration hides a regression.** Severity: medium. Likelihood:
+  medium. Mitigation: migrate in a separate commit that changes only key text,
+  expected values, and test-helper signatures.
+- **Recovery change disturbs other relation diagnostics.** Severity: medium.
+  Likelihood: low. Mitigation: the existing `D-REL-001` to `D-REL-008` tests and
+  `tests/parser_observability.rs` must pass with only the planned span changes.
+- **The `D5` heuristic wrongly rejects valid upstream programs.** Severity:
+  low. Likelihood: low; no upstream corpus file is affected. Mitigation: the
+  register entry and roadmap 2.6.18 list every known case.
 
 ## Progress
 
-Times are commit times in UTC, taken from git.
+Times come from git commits (UTC) or, without a commit, the date.
 
 - [x] (2026-11-23 17:17Z) Reconnaissance and first draft committed.
 - [x] (2026-11-23 17:34Z) First expert review applied.
-- [x] (2026-11-24) User set the upstream-fidelity policy; plan redesigned from
-  the upstream source.
-- [ ] Plan approved by the user.
-- [x] (2026-11-24) `EP-M0` first probe run during planning: go. Remaining rows
-  are listed under `EP-M0`.
-- [ ] `EP-M1` align the clause and accessor.
-- [ ] `EP-M2` property and fault evidence.
-- [ ] `EP-M3` align import aliases.
-- [ ] `EP-M4` consolidate case predicates.
+- [x] (2026-11-24) Upstream-fidelity policy set; plan rebuilt from upstream
+  source and reviewed again.
+- [x] (2026-11-24, 2026-11-30) `EP-M0` probes complete. See
+      `Artefacts and notes`.
+- [x] (2026-11-30) User approved `D5`, `D9`, `D10`, and `D11`. `D10` was
+  approved on condition it matches upstream; it does.
+- [ ] `D7` confirmed by the user.
+- [ ] `EP-M1` recovery, clause contract, accessor, and migration.
+- [ ] `EP-M2` property, enumeration, and seeded-fault evidence.
+- [ ] `EP-M3` imports.
+- [ ] `EP-M4` case-predicate consolidation.
 - [ ] `EP-M5` documentation and closure.
 
 ## Surprises & discoveries
 
-- All 16 keys in the 126 upstream `.dl` files use one lowercase binder and an
-  expression. None puts the expression on a later line than `)`, though the
-  grammar permits it.
-- Upstream uses an uppercase alias, `tinyset as TS`. No upstream import ends in
-  `;`, and upstream has no top-level `;`.
-- `_` is reserved upstream, as in ddlint, so `primary key (_)` is malformed.
+- Every key in the 126 upstream `.dl` files (16 in total) has one lowercase
+  binder and an expression on the same line. One upstream import uses an
+  uppercase alias (`tinyset as TS`). No upstream import ends in `;`.
+- `src/parser/tests/parser.rs`, `programs.rs`, and `specs.rs` are never
+  compiled: `parser.rs` declares the other two, and no module declares
+  `parser.rs`. Their fixtures include an internal relation with a compound key
+  that `parse_ok` would reject. This plan leaves them unchanged (`D12`).
+- Keyword binders diverge from upstream. ddlint rejects `(index)` and `(on)`,
+  which upstream accepts. It accepts `(string)`, which upstream reserves. Both
+  fall to 2.6.19.
+- `R(x: u32) primary key (x) x.id` has no kind keyword. ddlint treats it as an
+  internal relation and reports `D-REL-006`. Upstream does not recognize it as
+  a relation declaration at all (2.6.20).
 - `examples/primary_key_and_index.dl` puts a key on a bracket-bodied relation.
-  Upstream accepts that placement, but ddlint's scanner reports `D-REL-004`
-  (2.6.17). The file is not otherwise valid upstream: it uses `type`.
-- Upstream `Validate.hs` lines 274 to 277 reject keys on non-`input` relations,
-  streams, and multisets. ddlint enforces only the first.
-- Upstream transformer names are `ucScopedIdentifier`, with typed `->` outputs.
-  Register item 12 and roadmap item 2.6.5 implemented the opposite.
-- Corrections to earlier drafts of this plan: `Progress` times were invented;
-  upstream quotations came from an LLM-extracted page rather than the source;
-  the scanner's control flow was misdescribed; requested `googletest` and
-  `pretty_assertions` usage was missing; and the claim that length-7
-  enumeration exceeded the automaton bound was wrong (six plus six states needs
-  length 10). One seeded fault also targeted a test that could not detect it.
-  The redesign removes the automaton argument.
-
-- Reserved words differ: upstream does not reserve `index` or `on`, and does
-  reserve `string`, so ddlint treats `(index) index.id` and `(string) string`
-  wrongly (2.6.19). Upstream also requires a relation kind keyword (2.6.20).
+  Upstream accepts that placement; ddlint reports `D-REL-004` (2.6.17). The
+  file is not valid upstream in any case, because it uses `type`.
+- Upstream transformer names are uppercase, and their outputs are typed and
+  follow `->`. Register item 12 and roadmap item 2.6.5 implemented the reverse
+  (2.6.16).
+- Earlier drafts of this plan contained errors, now corrected. Progress times
+  were invented. Upstream was quoted from an LLM extraction rather than the
+  source. The scanner's control flow was misdescribed. Requested test libraries
+  were omitted. An automaton bound was miscalculated: six plus six states needs
+  length 10, not 7.
 
 ## Decision log
 
-- D1. Match `key_expr` exactly: one `LcName` binder, then a required expression.
-  Rejected: enforcing case alone, which would preserve two known deviations in
-  the same production. User policy, 2026-11-24.
-- D2. Reuse `D-REL-007` for all three forms. The span identifies the fault.
-- D3. Anchor at the binder when the group holds exactly one identifier of the
-  wrong case; at `(` for any other malformed group, as now; and at `)` when the
-  expression is missing.
-- D4. Represent the contract in the type: one binder and one expression.
-  Rejected: keeping a vector and an option that can never vary.
-- D5. One token predicate decides whether an expression starts at the next
-  significant token. It is missing at end of input, `;`, `:-`, `.`, `,`, a
-  closing delimiter, a binary operator, `#`, or a reserved word that cannot
-  start an expression. On a later line it is also missing for `&`, `for`,
-  `function`, `index`, an identifier followed by `in`, and a path whose last
-  segment is uppercase, because each can start a declaration or rule. Remaining
-  defects, all scheduled as 2.6.18: later-line expressions starting with those
-  tokens, expressions continued across a newline, and rules whose head is a
-  lowercase-led path.
-- D6. Import aliases follow `modname`: any case, optionally scoped.
-- D7. Use no Verus or Kani; see `Formal verification decision`. Requires user
-  approval.
-- D8. One crate-private `ident_case` module owns `is_lc_name` and `is_uc_name`.
-- D9. Transformer alignment is decided (user, 2026-11-24). It replaces a
-  different production, scanner, and accessor, so it is delivered as 2.6.16.
-- D10. A malformed clause reports `D-REL-007` whatever the relation's role or
-  body, as malformed lists already do. Upstream parses before it validates
-  roles. This reverses the first review's `D10`: a capitalized binder on an
-  `output` relation changes from `D-REL-006`, with the relation exposed, to
-  `D-REL-007`, with it dropped. It also avoids a two-stage verdict.
+- D1. Match `key_expr` exactly: one `LcName` binder and a required expression.
+  The upstream-fidelity policy requires this (user, 2026-11-24).
+- D2. Report all three new rejections with `D-REL-007`. The span identifies
+  which fault occurred.
+- D3. Anchor the diagnostic:
+  - at the binder, when the group holds exactly one identifier of the wrong
+    case;
+  - at the key's `(`, for any other malformed group (as today);
+  - at the key's `)`, when the expression is missing.
+- D4. Model the contract in the type: one binder and one expression. Rejected:
+  keeping a vector and an `Option` whose sizes no longer vary.
+- D5 (approved 2026-11-30). After the key's `)`, find the next significant
+  token, skipping whitespace and comments. If a newline appears in any token
+  skipped (including inside a block comment), the token is on a *later line*.
+  - **Can start an expression** (upstream `term` and prefix operators):
+    `T_IDENT`, `T_NUMBER`, `T_STRING`, `T_APOSTROPHE`, `T_LPAREN`, `T_LBRACE`,
+    `T_LBRACKET`, `T_PIPE`, `T_MINUS`, `T_TILDE`, `T_AMP`, and the keywords
+    `K_UNDERSCORE`, `K_TRUE`, `K_FALSE`, `K_MATCH`, `K_IF`, `K_FOR`, `K_VAR`,
+    `K_CONTINUE`, `K_BREAK`, `K_RETURN`, `K_FUNCTION`, and `K_NOT`. `K_INDEX`
+    and `K_ON` are identifiers upstream, so they count too.
+  - **Excluded on a later line**, because each can start a declaration or rule:
+    `T_AMP`, `K_FOR`, `K_FUNCTION`, `K_INDEX`, an identifier followed by `in`,
+    and an identifier or `::` path whose last segment starts with an uppercase
+    letter.
+  - If no permitted token starts an expression, the expression is missing. The
+    expression is consumed as today: up to a depth-zero `;` or a token that
+    contains a newline.
+  - Known defects, all scheduled for repair in 2.6.18:
+    - a valid later-line expression that starts with an excluded token is
+      rejected;
+    - an undelimited expression that continues across a newline is truncated;
+    - a block comment containing a newline cuts the expression short.
+- D6. Import aliases follow upstream `modname`: any case, optionally scoped.
+  The whole import must be consumed; trailing `::`, a bare `as`, and a keyword
+  alias are errors.
+- D7 (awaiting confirmation). Use no Verus or Kani; see
+  `Formal verification decision`.
+- D8. One crate-private module, `src/parser/ident_case.rs`, owns `is_lc_name`
+  and `is_uc_name`.
+- D9 (approved 2026-11-30). Transformer alignment ships as 2.6.16, not here.
+- D10 (approved 2026-11-30; condition verified). A malformed clause reports
+  `D-REL-007` whatever the relation's role or body, and the relation is not
+  exposed. This matches upstream:
+  - `parseDatalogString` (`Parse.hs` lines 61 to 65) throws on any parse
+    failure;
+  - `parseDatalogProgram` (`Module.hs` line 178) calls it before any
+    validation; and
+  - the role check ("Only input relations can be declared with a primary key",
+    `Validate.hs` lines 274 to 275) therefore runs only for well-formed keys.
 
-- D11. Recover without leaking tokens. A rejected or recoverable clause skips to
-  a computed clause end, or to the line end if its group is unbalanced, and
-  `collect_relation_spans` returns the skipped range. That range is excluded
-  from rule and top-level `for` scanning. Rejected: filtering duplicate
-  diagnostics afterwards, which leaves phantom rules and relations. This widens
-  scope and requires user approval.
+  `D-REL-006` keeps that validation role for well-formed keys.
+- D11 (approved 2026-11-30). Recovery must not leak tokens.
+  - A rejected clause resumes at the end of the line containing the furthest
+    clause token: the group's `)` if it is balanced, otherwise the error
+    position.
+  - For a recoverable relation (`D-REL-004` or `D-REL-006`), the range from the
+    body end to the recovery end is likewise skipped.
+  - The relation scanner returns every skipped range. Rule scanning and
+    top-level `for` scanning exclude these ranges; CST building does not, so it
+    creates no node for them.
+  - Rejected alternative: deduplicating diagnostics afterwards, which leaves
+    phantom rules.
+- D12. Leave the three uncompiled test files unchanged; no milestone edits,
+  revives, or deletes them. Reviving them would bring in failures unrelated to
+  2.6.9.
 
 ## Outcomes & retrospective
 
@@ -191,243 +230,379 @@ Not started.
 
 ## Context and orientation
 
-Inspected at `main` commit `d8343aec` plus this branch's documentation. Find
-symbols with `grep -rn '<symbol>' src tests`.
+Base: `main` at commit `d8343aec`, merged into this branch. Find symbols with
+`grep -rn '<symbol>' src tests`.
 
-`parse_relation_suffix` in `src/parser/span_scanners/relations/suffix.rs`
-checks for a bracket-wrapped clause (`D-REL-008`), a bracket body
-(`D-REL-004`), and a non-`input` role (`D-REL-006`). The last two call
-`parse_primary_key_clause(...)?` first, so a malformed clause already wins.
-`parse_primary_key_clause` checks the group with `is_binder_identifier_list`,
-which reads token kinds only, then reads an optional expression using
-`next_token_is_same_line_expression` and `consume_opaque_primary_key_expr`. The
-latter stops at a depth-zero `;` or newline.
+**Scanner.** `collect_relation_spans` (in
+`src/parser/span_scanners/relations/mod.rs`) calls `handle_candidate`. On `Ok`,
+it records `start..parsed.end` and skips to `parsed.recovery_end`. On `Err`, it
+calls `st.skip_line()`, which ends at the line where the declaration *starts*.
 
-`src/parser/ast/relation/primary_key/clause.rs` re-tokenizes the suffix and
-parses binders with `primary_key_clause` in
-`src/parser/ast/parse_utils/relation.rs`. No production code outside this
-module calls `binders()` or `binder_names()`.
+`parse_relation_suffix` (`relations/suffix.rs`) checks for D-REL-008, then
+D-REL-004, then D-REL-006. The D-REL-004 and D-REL-006 branches call
+`parse_primary_key_clause(...)?`, so a malformed clause already wins.
+`parse_primary_key_clause` validates the group with `is_binder_identifier_list`
+(token kinds only). It reads an optional expression with
+`next_token_is_same_line_expression` and `consume_opaque_primary_key_expr`.
 
-`src/parser/span_scanners/imports.rs` reads a one-identifier alias with no end
-anchor. `Import::alias()` in `src/parser/ast/import.rs` returns the first
-identifier after `as`.
+`src/parser/span_scanner.rs` merges non-rule spans in
+`NonRuleScanResults::merged_for_rule_scanning`. `src/parser/mod.rs` builds
+`top_level_for_exclusions` from `ParsedSpans`
+(`src/parser/cst_builder/spans/mod.rs`).
 
-Private case helpers exist in `span_scanners/transformers.rs`,
-`pattern/mod.rs`, and `expression/qualified.rs`, all under `src/parser/`.
+**Accessor.** `src/parser/ast/relation/primary_key/clause.rs` constructs
+`PrimaryKey` from:
 
-Tests use `rstest` 0.28, `rstest-bdd` 0.6, `googletest` 0.14, `proptest` 1.6,
-`insta` 1.47, and `pretty_assertions` 1.4. The `cli/` crate does not call the
-parser, so `ddlint::parse` is the end-to-end boundary.
+- `parse_binder_list`, which uses `primary_key_clause` in
+  `src/parser/ast/parse_utils/relation.rs` (the `primary`/`key`/`(` prefix and
+  the list);
+- `binder_group_close`; and
+- `expression_after`, which accepts any non-trivia tail.
 
-Relevant documents: the syntax specification, sections 2.2, 5.2, and 5.5; the
-conformance register, items 12 and 13; `docs/parser-implementation-notes.md`;
-`docs/ddlint-design.md`; `docs/users-guide.md`; `docs/developers-guide.md`;
-ADR-0002; `docs/building-an-error-recovering-parser-with-chumsky.md`;
-`docs/rust-parser-testing-comprehensive-guide.md`;
-`docs/rust-testing-with-rstest-fixtures.md`; and
-`docs/complexity-antipatterns-and-refactoring-strategies.md`. Skills:
-`execplans`, `rust-router`, `rust-unit-testing`, `proptest`,
-`rust-verification`, `hexagonal-architecture`, and `codegraph-mcp`. The case
-and binder policies are pure functions; scanner and accessor adapt to them.
+**Imports.** `src/parser/span_scanners/imports.rs` parses `import`, a
+`::`-separated path, and an optional single-identifier alias. Neither the path
+nor the alias is anchored at its end. `Import::alias()`
+(`src/parser/ast/import.rs`) returns the first identifier after `as`.
+
+**Case helpers.** Private case checks live in
+`src/parser/span_scanners/transformers.rs`, `src/parser/pattern/mod.rs`, and
+`src/parser/expression/qualified.rs`.
+
+**Migration inventory** (verified 2026-11-30; uncompiled files excluded):
+
+- Key text to change, in each case adding an expression or reducing to one
+  binder:
+  - `primary_key/mod.rs` and `relation/mod.rs` doctests;
+  - `primary_key/tests.rs`, including its inline snapshot;
+  - `relation/tests.rs`, `cst_builder/tree.rs`, `span_scanners/tests/mod.rs`;
+  - `tests/cst_integration.rs`, `tests/relations/mod.rs`,
+    `tests/relations/fixtures.rs`, `tests/relation_terminators.rs`;
+  - `tests/relation_form_grammar.rs` and `docs/users-guide.md`.
+- API callers: `clause.rs`, `primary_key/mod.rs`, `parse_utils/relation.rs`,
+  `tests/helpers.rs` (`owned_binder_names`), `relation_primary_key_props.rs`,
+  `relation_proptest.rs`, `relation_terminators.rs`,
+  `tests/relation_primary_key_bdd.rs`, and `tests/relation_form_grammar.rs`.
+- Strategies:
+  - `KeyClass::WithoutExpression` and `KeyClass::MultiBinder`, with their
+    entries in `VALID_CLASSES` (`relation_primary_key_strategies.rs`);
+  - `GeneratedPrimaryKey::Compound` (`relation_proptest.rs`);
+  - the multi-binder lists used by the invalid-mutation and independence
+    strategies.
+
+  Silent-pass guards in `relation_primary_key_props.rs` (`if let Some` and
+  `let ... else { return Ok(()) }` on `expression()`) become unconditional.
+  Delete the regression seeds that encode compound binders (in
+  `proptest-regressions/`).
+- BDD: in `tests/features/relation_primary_key.feature`, the list-form scenario
+  becomes a rejection. The terminator scenario gains an expression
+  (`(x) x.id; output relation S(x: u32)`). The output-relation scenario gains
+  an expression and keeps `D-REL-006`.
+
+**Tooling.** `rstest` 0.28, `rstest-bdd` 0.6, `googletest` 0.14, `proptest` 1.6,
+`insta` 1.47, and `pretty_assertions` 1.4. `ddlint::parse` is the end-to-end
+boundary; the `cli/` crate does not call the parser. Where a test uses both
+`googletest` and `rstest`, `#[gtest]` sits above `#[rstest]` and the test
+returns `googletest::Result<()>` (`docs/developers-guide.md`).
+
+**References.**
+
+- Documents: the syntax specification, sections 2.2, 2.3, 5.2, and 5.5; the
+  conformance register, items 12 and 13; `docs/parser-implementation-notes.md`;
+  `docs/ddlint-design.md`; `docs/users-guide.md`; `docs/developers-guide.md`;
+  ADR-0002; `docs/building-an-error-recovering-parser-with-chumsky.md`;
+  `docs/rust-parser-testing-comprehensive-guide.md`;
+  `docs/rust-testing-with-rstest-fixtures.md`; and
+  `docs/complexity-antipatterns-and-refactoring-strategies.md`.
+- Skills: `execplans`, `rust-router`, `rust-unit-testing`, `proptest`,
+  `rust-verification`, and `hexagonal-architecture`. The case and clause
+  policies are pure functions, and the scanner and accessor are adapters over
+  them.
 
 ## Conformance basis
 
-No Terms of Reference exists. The basis is roadmap 2.6.9, specification
-sections 2.2, 5.2, and 5.5, register item 13, ADR-0002, and upstream `Parse.hs`
-lines 110 to 121, 146, 149, 287 to 289, and 334 to 360.
+There is no Terms of Reference document. The basis is:
+
+- roadmap item 2.6.9;
+- the syntax specification, sections 2.2, 5.2, and 5.5;
+- register item 13 and ADR-0002;
+- upstream `Parse.hs` lines 61 to 65, 110 to 121, 146, 149, 287 to 289, and
+  334 to 360;
+- upstream `Module.hs` line 178 and `Validate.hs` lines 274 to 277.
+
+Requirements:
 
 - `REQ-BINDER`: exactly one `LcName` binder.
-- `REQ-EXPR`: an expression is required.
+- `REQ-EXPR`: a required expression.
 - `REQ-AGREE`: scanner and accessor accept the same clauses.
-- `REQ-ALIAS`: aliases follow `modname`.
-- `REQ-DOCS`: live documents state the upstream contract.
+- `REQ-RECOVER`: exactly one error per rejected clause, and no token leaks.
+- `REQ-ALIAS`: imports follow `imprt`/`modname`.
+- `REQ-DOCS`: documentation states the upstream contract.
 
 ```plaintext
-Parse.hs key_expr -> spec 5.5 -> REQ-BINDER, REQ-EXPR -> EP-M1 -> primary_key_clause_contract
-ADR-0002 INV-AGREE -> REQ-AGREE -> EP-M1, EP-M2 -> scanner_and_accessor_agree
-Parse.hs modname -> spec 5.2 -> REQ-ALIAS -> EP-M3 -> imports::alias_forms
+Parse.hs key_expr -> spec 5.5 -> REQ-BINDER, REQ-EXPR -> EP-M1 -> primary_key_contract
+ADR-0002 INV-AGREE -> REQ-AGREE -> EP-M1, EP-M2 -> clause_agreement_with_labels
+D11 -> REQ-RECOVER -> EP-M1 -> rejected_clause_does_not_leak
+Parse.hs imprt, modname -> spec 5.2 -> REQ-ALIAS -> EP-M3 -> import_forms
 ```
 
-ADR-0002's amendment describes compound binders and an optional expression.
-Approval of this plan authorizes a dated superseding amendment.
+Approval of this plan authorizes a dated amendment to ADR-0002 that supersedes
+its compound-binder and optional-expression text.
 
 ## Verification plan
 
 ### Abstract model
 
-Let `g` be the non-trivia tokens in the binder group and `e` the first
-significant token after it. `LC(t)` means `t` matches
+Let `g` be the significant tokens in the key's group, and `e` the next
+significant token after the key's `)`. `LC(t)` means `t` matches
 `^(_|[a-z])[A-Za-z0-9_]*$`.
 
 ```plaintext
-Binder(g) = Ok(t)     if g = [T_IDENT t] and LC(t)
-          = NonLc(t)  if g = [T_IDENT t] and not LC(t)
-          = Malformed otherwise
-Clause    = accepted  iff Binder(g) = Ok and e can start an expression (D5)
+Binder(g) = Ok(t)        if g = [T_IDENT t] and LC(t)
+          = NonLc(t)     if g = [T_IDENT t] and not LC(t)
+          = Malformed    otherwise
+Expr(e)   = Present      if e is a permitted start under D5
+          = Missing      otherwise
+Clause    = accepted     iff Binder(g) = Ok and Expr(e) = Present
 ```
 
-The group must be balanced; an unclosed group keeps its current diagnostic.
+An unbalanced group keeps its existing `unclosed ')'` error.
 
 ### Invariants, lemma, and axioms
 
 - `INV-BINDER`: every exposed binder satisfies `LC`.
-- `INV-EXPR`: every exposed key has expression text. The text may still fail
-  `parse()`, so ADR-0002 `INV-INDEP` holds for accepted clauses.
-- `INV-AGREE`: scanner and accessor accept the same clauses.
-- `INV-ONE`: a rejected clause yields exactly one entry in `errors()` of any
-  kind, no relation, no rule, and no phantom declaration; the next declaration
-  on a later line survives.
-- `INV-ALIAS`: `alias()` returns the full alias in any case.
-- `INV-REFAC`: consolidation changes no classification.
-- `L-LEX`: for text matching `[A-Za-z_][A-Za-z0-9_]*`, `LC` is equivalent to a
-  first character that is `_` or ASCII lowercase.
-- `AXIOM-LEXER`: `T_IDENT` is that pattern minus keywords and `_`.
+- `INV-EXPR`: every exposed key has expression text. That text may still fail
+  `PrimaryKeyExpression::parse()`, so ADR-0002 `INV-INDEP` continues to hold.
+- `INV-AGREE`: the scanner and the accessor accept exactly the same clauses.
+- `INV-ONE`: a rejected clause yields exactly one entry in `errors()` (of any
+  kind), no relation, no rule or phantom declaration from its tokens, and the
+  next declaration on a later line survives. A declaration that follows a `;`
+  on the same line is skipped (statement-level `;` is 2.6.10).
+- `INV-ALIAS`: `alias()` returns the full alias, in any case. Each malformed
+  import yields one error and no import, and the next line survives.
+- `INV-REFAC`: consolidating the case helpers changes no classification.
+- `L-LEX`: for text matching `[A-Za-z_][A-Za-z0-9_]*`, `LC` holds exactly when
+  the first character is `_` or ASCII lowercase.
+- `AXIOM-LEXER`: `T_IDENT` is that pattern, excluding keywords and `_`.
 - `AXIOM-UPSTREAM`: the pinned source defines the language. Upstream's `lower`
-  and `letter` are Unicode-aware; ddlint's lexer is ASCII-only. That deviation
-  belongs to the lexer and is recorded in the register.
+  and `letter` are Unicode-aware, while ddlint's lexer is ASCII-only. That
+  lexer deviation goes in the register.
 
 ### Methods per obligation
 
-- Contract (`INV-BINDER`, `INV-EXPR`, `INV-ONE`): an `rstest` table through
-  `ddlint::parse`, using `googletest` matchers for diagnostics and
-  `pretty_assertions` for values, plus one inline `insta` snapshot of code,
-  span, and text. Accepted rows: `(row) row.id`, `(_x) _x`, `(rowId) rowId.k`,
-  an expression on the next line, `primary key` on its own line, and comments
-  inside the group. Rejected rows: `(Foo) Foo.x`, `(a, b) a`, `(x,) x`, `() x`,
-  `(_) x`, `(type) x`, `(Self) x`, no expression at end of file, no expression
-  before a keyword declaration, and before a rule. Each rejected row asserts
-  the entire `errors()` slice (length, code, byte span) and the complete
-  relation and rule lists, and has a later-line declaration that must survive.
-  Existing helpers filter to `D-REL-007` text and would miss the rule scanner's
-  uncoded errors. Add rows for a second-line clause, `&Rel(x) :- …`,
-  `x in Rel`, a same-line `input relation` in place of an expression, and an
-  accepted `(key) key.id`. `output` and bracket rows pin `D10`.
-- Binder function: enumerate all sequences up to length four over `a`, `_b`,
-  `Cd`, comma, comment, `_`, and `type` (2,801 cases) against an oracle built
-  from the symbols' labels. The function's result depends only on the first two
-  non-trivia tokens, so this covers every case of that shape; review confirms
-  the final code keeps that shape.
-- Agreement: a `proptest` over labelled clauses compares the scanner, and the
-  accessor on hand-built CSTs, each with the label. Comparing them only with
-  each other would be vacuous because they share code. Names are kept only when
-  they lex to one `T_IDENT`; a deterministic run asserts that each class occurs.
-- `L-LEX` and `INV-REFAC`: labelled `proptest` cases in `ident_case`; existing
-  transformer, pattern, and qualified-call tests stay unchanged.
-- Aliases: an `rstest` table for `baz`, `Baz`, `_baz`, `a::b`, `A::b`, and the
-  malformed `a::`, bare `as`, `as type`, and module path `foo::`. Each
-  malformed row gives one error and no import, and the next line survives.
-- End to end: the BDD feature and one `parse_with_observer` row.
-- Non-vacuity: temporarily ignore case, accept two binders, skip the expression
-  check, remove the accessor check, truncate a scoped alias, search for the
-  expression on one line only, remove each later-line declaration test, swap
-  the anchors, check the role before the clause, remove the rejected-range
-  exclusion, and drop the accessor's `primary`/`key` prefix check. Each named
-  test must fail; revert each fault before committing.
+- **Contract** (`INV-BINDER`, `INV-EXPR`, `INV-ONE`): an `rstest` table run
+  through `ddlint::parse`. It uses `googletest` matchers for the error slice and
+  `pretty_assertions` for values, with one inline `insta` snapshot of code,
+  span, and text. Every row asserts the whole `errors()` slice (length, code,
+  and byte span) and the full relation and rule lists, and includes a
+  later-line declaration that must survive.
+  - Accepted rows:
+    - `(row) row.id`, `(_x) _x`, `(rowId) rowId.k`;
+    - an expression on the next line (`(x)\n  (x.id)`);
+    - `primary key` on its own line;
+    - comments inside the group;
+    - `(key) key.id`.
+  - Rejected rows:
+    - `(Foo) Foo.x`, `(a, b) a`, `(x,) x`, `() x`, `(_) x`, `(type) x`,
+      `(Self) x`;
+    - each of those three faults on the line after the header;
+    - a missing expression at end of input, before `;`, before
+      `input relation S`, before `R2(y) :- S(y).`, before `&R2(y) :- S(y).`,
+      and before `y in R2(y) :- S(y).`.
+  - `D10` rows: an `output` relation and a bracket body, each with `(Foo)`,
+    report `D-REL-007`. The same relations with a well-formed key keep
+    `D-REL-006` and `D-REL-004`, now with no leaked second error.
+- **Binder function:** enumerate every sequence of up to four tokens over `a`,
+  `_b`, `Cd`, comma, comment, `_`, and `type` (2,801 cases). Compare each
+  result with an oracle built from the token labels.
+- **Expression start:** an `rstest` table covering each `D5` token class, once
+  on the same line and once on a later line.
+- **Agreement:** a `proptest` over labelled clauses. It checks the scanner, and
+  the accessor on hand-built CSTs, each against the label rather than against
+  each other: the two share code, so comparing them would be vacuous. Keep a
+  generated name only if it lexes to one `T_IDENT`. A deterministic run
+  (`TestRunner::deterministic()`) asserts that every class occurs.
+- **Imports:** an `rstest` table.
+  - Accepted: `baz`, `Baz`, `_baz`, `a::b`, `A::b`.
+  - Rejected: `a::`, a bare `as`, `as type`, `foo::`, and `as` at the end of a
+    line followed by a declaration.
+- **`L-LEX` and `INV-REFAC`:** labelled `proptest` cases in `ident_case`. The
+  existing transformer, pattern, and qualified-call tests stay unchanged.
+- **End to end:** the BDD scenarios, plus one `parse_with_observer` row
+  (`input R(id: u32) primary key (Id) Id.x\noutput S(id: u32)`, expecting
+  `RelationMalformedPrimaryKey` at the span of `Id`).
+- **Non-vacuity:** seed each fault below, confirm the named test fails, and
+  revert before committing.
+  - ignore case;
+  - accept two binders;
+  - treat a missing expression as present;
+  - search the current line only;
+  - drop each later-line exclusion;
+  - swap the anchors;
+  - check the role before the clause;
+  - remove the skipped-range exclusion;
+  - remove the accessor's prefix check;
+  - truncate the alias;
+  - accept a trailing `::`.
 
 ### Formal verification decision
 
-Verus is not warranted. `Binder` is a fixed-size decision, so a theorem about
-it would restate its definition. The risk lies in integration between the
-lexer, scanner, CST, and accessor, which tests exercise directly. The Verus
-lane also checks standalone files under `verus/`, so a proof would cover a
-transcription. Kani is not configured, and enumeration already covers the
-function. No `make verus` gate applies.
+Pending the user's confirmation (`D7`): use neither Verus nor Kani.
 
-### Suggested BDD features
+- `Binder` and `Expr` are fixed-size decisions, so a theorem about either would
+  only restate its definition.
+- The risk lies in how the lexer, scanner, CST, and accessor fit together, and
+  the tests above exercise that directly.
+- The Verus lane checks standalone files under `verus/`, so a proof would cover
+  a copy of the code rather than the production code.
+- Kani is not configured, and exhaustive enumeration already covers the binder
+  function.
 
-Extend `tests/features/relation_primary_key.feature`. Replace its list-form
-scenario; put new bindings in `tests/primary_key_contract_bdd.rs` if the
-existing 340-line harness would exceed 400.
+So `make verus` is not a gate here.
+
+### BDD features
+
+Add `tests/features/primary_key_contract.feature` and bind it in a new harness,
+`tests/primary_key_contract_bdd.rs`. The existing 340-line harness cannot take
+more scenarios under the 400-line limit. The new step
+`the parse reports only {code} at {text} after {context}` asserts three things:
+`errors()` has exactly one entry; that entry carries the code; and its span is
+the first occurrence of `text` after the first occurrence of `context`.
 
 ```gherkin
-Scenario: A capitalized binder is rejected at the binder
-  Given the DDlog source "input relation R(x: u32) primary key (Foo) Foo.x"
-  When the relations are listed
-  Then the relation names are ""
-  And the parse reports only "D-REL-007" at "Foo"
+Feature: Primary-key clauses follow upstream DDlog
 
-Scenario: A second binder is rejected
-  Given the DDlog source "input relation R(a: u32) primary key (a, b) a"
-  When the relations are listed
-  Then the parse reports only "D-REL-007" at "("
+  Scenario: A capitalized binder is rejected at the binder
+    Given the DDlog source "input relation R(x: u32) primary key (Foo) Foo.x"
+    When the relations are listed
+    Then the relation names are ""
+    And the parse reports only "D-REL-007" at "Foo" after "key"
 
-Scenario: A key without an expression is rejected
-  Given the DDlog source "input relation R(x: u32) primary key (x)"
-  When the relations are listed
-  Then the parse reports only "D-REL-007" at ")"
+  Scenario: A second binder is rejected at the group
+    Given the DDlog source "input relation R(a: u32) primary key (a, b) a"
+    When the relations are listed
+    Then the parse reports only "D-REL-007" at "(" after "key"
+
+  Scenario: A key without an expression is rejected at the group's end
+    Given the DDlog source "input relation R(x: u32) primary key (x)"
+    When the relations are listed
+    Then the parse reports only "D-REL-007" at ")" after "key"
+
+  Scenario: An expression may start on the next line
+    Given the DDlog source "input relation R(x: u32) primary key (x)\n  (x.id)"
+    When the relations are listed
+    Then the relation names are "R"
 ```
 
 ## Plan of work
 
-### `EP-M0` probe current behaviour
+### `EP-M0` probes (complete)
 
-Run during planning with a scratch example, since deleted; results are in
-`Artefacts and notes`. They match the trace, so the decision is go. Before
-`EP-M1`, also record incomplete imports (`as`, `a::`, `foo::`), `as type`, and
-an undelimited expression continued across a newline. Forms accepted today,
-such as `(Foo) Foo.x`, can only be checked for leaks once rejected; the
-contract table does that. Stop if any row shows a leak that `D11` does not
-cover.
+The results are recorded in `Artefacts and notes` and match the model, so the
+decision is go.
 
-### `EP-M1` align the clause and accessor
+### `EP-M1` recovery, clause contract, accessor, and migration
 
-Red: add the contract table and BDD scenarios; confirm that the three rejected
-forms are accepted today. First implement `D11` in its own commit, with a red
-test using an already rejected list such as `(x,)`. Green: add
-`src/parser/ident_case.rs` and `src/parser/primary_key_binder.rs`; replace
-`is_binder_identifier_list`; require the expression (`D5`); parse the whole
-clause head (`primary`, `key`, group, binder, expression start) in the shared
-module and call it from scanner and accessor; delete `primary_key_clause`,
-whose prefix check moves there; change `PrimaryKey` (`D4`). Migrate fixtures in
-a separate commit within the milestone. Update specification sections 2.2 and
-5.5 and register item 13 in the same change.
+Each commit below passes the gates.
 
-### `EP-M2` property and fault evidence
+1. **Recovery (`D11`).**
+   - Red: rows for clauses that are already rejected (`(x,)` on the second
+     line; `(x.y) x`) and for recoverable relations with a dotted expression.
+     They must fail because a second, uncoded error appears.
+   - Green:
+     - change the relation scanner's result to carry skipped ranges, and
+       resume as `D11` specifies;
+     - exclude those ranges in `merged_for_rule_scanning`;
+     - pass them from `parse_tokens` to `top_level_for_exclusions`, outside
+       `ParsedSpans`.
+2. **Contract.**
+   - Red: the contract table, the BDD feature, and the expression-start table.
+   - Green:
+     - add `src/parser/ident_case.rs`;
+     - add `src/parser/primary_key_clause.rs` with `binder_group(tokens, src) ->
+       Result<Span, BinderFault>` and `expression_starts(tokens, src, after) ->
+       bool`, the latter implementing `D5`;
+     - use both in `parse_primary_key_clause`, replacing
+       `is_binder_identifier_list` and the optional-expression branch, with
+       the `D3` anchors.
+3. **Accessor.**
+   - Red: hand-built CST tests for each rejected form.
+   - Green:
+     - `clause.rs` calls the same two functions;
+     - keep a prefix check for `primary`, `key`, and `(` (move it out of
+       `primary_key_clause` before deleting that function);
+     - change `PrimaryKey` to `{ binder: PrimaryKeyBinder, span, expression:
+       PrimaryKeyExpression }` with `binder()`, `expression()`, and `span()`.
+4. **Migration**, in a separate commit: apply the inventory under
+   `Context and orientation`.
+5. **Specification and register:** update specification sections 2.2 (define
+   `LcName` and `UcName`) and 5.5, and register item 13, in the same commit as
+   step 2.
 
-Add enumeration and agreement tests, run each seeded fault, and record results.
+### `EP-M2` property, enumeration, and seeded-fault evidence
 
-### `EP-M3` align import aliases
+Add the enumeration and agreement properties. Run each seeded fault, then
+record the failing test names in `Artefacts and notes`.
 
-Red: the alias table. Green: make `as` commit to a full path that cannot end in
-`::`, reuse it for the alias and collect the full alias in `Import::alias()`.
-Correct section 5.2, removing `LcName` and the trailing `';'`, and add a
-register entry. If today's scanner accepts a trailing `;`, record that under
-2.6.10.
+### `EP-M3` imports
 
-### `EP-M4` consolidate case predicates
+- Red: the import table.
+- Green:
+  - commit to a full path after `import` and after `as`; reject a trailing
+    `::`, a bare `as`, and a keyword alias;
+  - make `Import::alias()` return the whole alias path.
+- Correct specification section 5.2 (remove `LcName` and the trailing `';'`)
+  and add a register entry. If a trailing `;` is still silently accepted,
+  record that under 2.6.10.
 
-Replace the pattern and qualified-call helpers (2.6.16 deletes the transformer
-helper) with `ident_case` in a separate refactor commit. Each argument must be
-the text of one token matching the identifier pattern.
+### `EP-M4` case-predicate consolidation
+
+In a separate refactor commit, replace the private helpers in `pattern/mod.rs`
+and `qualified.rs` with `ident_case`. Each argument must be the text of a
+single identifier-pattern token. Leave the transformer helper alone: 2.6.16
+deletes it.
 
 ### `EP-M5` documentation and closure
 
-Update the users' guide, implementation notes, developers' guide (including the
-reuse policy for both new modules), repository layout, design document,
-changelog, and contents. Mark `docs/v0-2-0-migration-guide.md` as historical
-where it describes the removed API. Append the ADR-0002 amendment. Correct
-register item 12's conformance claim. Record the bracket-body, stream, Unicode,
-`;`, and `D5` defects in the register. Mark roadmap 2.6.9 done and this plan
-`COMPLETE`.
+Update the following:
+
+- the users' guide;
+- `docs/parser-implementation-notes.md`;
+- `docs/developers-guide.md`, including the reuse policy for both new modules
+  and the dead-test-file discovery;
+- `docs/repository-layout.md`;
+- `docs/ddlint-design.md`;
+- `CHANGELOG.md`;
+- the primary-key examples in `docs/v0-2-0-migration-guide.md`, which still
+  describes the unreleased API.
+
+Then:
+
+- append the ADR-0002 amendment;
+- correct register item 12;
+- record the `D5` defects, the lexer's ASCII-only identifiers, and the
+  keyword, kind, and placement deviations in the register, each linked to its
+  roadmap item;
+- search the documentation for any remaining claims about compound binders,
+  optional expressions, or lowercase aliases.
+
+Mark roadmap item 2.6.9 done, and this plan `COMPLETE`.
 
 ## Milestones and plateaus
 
-Each milestone ends with all gates passing and is safe to stop at.
-Compatibility decision for each: none, because there is no user base.
+Each milestone ends with every gate passing, so work can safely pause there. No
+milestone needs compatibility support, because there is no user base.
 
-- `EP-M0`: recorded transcript and go/no-go. Nothing to revert.
-- `EP-M1`: `REQ-BINDER`, `REQ-EXPR`, `REQ-AGREE`. Check that only the authorized
-  API changed and ADR-0002's other invariants hold. Revert its commits.
-- `EP-M2`: test-only evidence. Revert independently.
-- `EP-M3`: `REQ-ALIAS`. Check the specification against `modname`. Revert its
-  commits.
-- `EP-M4`: `INV-REFAC`, with no test edits. Revert independently.
-- `EP-M5`: `REQ-DOCS`. Search live documents for stale compound-binder,
-  optional-expression, and lowercase-alias claims.
+| Milestone | Requirement                                          | Conformance check                                               | Recovery                       |
+| --------- | ---------------------------------------------------- | --------------------------------------------------------------- | ------------------------------ |
+| `EP-M1`   | `REQ-BINDER`, `REQ-EXPR`, `REQ-AGREE`, `REQ-RECOVER` | Only the authorized API changes; other ADR-0002 invariants hold | Revert the milestone's commits |
+| `EP-M2`   | Evidence only                                        | Tests only                                                      | Revert independently           |
+| `EP-M3`   | `REQ-ALIAS`                                          | The specification matches `imprt`                               | Revert independently           |
+| `EP-M4`   | `INV-REFAC`                                          | No test edits                                                   | Revert independently           |
+| `EP-M5`   | `REQ-DOCS`                                           | No stale claims remain                                          | Revert independently           |
 
 ## Concrete steps
 
-From the repository root, after each milestone, sequentially:
+After each milestone, run from the repository root, in order:
 
 ```sh
 set -o pipefail
@@ -437,68 +612,90 @@ for gate in fmt check-fmt lint test markdownlint nixie; do
 done
 ```
 
-Focused: `cargo test --lib primary_key` and
-`cargo test --test relation_primary_key_bdd`. Red: the rejected rows report
-`expected one D-REL-007, got []`. Green: all pass.
+Focused runs:
+
+```sh
+cargo test --lib primary_key
+cargo test --test primary_key_contract_bdd
+cargo test --test parser_observability
+```
+
+At the red step, the rejected rows report an `errors()` slice that differs from
+the one expected. At the green step, all tests pass.
 
 ## Validation and acceptance
 
-The four declarations and two imports in `Purpose` behave as annotated. Every
-seeded fault fails its named test. All gates pass. `make verus` is not required.
+- The four declarations and the imports in `Purpose` behave as annotated.
+- Every rejected row yields exactly one error.
+- Every seeded fault fails its named test.
+- All gates pass. `make verus` is not required.
 
 ## Idempotence and recovery
 
-Steps are repeatable. Delete the scratch example and revert seeded faults
-before committing; check with `git status` and `git diff`.
+All steps can be repeated. Delete scratch examples and revert seeded faults
+before each commit, then check with `git status` and `git diff`.
 
 ## Artefacts and notes
 
-Upstream evidence, commit `ca5ded823dc2c01bc33aac44e526c12d2fed03a6`:
+Upstream, commit `ca5ded823dc2c01bc33aac44e526c12d2fed03a6`:
 
 ```plaintext
-110  ccnLCDef = ccnDef{T.identStart = lower <|> char '_'}
-146  varIdent = lcIdentifier
-149  modIdent = identifier
-287  imprt = ... reserved "import" <*> modname <*> (... reserved "as" *> modname)
-289  modname = ModuleName <$> modIdent `sepBy1` reservedOp "::"
-360  key_expr = withPos $ KeyExpr nopos <$> (parens varIdent) <*> expr
+Parse.hs 61-65   parseDatalogString: parse failure -> throwE (no validation)
+Parse.hs 110     ccnLCDef = ccnDef{T.identStart = lower <|> char '_'}
+Parse.hs 146     varIdent = lcIdentifier
+Parse.hs 287-289 imprt ... modname; modname = modIdent `sepBy1` "::"
+Parse.hs 360     key_expr = withPos $ KeyExpr nopos <$> (parens varIdent) <*> expr
+Module.hs 178    parseDatalogProgram calls parseDatalogString first
+Validate.hs 274  "Only input relations can be declared with a primary key."
 ```
 
-`EP-M0` probe, branch commit `7e240701` (code identical to `main` at
-`d8343aec`), showing `errors()` as code or kind at source text:
+`EP-M0` probes run against code identical to `main` at `d8343aec`. Each entry
+lists the error kinds or codes and the source text at which they occur.
 
 ```plaintext
-import foo as a::b                      no errors; alias "a" (truncated)
-import foo;   import foo as a;          no errors; `;` silently ignored
-R(..) primary key (Foo) Foo.x           no errors; accepted
-R(..) primary key (x)                   no errors; accepted
-R(..) primary key (x)\n  (x.id)         Unexpected at ")"; expression lost
-R(..) primary key (x) (x.a,\n  x.b)     no errors; whole tuple kept
-R(..)\nprimary key (x,)                 D-REL-007 at "("; Unexpected at "key"
-output R(..) primary key (x.y) x        D-REL-007 at "("; Unexpected at ")"
-output R(..) primary key (Foo) Foo.x    D-REL-006; Unexpected at "x"; R kept
-R[T] primary key (x) x.id               D-REL-004; Unexpected at "id"; R kept
-input stream R(..) primary key (x) x.id no errors; accepted (2.6.17)
+import foo as a::b / as a::B           no errors; alias "a"
+import foo as / as type / foo:: / as a::   no errors; alias dropped or "a"
+import foo;                            no errors
+(Foo) Foo.x ; (x) ; (string) string    no errors; accepted
+(x)\n  (x.id)                          Unexpected ")"; expression lost
+(x) x.a +\n  x.b                       expression "x.a +"; Unexpected "input"
+(x) /* a\n b */ x.id                   expression lost; Unexpected "input"
+(x)\nR2(y) :- S(y).                     accepted; rule kept
+(x)\ny in R2(y) :- S(y).                Unexpected "in"
+\nprimary key (x,)                      D-REL-007 "("; Unexpected "key"
+(x.y) x\nS2(y) :- T(y).                 D-REL-007 "("; Unexpected ")"; rule kept
+(index) index.id                       D-REL-007 "("; Unexpected ")", "id"
+(on) on                                D-REL-007 "("
+output ... (Foo) Foo.x                 D-REL-006; Unexpected "x"
+R[T] ... (x) x.id                      D-REL-004; Unexpected "id"
+R(x: u32) ... (x) x.id                 D-REL-006; Unexpected "id"
+(x) x.id; output relation S(x: u32)    no errors; S kept
 ```
 
 ## Interfaces and dependencies
 
-No new dependencies. `ident_case` provides `is_lc_name(&str) -> bool` and
-`is_uc_name(&str) -> bool`; it owns case policy for the parser.
-`primary_key_binder` provides one function returning the binder span or a
-`Malformed` or `NonLc(Span)` fault; only the scanner and accessor call it.
-`PrimaryKey` exposes `binder()`, `expression()`, and `span()`.
+No new dependencies.
+
+- `ident_case`: `is_lc_name(&str) -> bool` and `is_uc_name(&str) -> bool`.
+  This module owns identifier case policy for the parser.
+- `primary_key_clause`:
+  - `binder_group`, returning the binder span, or a fault `Malformed(Span)` or
+    `NonLc(Span)`;
+  - `expression_starts`.
+
+  Only the relation scanner and the accessor call it.
+- `PrimaryKey`: `binder() -> &PrimaryKeyBinder`,
+  `expression() -> &PrimaryKeyExpression` (a `const fn`), and `span()`.
+- `Import::alias() -> Option<String>`, which returns the full path.
 
 ## Revision note
 
-- 2026-11-23: first draft, then first expert review.
-- 2026-11-24: redesigned after the user made upstream fidelity standing policy.
-  Compound binders and optional expressions are now rejected; the list
-  recognizer and automaton argument are gone; `D10` is reversed; transformer
-  and key-placement alignment become 2.6.16 and 2.6.17; and the errors listed
-  under `Surprises & discoveries` are corrected.
-- 2026-11-24: applied an independent review of the redesign. Added `D11`,
-  whole-slice assertions, a complete `D5` predicate, malformed-alias results,
-  accessor prefix validation, larger budgets, and roadmap 2.6.18 to 2.6.20.
-- 2026-11-24: recorded the `EP-M0` probe. `D11` now rests on executed evidence;
-  the alias truncation and the lost later-line expression are confirmed.
+- 2026-11-23: first draft, then the first review.
+- 2026-11-24: rebuilt for the upstream-fidelity policy, reviewed again, and
+  probed.
+- 2026-11-30: recorded the user's approvals of `D5`, `D9`, `D10`, and `D11`;
+  verified the condition on `D10` against upstream `Module.hs` and `Parse.hs`;
+  completed the probes (imports, continuations, keyword binders); gave `D5` an
+  exact token set and `D11` exact resume points; added the migration inventory,
+  the uncompiled-test discovery (`D12`), and recovery-first ordering; and
+  raised the budgets.

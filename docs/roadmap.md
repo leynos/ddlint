@@ -292,8 +292,17 @@ is decided in favour of upstream, and only how to align remains open.
   bracket-bodied relations (retiring `D-REL-004`), and reject keys on streams
   and multisets. Requires 2.6.9. See docs/parser-conformance-register.md item
   13.
-- [ ] 2.6.18. Give primary-key expressions the extent upstream's grammar gives
-  them, replacing the newline and leading-token heuristics. Requires 2.6.9.
+- [ ] 2.6.18. Replace the interim primary-key expression heuristic from 2.6.9
+  (decision `D5` in
+  docs/execplans/2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders.md)
+  with grammar-driven extent: parse the key expression with upstream's `expr`
+  grammar, so that it ends where the expression ends rather than at a newline,
+  a newline-bearing comment, or a leading-token rule. Done when each `D5`
+  defect matches upstream: an expression starting on a later line with `&`,
+  `for`, `function`, `index`, an uppercase constructor, or `x in`; an
+  undelimited expression continued across lines (`x.a +` then `x.b`); and an
+  expression after a multi-line block comment. Remove the `D5` register entry.
+  Requires 2.6.9.
 - [ ] 2.6.19. Align the reserved-word set with upstream: release `index` and
   `on`, reserve `string`, and correct specification section 2.3.
 - [ ] 2.6.20. Require a relation kind keyword, as upstream does, so a bare
