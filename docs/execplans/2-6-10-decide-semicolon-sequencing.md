@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (expert review applied; awaiting user approval)
+Status: DRAFT (expert review and user decisions applied; awaiting approval to
+implement)
 
 Branch: `2-6-10-decide-semicolon-sequencing`
 
@@ -131,6 +132,14 @@ paragraph, and roadmap item 2.6.10 ticked.
   appears in the green tree.
 - New production code must not panic (`expect`, `unwrap`, `unreachable!`,
   `todo!`, unchecked slice indexing), including on deeply nested input.
+- Keep every function within the macro-aware cognitive-complexity gate (9,
+  `macro_aware_cognitive_complexity` in `dylint.toml`, run by `make lint`); the
+  statement dispatcher and lowering are split into small per-form functions for
+  that reason.
+- Avoid repeated test bodies, which hosted CodeScene rejects even when every
+  local gate passes: drive similar cases from one `rstest` table whose case
+  supplies a function pointer or input, with one shared assertion helper, and
+  run `cs check <file>` on touched Rust files before pushing (10.00 expected).
 - No Rust source file over 400 lines. Every module, including test modules,
   has a `//!` comment. Every `assert!`, `assert_eq!`, and `assert_ne!` has a
   diagnostic message.
@@ -159,8 +168,8 @@ paragraph, and roadmap item 2.6.10 ticked.
 
 ## Tolerances (exception triggers)
 
-Base: `git merge-base HEAD origin/main` for the stack's first pull request, and
-the parent branch for each later one (at drafting, `7adbd8bc`). Count with:
+Base: `git merge-base HEAD origin/main` (at the latest revision, `a6352231`).
+Count with:
 
 ```sh
 git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'
@@ -171,11 +180,11 @@ Classify whole files by path. Code is `src/`, `tests/`, `cli/`, `crates/`, and
 programs). Configuration is `Cargo.toml`, `Cargo.lock`, `Makefile`, `.github/`,
 and `typos.local.toml`. Documentation is `docs/` (excluding `docs/execplans/`)
 and other `*.md` files. Limits are net added lines (additions minus deletions)
-over the whole stack. This ExecPlan is excluded from every count. Each category
-is enforced on its own; spare capacity in one category does not offset another.
+over the whole pull request. This ExecPlan is excluded from every count. Each
+category is enforced on its own; spare capacity in one category does not offset
+another.
 
-- Code: stop and escalate above 75 files or 3,000 net added lines across the
-  stack, or above 35 files in any one pull request.
+- Code: stop and escalate above 75 files or 3,000 net added lines.
 - Configuration: stop on any change except narrow `typos.local.toml`
   exceptions.
 - Documentation: stop above 15 files or 1,300 net added lines.
@@ -195,8 +204,9 @@ files and 800 lines and shipped 24 files and 2,595 insertions; 2.6.7 grew from
 files and 3,120 net lines, an overage concentrated in rewritten fixtures. The
 review counted about 98 unbraced `for` lines across 27 files and about 50
 existing files plus 15 new ones touched, so this plan budgets 75 files and
-2,000 estimated net lines with 50 % contingency, and splits delivery into
-stacked pull requests (`SF-D15`) so no single review exceeds 35 code files.
+2,000 estimated net lines with 50 % contingency. Delivery is one pull request
+(`SF-D15`); one commit series per milestone keeps the history reviewable commit
+by commit.
 
 ## Risks
 
@@ -231,9 +241,11 @@ stacked pull requests (`SF-D15`) so no single review exceeds 35 code files.
 - Risk: deeply nested statements overflow the stack. Severity: medium.
   Likelihood: low. Mitigation: `INV-DEPTH` caps statement nesting with a
   diagnostic, and `parse_term` counts towards `MAX_EXPR_DEPTH`.
-- Risk: the stack of pull requests stalls part-way. Severity: medium.
-  Likelihood: low. Mitigation: each pull request ends on a coherent plateau
-  with its own specification, register, and guide updates.
+- Risk: one large pull request is hard to review. Severity: medium.
+  Likelihood: high. Mitigation: each milestone ends in its own gated commits
+  with its own specification, register, and guide updates, so the history can
+  be reviewed milestone by milestone; the pull request description maps commits
+  to milestones.
 - Risk: `make test` hits Rayon `EAGAIN` on the shared host. Severity: low.
   Likelihood: medium. Mitigation: rerun once with
   `RAYON_NUM_THREADS=2 RUST_TEST_THREADS=1`.
@@ -249,6 +261,10 @@ stacked pull requests (`SF-D15`) so no single review exceeds 35 code files.
   and contracts, failure modes and scaling, verification, alternatives and
   maintainability) received; verdict "proceed with conditions".
 - [x] (2026-11-23T20:30Z) Review findings applied (see `Revision note`).
+- [x] (2026-11-23T20:45Z) Draft pull request #473 opened.
+- [x] (2026-11-30) User decisions applied: one pull request (`SF-D15`), no
+  Verus proof (`SF-D9`), no statement CST node, aligning with upstream
+  (`SF-D12`), ADR-0009 (`SF-D10`); branch rebased onto `a6352231`.
 - [ ] Plan approved by the user.
 - [ ] `EP-M0` extent and backtracking probe (prototype, not committed).
 - [ ] `EP-M1` decision records, specification targets, register, roadmap.
@@ -361,14 +377,17 @@ stacked pull requests (`SF-D15`) so no single review exceeds 35 code files.
   condition such as `if c { a }` stays legal. `match` arms, closure bodies, and
   `return` values stay full expressions. `parse_term` counts towards
   `MAX_EXPR_DEPTH`. ddlint keeps its struct-literal activation and suspension
-  inside terms, a ddlint policy owned by 2.6.11. Upstream's `elhs` rule (an
-  lvalue such as `acc.f` followed by `=` is a term) is not reproduced; it
-  changes only which error an ill-formed assignment reports, and register item
-  16 records it as a bounded divergence. An operator where a term is expected
-  after `if` reports `IF_TERM_EXPECTED_ERROR`; an `else` that does not directly
-  follow the `then` term reports `DANGLING_ELSE_ERROR`, through one shared
-  unexpected-token helper used both by the top-level drain and by delimiter
-  `expect` calls. The specification's `ExprIf` becomes
+  inside terms, a ddlint policy owned by 2.6.11. Upstream's `elhs` rule is
+  reproduced: `term` first tries an lvalue (a variable, `_`, tuple,
+  constructor, or field chain such as `acc.f`) followed by `=`, and if one is
+  found the lvalue is the term, so `for (x in xs) acc.f = x` reads as
+  `(for (x in xs) acc.f) = x` as upstream (later rejected as an assignment
+  target, `SF-D4`). It uses the same checkpoint-and-rewind as the assignment
+  statement (`EP-M0`); `var` lvalues follow 2.6.12. An operator where a term is
+  expected after `if` reports `IF_TERM_EXPECTED_ERROR`; an `else` that does not
+  directly follow the `then` term reports `DANGLING_ELSE_ERROR`, through one
+  shared unexpected-token helper used both by the top-level drain and by
+  delimiter `expect` calls. The specification's `ExprIf` becomes
   `'if' Term Term ('else' Term)?`. Rationale: upstream's comment at `Parse.hs`
   lines 799-805 states the intent; register item 16 assigns it here.
   Alternative: schedule term tails separately; rejected because the write-once
@@ -492,37 +511,41 @@ stacked pull requests (`SF-D15`) so no single review exceeds 35 code files.
   and unproved, and as a deferred Verus candidate if the lowering kernel is
   later reshaped as an index arena suitable for the bridge planned in roadmap
   3.3.6. Rationale: see `Formal verification decision`. Date/Author:
-  2026-11-23, planning agent; requires user approval.
+  2026-11-23, planning agent; accepted by the user on 2026-11-30.
 - SF-D10. Decision: record the decisions in
-  `docs/adrs/adr-0007-semicolon-sequencing-and-for-statements.md`, referenced
+  `docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md`, referenced
   from `docs/ddlint-design.md` and indexed in `docs/contents.md`, and amend
-  ADR-0006 with an "Amended by ADR-0007" banner and an `## Amendments` entry
-  (`BG-D3` named `BinaryOp::Seq`, and `BG-D11`'s propagation through `if` and
-  `for` tails becomes moot). The 2.6.8 plan informally reserved ADR-0007 for
-  the lexical-scope model (3.3.5), but no live document records that
-  reservation, so 3.3.5 takes the next free number. Date/Author: 2026-11-23,
-  planning agent; requires user approval.
-- SF-D11. Decision: record two divergences found during planning as new
-  register items and roadmap entries rather than fixing them here. Register
-  item 23 and roadmap 2.6.16, status `decision needed`: "Decide whether to
-  align the operator table with upstream `etable`": upstream makes `<`, `<=`,
-  `>`, `>=` non-associative; puts `=` lowest and non-associative (ddlint puts
-  it above `=>` and right-associative); makes `=>` left-associative (ddlint:
-  right); has `:` and `as` as tightest postfix operators (ddlint: infix at the
-  type level); places `++` in its own row below the shifts; places the bitwise
-  operators below the comparisons; and gives each prefix operator its own row
-  (`&`, then `-`, `~`, `not`). Register item 24 and roadmap 2.6.17, status
-  `decision needed`: "Decide whether `group_by` extraction descends into nested
-  expressions as upstream `extractGroupBy` does". Both sit in section 2.6, so
-  they gate 2.7 under its existing preamble. Date/Author: 2026-11-23, planning
-  agent; requires user approval.
-- SF-D12. Decision: add a CST node kind `N_FOR_STATEMENT` wrapping each
-  top-level statement's extent, conditional on `EP-M0` showing the CST builder
-  accepts one more span list without restructuring. Rationale: the extent is
-  computed anyway; the node gives lints, sema, and autofix a handle and
-  replaces bare root-level tokens. If the probe shows a restructure is needed,
-  tokens stay bare children of `N_DATALOG_PROGRAM` and the decision is
-  recorded. Date/Author: 2026-11-23, planning agent; requires user approval.
+  ADR-0006 with an `Amended by ADR-0009 (YYYY-MM-DD)` banner in its Status
+  section and an `## Amendments` section (`BG-D3` named `BinaryOp::Seq`, and
+  `BG-D11`'s propagation through `if` and `for` tails becomes moot), as the
+  documentation style guide prescribes. ADR-0007 stays with the lexical-scope
+  model (3.3.5), as the 2.6.8 plan intended, and ADR-0008 is the renumbered
+  ortho-config CLI boundary record. Date/Author: 2026-11-23, planning agent;
+  number chosen by the user on 2026-11-30 ("use a later number").
+- SF-D11. Decision: schedule two divergences found during planning as new
+  register items and roadmap entries rather than fixing them here. Standing
+  policy treats every divergence from upstream as a specification bug, so both
+  are alignment items, not open decisions. Register item 23 and roadmap 2.6.16,
+  status `scheduled`: "Align the operator table with upstream `etable`":
+  upstream makes `<`, `<=`, `>`, `>=` non-associative; puts `=` lowest and
+  non-associative (ddlint puts it above `=>` and right-associative); makes `=>`
+  left-associative (ddlint: right); has `:` and `as` as tightest postfix
+  operators (ddlint: infix at the type level); places `++` in its own row below
+  the shifts; places the bitwise operators below the comparisons; and gives
+  each prefix operator its own row (`&`, then `-`, `~`, `not`). Register item
+  24 and roadmap 2.6.17, status `scheduled`: "Extract `group_by` from nested
+  rule-clause expressions as upstream `extractGroupBy` does". Both sit in
+  section 2.6, so they gate 2.7 under its existing preamble. Date/Author:
+  2026-11-23, planning agent; requires user approval.
+- SF-D12. Decision: align with upstream, which keeps no statement node:
+  `decl` maps a parsed `ForStatement` straight through `convertStatement` and
+  keeps only the resulting rules (`Parse.hs` line 277). ddlint therefore adds no
+  `N_FOR_STATEMENT` node kind. The statement tree stays a private, transient
+  value of the statement parser, as upstream's `Statement` is; the program
+  exposes only the lowered `SemanticRule`s, which carry the statement span and
+  per-term spans; and the statement's tokens remain children of
+  `N_DATALOG_PROGRAM`, keeping the CST lossless. Date/Author: 2026-11-23,
+  planning agent; directed by the user on 2026-11-30 ("align with upstream").
 - SF-D13. Decision: the end-to-end boundary is the public library pipeline
   (`parse()` to `sema::build()` to the lint `Runner`), because the `ddlint`
   binary is still a placeholder (`cli/tests/placeholder_cli.rs`). The shipped
@@ -534,14 +557,13 @@ stacked pull requests (`SF-D15`) so no single review exceeds 35 code files.
   Rationale: upstream `efor` (line 813) has none, and rule-body `for` becomes
   an expression here. Date/Author: 2026-11-23, planning agent; requires user
   approval.
-- SF-D15. Decision: deliver the approved plan as a stack of pull requests,
-  each a coherent plateau: (A) `EP-M1`; (B) `EP-M2`; (C) `EP-M3`; (D) `EP-M4`
-  and `EP-M5`; (E) `EP-M6` and `EP-M7`. Roadmap 2.6.10 is ticked only by (E);
-  no roadmap sub-items are added. Rationale: comparable items ran two to three
-  times over budget; smaller reviews and per-plateau rollback outweigh four
-  extra review rounds. Alternative: one pull request, as 2.6.8 did; rejected on
-  reviewability. Date/Author: 2026-11-23, planning agent; requires user
-  approval.
+- SF-D15. Decision: deliver the approved plan in one pull request, the
+  planning pull request itself, with each milestone a gated commit series that
+  ends on a coherent plateau. Roadmap 2.6.10 is ticked by `EP-M7`; no roadmap
+  sub-items are added. Rationale: the user's direction; per-milestone commits
+  keep rollback points and a reviewable history. The planning agent's
+  stacked-pull-request proposal is withdrawn. Date/Author: 2026-11-23, planning
+  agent; directed by the user on 2026-11-30 ("one PR").
 - SF-D16. Decision: a postfix form (call, method call, field access, tuple
   index, index, or bit slice) applied to a `for` expression reports
   `FOR_POSTFIX_ERROR` at parse time. Rationale: a `for` has type `()`, so
@@ -665,7 +687,7 @@ items 8, 9, and 16 (and new 23 and 24); `docs/roadmap.md` 2.6.10 (and new
 2.6.16 and 2.6.17); `docs/parser-implementation-notes.md`;
 `docs/ddlint-design.md`; `docs/users-guide.md`; `docs/developers-guide.md`;
 `docs/haskell-parser-analysis.md`; `docs/contents.md`; ADR-0006; and the new
-ADR-0007.
+ADR-0009.
 
 ### Tooling
 
@@ -694,7 +716,7 @@ modules keep every file under 400 lines:
 `src/parser/expression/statement/{mod,header,dispatch,block}.rs`,
 `src/sema/semantic_rules.rs`, and `src/sema/loop_scope.rs`. Estimated net code:
 `EP-M2` +150, `EP-M3` -50, `EP-M4` +900, `EP-M5` +600, `EP-M6` +250, `EP-M7` 0,
-about 1,850 to 2,000 net. Documentation estimate: ADR-0007 240, ADR-0006
+about 1,850 to 2,000 net. Documentation estimate: ADR-0009 240, ADR-0006
 amendment 20, specification 280, register 90, roadmap 25, notes 70, design 100,
 users' guide 150, developers' guide 50, Haskell analysis 20, contents 3, about
 1,050 net.
@@ -705,7 +727,7 @@ Skills: `execplans`; `rust-router`, then `rust-state-machines` for the
 statement parser and lowering, `rust-unit-testing` and `proptest` for tests,
 `rust-errors` for diagnostic constants, and `rust-verification` and `verus` for
 the proof decision; `hexagonal-architecture` (the parser stays a pure core);
-`arch-decision-records` for ADR-0007; `mapsplice` for inserting roadmap 2.6.16
+`arch-decision-records` for ADR-0009; `mapsplice` for inserting roadmap 2.6.16
 and 2.6.17; `addressing-whitaker-findings` for `make lint`; `commit-message`;
 `codegraph-mcp` (unavailable during drafting; use `rg`); `firecrawl-mcp` for
 upstream sources; and `en-gb-oxendict-style`. Documents:
@@ -1162,30 +1184,29 @@ Questions: (1) can the statement parser, driven over a token slice from a
 line-initial `for`, parse one statement and report the end of its last consumed
 token; (2) can it checkpoint and rewind `TokenStream` (whose iterator is
 `Clone`) to try the assignment form before the insert form, truncating
-speculative errors; (3) does the CST builder accept one more span list for
-`N_FOR_STATEMENT` without restructuring. Scratch artefact: a `#[cfg(test)]`
-function on a throwaway branch. Inputs: `for (A(a)) B(a)\nR(x) :- A(x).`,
-`for (A(a)) B(a).\nR(x) :- A(x).`, `for (A(a)) B(a)\n&R(x) :- A(x).`,
-`for (A(a)) B(a) R(x) :- A(x).`, and `for (A(a)) var b = f(a) in B(b)`.
-Expected observations: the extent ends at `)` of `B(a)` in each; the stray `.`
-is the next token; the assignment form is chosen only for the last input. Go:
-implement `EP-M4` as planned. No-go on (2): split assignments purely at token
-level (depth-0 `=` and `in`) with no rewind. No-go on (3): drop
-`N_FOR_STATEMENT` per `SF-D12`. Record results in `Decision log`; delete the
-probe.
+speculative errors, which `parse_term` also needs for upstream's `elhs`.
+Scratch artefact: a `#[cfg(test)]` function on a throwaway branch. Inputs:
+`for (A(a)) B(a)\nR(x) :- A(x).`, `for (A(a)) B(a).\nR(x) :- A(x).`,
+`for (A(a)) B(a)\n&R(x) :- A(x).`, `for (A(a)) B(a) R(x) :- A(x).`, and
+`for (A(a)) var b = f(a) in B(b)`. Expected observations: the extent ends at
+`)` of `B(a)` in each; the stray `.` is the next token; the assignment form is
+chosen only for the last input. Go: implement `EP-M4` as planned. No-go on (2):
+split assignments purely at token level (depth-0 `=` and `in`) with no rewind,
+and detect `elhs` lvalues by a token-level scan for a depth-0 `=` after a field
+chain. Record results in `Decision log`; delete the probe.
 
 ### `EP-M1` decision records, specification targets, register, roadmap
 
-Assigned: `REQ-DOC`, `SF-D10`, `SF-D11`. Write ADR-0007 recording `SF-D1` to
-`SF-D8` and `SF-D12` to `SF-D16` with upstream evidence; amend ADR-0006; index
-ADR-0007 in `docs/contents.md`; reference it from `docs/ddlint-design.md`. In
-the specification, add target notes (implementation status: scheduled) to
-sections 3.4, 4, 5.8, 5.10, 5.13, and 6.5 stating the decided behaviour. Update
-register items 8 and 16 to `scheduled`, add items 23 and 24 as
-`decision needed`, add roadmap 2.6.16 and 2.6.17 with `mapsplice`, add 2.6.10
-to item 8's roadmap line, and correct `docs/haskell-parser-analysis.md`'s
-description of `parseForStatement`. Run `make fmt`, `make markdownlint`,
-`make nixie`, and `make check-fmt`.
+Assigned: `REQ-DOC`, `SF-D10`, `SF-D11`. Write ADR-0009 recording `SF-D1` to
+`SF-D8`, `SF-D12`, `SF-D14`, and `SF-D16` with upstream evidence; amend
+ADR-0006; index ADR-0009 in `docs/contents.md`; reference it from
+`docs/ddlint-design.md`. In the specification, add target notes (implementation
+status: scheduled) to sections 3.4, 4, 5.8, 5.10, 5.13, and 6.5 stating the
+decided behaviour. Update register items 8 and 16 to `scheduled`, add items 23
+and 24 as `scheduled`, add roadmap 2.6.16 and 2.6.17 with `mapsplice`, add
+2.6.10 to item 8's roadmap line, and correct
+`docs/haskell-parser-analysis.md`'s description of `parseForStatement`. Run
+`make fmt`, `make markdownlint`, `make nixie`, and `make check-fmt`.
 
 ### `EP-M2` `;` only inside braces
 
@@ -1206,7 +1227,7 @@ assertions, fix the `for_loops.rs` associativity comments, and replace `(a; b)`
 items in the block generators with `{ a; b }`. Refactor: keep
 `BLOCK_ITEM_MIN_BP` if any test fails without it. Update specification sections
 3.4 and 4, register item 16's `;` paragraph, the users' guide (including the
-`Expr::Group` correction), and ADR-0007's status line; add the `@SF-D1`
+`Expr::Group` correction), and ADR-0009's status line; add the `@SF-D1`
 scenarios.
 
 ### `EP-M3` rule-body `for` is an expression clause
@@ -1262,21 +1283,20 @@ outline; run and observe failures. Green, in order:
    helper if unused. Return the statements through `parse_tokens` as a
    `pub(crate)` collection, not through the public `ParsedSpans`, and emit
    their diagnostics inside the existing top-level attempt.
-3. Add `N_FOR_STATEMENT` (per `EP-M0`) to `SyntaxKind` and the CST builder.
-4. Replace `src/parser/top_level_for/lowering.rs` with the `convertStatement`
+3. Replace `src/parser/top_level_for/lowering.rs` with the `convertStatement`
    lowering for the supported forms, and change
    `src/parser/ast/semantic_rule.rs` to the new types; make `lower_by_ref_head`
    `pub(crate)` for `&` heads.
-5. Add `src/sema/semantic_rules.rs` with the statement scope
+4. Add `src/sema/semantic_rules.rs` with the statement scope
    (`ScopeKind::ForStatement`, `ScopeOrigin::TopLevelForStatement`,
    `SymbolOrigin::ForStatementBinder`), moving `collect_semantic_rules` out of
    `builder.rs`.
-6. Add `test_util::render_semantic_rule` and update
+5. Add `test_util::render_semantic_rule` and update
    `src/test_util/assertions.rs`.
-7. Remove the `guard` field of `Expr::ForLoop` (and its `sexpr.rs`
+6. Remove the `guard` field of `Expr::ForLoop` (and its `sexpr.rs`
    rendering), now that no caller reads it, and report `FOR_GUARD_ERROR` in
    `control_flow.rs`.
-8. Rewrite the remaining top-level fixtures in `src/sema/tests/`,
+7. Rewrite the remaining top-level fixtures in `src/sema/tests/`,
    `tests/semantic_scope_resolution.rs`, `tests/block_expressions.rs`,
    `tests/parser_observability.rs`, and
    `src/parser/tests/reserved_tokens/mod.rs` to final form.
@@ -1334,32 +1354,32 @@ Each milestone below records its conformance check at its boundary: assigned
 requirements satisfied; decisions followed; upstream assumptions still valid;
 only the authorized interface changes; no trust-boundary or persisted-format
 change; trace links current. Recovery is `git revert` of the milestone's
-commits, or closing the milestone's stacked pull request. No milestone carries
-compatibility machinery: every caller changes with its interface.
+commits. No milestone carries compatibility machinery: every caller changes
+with its interface.
 
 - `EP-M1`: decisions recorded and specification targets marked. Evidence:
-  Markdown gates. Remaining: all code gaps. Pull request A.
+  Markdown gates. Remaining: all code gaps.
 - `EP-M2`: `;` is only a block separator. Evidence: `V-SEQ-TABLE`,
   `V-SEQ-PROP`, `@SF-D1` scenarios, gates. Check: `rg -n 'Seq\b' src` finds no
   variant; block suites green with only `Seq` edits. Remaining: rule-body and
-  top-level `for`, tails. Pull request B.
+  top-level `for`, tails.
 - `EP-M3`: rule-body `for` is an expression clause.
   Evidence: `V-RBFOR`, aggregation tests unchanged, `@SF-D3` and `@SF-D4`
-  scenarios, gates. Remaining: top-level statements, tails. Pull request C.
+  scenarios, gates. Remaining: top-level statements, tails.
 - `EP-M4`: upstream top-level statements parse for `for`, insert, block, and
-  `skip`, with the new API, CST node, and statement scope; expression `for` has
-  no guard; other forms report a pending diagnostic. Evidence: `V-FTL-EXTENT`,
-  core `V-FTL-TABLE` rows, `V-PIPELINE`, `tests/span_validation.rs` green,
-  gates. Remaining: three statement forms. Pull request D.
+  `skip`, with the new API and statement scope; expression `for` has no guard;
+  other forms report a pending diagnostic. Evidence: `V-FTL-EXTENT`, core
+  `V-FTL-TABLE` rows, `V-PIPELINE`, `tests/span_validation.rs` green, gates.
+  Remaining: three statement forms.
 - `EP-M5`: every statement form parses and lowers. Evidence: full
   `V-FTL-TABLE`, `V-FTL-LOWER` with pair counts and seeded faults,
   `V-FTL-PARSE`, `V-FTL-COVER`, statement snapshots, gates. Remaining: tails.
-  Pull request D.
+
 - `EP-M6`: `if` and `for` tails are terms; postfix on `for` rejected.
   Evidence: `V-TERM`, expression snapshots, `@SF-D2` scenarios, gates.
-  Remaining: close-out. Pull request E.
+  Remaining: close-out.
 - `EP-M7`: documentation closed and roadmap ticked. Evidence: all gates;
-  stale-claim sweep returns only historical execplans. Pull request E.
+  stale-claim sweep returns only historical execplans.
 
 ## Concrete steps
 
@@ -1451,7 +1471,6 @@ changes in the same milestone):
 - `RuleBodyTerm::ForLoop`, `RuleForLoop`, `Rule::flattened_body_terms`,
   `UseOrigin::ForIterable`, and `UseOrigin::ForGuard` are removed (`EP-M3`).
 - The `guard` field of `Expr::ForLoop` is removed (`EP-M4`).
-- `SyntaxKind::N_FOR_STATEMENT` is added, subject to `SF-D12` (`EP-M4`).
 - `ScopeKind::ForStatement`, `ScopeOrigin::TopLevelForStatement { index }`,
   and `SymbolOrigin::ForStatementBinder` are added (`EP-M4`).
 - `SemanticRule` becomes (`EP-M4`):
@@ -1565,3 +1584,16 @@ shared unexpected-token helper is the only place `rejection_for`,
   guide updates; and reworded `SF-D9` so tests check, and do not prove, the
   lowering lemmas. Effect: seven milestones in five stacked pull requests;
   implementation still awaits approval.
+- 2026-11-30: third revision after the user's decisions and a rebase onto
+  `main` at `a6352231`. What changed: delivery is one pull request with
+  per-milestone commit series (`SF-D15`), so the per-pull-request file limit
+  and the stalled-stack risk are gone; `SF-D9` (no Verus proof) is accepted;
+  `SF-D12` now aligns with upstream, which keeps no statement node, so
+  `N_FOR_STATEMENT` and its probe question are dropped; the ADR is ADR-0009,
+  because ADR-0007 stays with the lexical-scope work and `main` renumbered the
+  ortho-config ADR to 0008; under the standing upstream-fidelity policy,
+  register items 23 and 24 are scheduled alignment items rather than open
+  decisions, and `SF-D2` now reproduces upstream's `elhs` lvalue term instead
+  of recording a divergence; the constraints add the cognitive-complexity gate
+  `main` introduced (#483) and the hosted CodeScene duplication rule. Effect:
+  seven milestones in one pull request; implementation awaits approval.
