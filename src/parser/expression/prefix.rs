@@ -10,10 +10,100 @@ use crate::{
     },
 };
 
+/// Whether `kind` can start an upstream `term`.
+///
+/// Prefix operators, infix operators, and closing delimiters cannot. Reserved
+/// tokens are excluded because they carry their own policy diagnostic.
+pub(super) const fn starts_term(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::T_IDENT
+            | SyntaxKind::T_NUMBER
+            | SyntaxKind::T_STRING
+            | SyntaxKind::K_UNDERSCORE
+            | SyntaxKind::T_LPAREN
+            | SyntaxKind::T_LBRACE
+            | SyntaxKind::T_LBRACKET
+            | SyntaxKind::T_PIPE
+            | SyntaxKind::K_IF
+            | SyntaxKind::K_MATCH
+            | SyntaxKind::K_FOR
+            | SyntaxKind::K_BREAK
+            | SyntaxKind::K_CONTINUE
+            | SyntaxKind::K_RETURN
+            | SyntaxKind::K_FLATMAP
+            | SyntaxKind::K_AGGREGATE
+            | SyntaxKind::K_TRUE
+            | SyntaxKind::K_FALSE
+    )
+}
+
 impl<I> Pratt<'_, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
+    /// Parse one upstream `term`.
+    ///
+    /// A term is a primary expression: literals, variables, constructors and
+    /// struct literals, groups and tuples, blocks, collection literals,
+    /// `match`, `if`, `for`, `break`, `continue`, `return`, and closures.
+    /// Unary operators, postfix forms, and infix operators are not part of a
+    /// term; after the surrounding control-flow expression they apply to the
+    /// whole expression.
+    pub(super) fn parse_term(&mut self) -> Option<Expr> {
+        self.with_depth_check(Self::parse_term_inner)
+    }
+
+    fn parse_term_inner(&mut self) -> Option<Expr> {
+        if let Some(lvalue) = self.try_parse_elhs() {
+            return Some(lvalue);
+        }
+        self.parse_prefix()
+    }
+
+    /// Parse upstream's `elhs`: an lvalue followed by `=`, if one is present.
+    ///
+    /// Upstream's `term` tries an lvalue before the ordinary term productions,
+    /// so `for (x in xs) acc.f = x` reads the lvalue as the term and leaves
+    /// `= x` to the enclosing expression. A speculative parse is rewound when
+    /// no `=` follows, so the ordinary term parse sees the same tokens.
+    fn try_parse_elhs(&mut self) -> Option<Expr> {
+        let starts_lvalue = matches!(
+            self.ts.peek_kind(),
+            Some(SyntaxKind::T_IDENT | SyntaxKind::K_UNDERSCORE | SyntaxKind::T_LPAREN)
+        );
+        if !starts_lvalue {
+            return None;
+        }
+        let checkpoint = self.ts.checkpoint();
+        let prefix = self.parse_prefix();
+        let lvalue = prefix.map(|prefix_expr| self.extend_lvalue_fields(prefix_expr));
+        if let Some(expression) = lvalue
+            && self.ts.peek_kind() == Some(SyntaxKind::T_EQ)
+        {
+            return Some(expression);
+        }
+        self.ts.rewind(checkpoint);
+        None
+    }
+
+    /// Extend an lvalue with its field chain, as upstream's `fexpr` does.
+    fn extend_lvalue_fields(&mut self, mut expression: Expr) -> Expr {
+        while self.ts.peek_kind() == Some(SyntaxKind::T_DOT)
+            && self.ts.peek_nth_kind(1) == Some(SyntaxKind::T_IDENT)
+        {
+            self.ts.next_tok();
+            let Some((_, span)) = self.ts.next_tok() else {
+                break;
+            };
+            expression = Expr::FieldAccess {
+                expr: Box::new(expression),
+                field: self.ts.slice(&span),
+            };
+        }
+        expression
+    }
+
     /// Parse the next token as a prefix expression, literal, or prefix operator.
     ///
     /// Unsupported reserved tokens emit their shared policy diagnostic and

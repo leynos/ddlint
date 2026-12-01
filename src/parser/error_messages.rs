@@ -72,6 +72,24 @@ pub const STATEMENT_DEPTH_ERROR: &str = "top-level `for` statements are nested t
 pub const ASSIGNMENT_TARGET_ERROR: &str =
     "the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }`";
 
+/// Diagnostic emitted when an `if` condition or branch is not a term.
+pub const IF_TERM_EXPECTED_ERROR: &str = concat!(
+    "an `if` condition and branches are single terms; ",
+    "parenthesize the condition and brace the branches",
+);
+
+/// Diagnostic emitted when `else` does not directly follow an `if` branch.
+pub const DANGLING_ELSE_ERROR: &str =
+    "`else` must directly follow the `if` branch; wrap the branch in `{ … }`";
+
+/// Diagnostic emitted when a postfix form applies to a `for` expression.
+pub const FOR_POSTFIX_ERROR: &str =
+    "a `for` loop has type `()`; brace the body: `for (x in xs) { f(x) }`";
+
+/// Diagnostic emitted when an expression `for` carries an `if` guard.
+pub const FOR_GUARD_ERROR: &str =
+    "an expression `for` takes no `if` guard; test the condition in the body";
+
 /// Diagnostic emitted when a block item is not followed by `;` or `}`.
 ///
 /// Inside braces `;` separates block items; it is not the sequencing operator,

@@ -27,7 +27,7 @@ const PROGRAM: &str = concat!(
     "input relation Wrapped(x: u32)\n",
     "input relation Witness(x: u32)\n",
     "output relation Out(x: u32)\n",
-    "Out(y) :- Items(x), var y = if x > 1 { x } else { 0 }, ",
+    "Out(y) :- Items(x), var y = if (x > 1) { x } else { 0 }, ",
     "var s = { x; x + 1 }, Checked(y), var m = [x -> 1], { Wrapped(x) }.\n",
 );
 
@@ -112,8 +112,8 @@ fn semantic_model_records_each_braced_branch_use_of_x(
         x_texts
             == [
                 "Items(x)",
-                "var y = if x > 1 { x } else { 0 }",
-                "var y = if x > 1 { x } else { 0 }",
+                "var y = if (x > 1) { x } else { 0 }",
+                "var y = if (x > 1) { x } else { 0 }",
                 "var s = { x; x + 1 }",
                 "var s = { x; x + 1 }",
                 "var m = [x -> 1]",

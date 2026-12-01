@@ -170,16 +170,15 @@ fn outer_block_condition_keeps_inner_guard_narrow() {
         vec![for_loop(
             "x",
             var("xs"),
-            None,
-            block(vec![], Some(call("f", vec![var("x")])))
+            block(vec![], Some(call("f", vec![var("x")]))),
         )],
         Some(var("y"))
     )
 )]
 #[case::for_with_expression_body(
-    "{ for (x in xs) f(x); g() }",
+    "{ for (x in xs) x; g() }",
     block(
-        vec![for_loop("x", var("xs"), None, call("f", vec![var("x")]))],
+        vec![for_loop("x", var("xs"), var("x"))],
         Some(call("g", vec![]))
     )
 )]

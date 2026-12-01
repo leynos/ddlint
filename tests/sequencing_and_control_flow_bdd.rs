@@ -190,6 +190,26 @@ fn assert_scenario_ran(world: &SequencingWorld) {
 )]
 fn semicolon_sequences_items_in_a_block(world: SequencingWorld) { assert_scenario_ran(&world); }
 
+/// Covers the term tail of an `if`: the operator applies to the whole `if`.
+#[scenario(
+    path = "tests/features/sequencing_and_control_flow.feature",
+    name = "An operator after an if expression applies to the whole if"
+)]
+fn operator_after_if_applies_to_the_whole_if(world: SequencingWorld) {
+    assert_scenario_ran(&world);
+}
+
+/// Covers each non-term control-flow form.
+#[scenario(
+    path = "tests/features/sequencing_and_control_flow.feature",
+    name = "Control-flow tails are single terms"
+)]
+fn control_flow_tails_are_single_terms(source: String, message: String, world: SequencingWorld) {
+    assert!(!source.is_empty(), "each outline row supplies a source");
+    assert!(!message.is_empty(), "each outline row supplies a message");
+    assert_scenario_ran(&world);
+}
+
 /// Covers the expression-clause classification of a rule-body `for`.
 #[scenario(
     path = "tests/features/sequencing_and_control_flow.feature",

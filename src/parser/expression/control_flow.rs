@@ -9,27 +9,36 @@ use crate::{
     SyntaxKind,
     parser::{
         ast::{Expr, MatchArm},
-        error_messages::RETURN_IN_RULE_BODY_ERROR,
+        error_messages::{
+            DANGLING_ELSE_ERROR,
+            FOR_GUARD_ERROR,
+            IF_TERM_EXPECTED_ERROR,
+            RETURN_IN_RULE_BODY_ERROR,
+        },
+        reserved_tokens::rejection_for,
     },
 };
+
+/// Whether `kind` cannot start a term and has no reserved-token diagnostic.
+///
+/// A reserved token keeps its own policy message, so it is excluded here.
+const fn rejects_as_non_term(kind: SyntaxKind) -> bool {
+    !super::prefix::starts_term(kind) && rejection_for(kind).is_none()
+}
 
 impl<I> Pratt<'_, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
     pub(super) fn parse_if_expression(&mut self) -> Option<Expr> {
-        let condition = self.parse_if_condition()?;
-        let then_branch =
-            self.parse_if_clause("expected expression for 'then' branch of 'if'", None)?;
+        let condition = self.with_struct_literal_activation(|this| this.parse_if_term(None))?;
+        let then_branch = self.parse_if_term(None)?;
         let else_branch = if matches!(self.ts.peek_kind(), Some(SyntaxKind::K_ELSE)) {
             let else_span = self
                 .ts
                 .next_tok()
                 .map_or_else(|| self.ts.eof_span(), |(_, span)| span);
-            self.parse_if_clause(
-                "expected expression for 'else' branch of 'if'",
-                Some(else_span),
-            )?
+            self.parse_if_term(Some(else_span))?
         } else {
             Expr::Tuple(Vec::new())
         };
@@ -40,29 +49,40 @@ where
         })
     }
 
-    fn parse_if_condition(&mut self) -> Option<Expr> {
-        self.with_struct_literal_activation(|this| {
-            this.parse_if_clause("expected condition expression after 'if'", None)
-        })
-    }
-
-    fn parse_if_clause(&mut self, expectation: &str, fallback: Option<Span>) -> Option<Expr> {
-        if matches!(self.ts.peek_kind(), Some(SyntaxKind::K_ELSE)) {
+    /// Parse one term in an `if` condition or branch.
+    ///
+    /// A condition or branch is a term, not an expression: `if x > 1 { a }`
+    /// and `if (c) f(x) else g(x)` are reported rather than parsed with the
+    /// operator or call attached to the branch.
+    fn parse_if_term(&mut self, fallback: Option<Span>) -> Option<Expr> {
+        let kind = self.ts.peek_kind();
+        if kind == Some(SyntaxKind::K_ELSE) {
             let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
-            self.ts.push_error(span, expectation.to_owned());
+            self.ts.push_error(span, DANGLING_ELSE_ERROR);
             return None;
         }
-        let error_count = self.ts.error_count();
-        let expr = self.parse_expr(0);
-        if expr.is_none() && self.ts.error_count() == error_count {
+        if let Some(found) = kind
+            && rejects_as_non_term(found)
+        {
             let span = self
                 .ts
                 .peek_span()
                 .or(fallback)
                 .unwrap_or_else(|| self.ts.eof_span());
-            self.ts.push_error(span, expectation.to_owned());
+            self.ts.push_error(span, IF_TERM_EXPECTED_ERROR);
+            return None;
         }
-        expr
+        let error_count = self.ts.error_count();
+        let term = self.parse_term();
+        if term.is_none() && self.ts.error_count() == error_count {
+            let span = self
+                .ts
+                .peek_span()
+                .or(fallback)
+                .unwrap_or_else(|| self.ts.eof_span());
+            self.ts.push_error(span, IF_TERM_EXPECTED_ERROR);
+        }
+        term
     }
 
     pub(super) fn parse_match_expression(&mut self) -> Option<Expr> {
@@ -282,6 +302,12 @@ where
         (finalise)(self, state, terminator_span)
     }
 
+    /// Parse an expression at the lowest binding power.
+    ///
+    /// A method reference keeps the guard-recovery call free of a closure that
+    /// only forwards its argument.
+    fn parse_expr_zero(&mut self) -> Option<Expr> { self.parse_expr(0) }
+
     pub(super) fn parse_for_expression(&mut self) -> Option<Expr> {
         if !self.ts.expect(SyntaxKind::T_LPAREN) {
             return None;
@@ -291,32 +317,25 @@ where
 
         let iterable = self.with_nested_delimiter_scope(|this| this.parse_expr(0))?;
 
-        let guard = if matches!(self.ts.peek_kind(), Some(SyntaxKind::K_IF)) {
-            let (_, if_span) = self
-                .ts
-                .next_tok()
-                .unwrap_or_else(|| (SyntaxKind::K_IF, self.ts.eof_span()));
-            let guard_expr = self.with_guard_expression_scope(|this| {
-                this.parse_if_clause(
-                    "expected guard expression after 'if' in for-loop header",
-                    Some(if_span.clone()),
-                )
-            })?;
-            Some(Box::new(guard_expr))
-        } else {
-            None
-        };
+        if let Some(if_span) = self.ts.peek_span()
+            && matches!(self.ts.peek_kind(), Some(SyntaxKind::K_IF))
+        {
+            // Upstream's expression `for` takes no guard. Report it once and
+            // consume the guard so the header still closes.
+            self.ts.push_error(if_span.clone(), FOR_GUARD_ERROR);
+            self.ts.next_tok();
+            let _ = self.with_guard_expression_scope(Self::parse_expr_zero);
+        }
 
         if !self.ts.expect(SyntaxKind::T_RPAREN) {
             return None;
         }
 
-        let body = self.with_struct_literals_suspended(|this| this.parse_expr(0))?;
+        let body = self.with_struct_literals_suspended(Self::parse_term)?;
 
         Some(Expr::ForLoop {
             pattern,
             iterable: Box::new(iterable),
-            guard,
             body: Box::new(body),
         })
     }

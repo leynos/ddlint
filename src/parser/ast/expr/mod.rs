@@ -278,15 +278,16 @@ pub enum Expr {
     /// block form. [`BlockExpr::items`] and [`BlockExpr::into_items`] are the
     /// only traversal order consumers should use.
     Block(BlockExpr),
-    /// For-loop expression with optional guard.
+    /// For-loop expression.
+    ///
+    /// Upstream's expression `for` has no `if` guard; only the top-level
+    /// statement form takes one.
     ForLoop {
         /// Pattern introduced by the loop header.
         pattern: Pattern,
         /// Iterable expression supplying loop items.
         iterable: Box<Self>,
-        /// Optional guard expression restricting iterations.
-        guard: Option<Box<Self>>,
-        /// Statement executed for each matching element.
+        /// Body executed for each matching element.
         body: Box<Self>,
     },
     /// Match expression with one or more pattern arms.

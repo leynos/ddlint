@@ -65,7 +65,7 @@ fn classes_of(items: &[&str], ends_with_semicolon: bool) -> [bool; CLASS_NAMES.l
         items.contains(&"{ a }"),
         first_is("[k -> v]"),
         is_tail("if c { a } else { b }"),
-        is_tail("for (x in xs) f(x)"),
+        is_tail("for (x in xs) { f(x) }"),
         is_tail("return x"),
         is_tail("|x| x"),
         items.contains(&"(a, b)"),

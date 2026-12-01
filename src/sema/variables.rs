@@ -20,7 +20,6 @@ use crate::{
 pub(super) struct ForLoopExprs<'a> {
     pub(super) pattern: &'a crate::parser::ast::Pattern,
     pub(super) iterable: &'a Expr,
-    pub(super) guard: Option<&'a Expr>,
     pub(super) body: &'a Expr,
 }
 
@@ -253,13 +252,11 @@ impl SemanticModelBuilder {
             Expr::ForLoop {
                 pattern,
                 iterable,
-                guard,
                 body,
             } => self.walk_for_loop_scope(
                 ForLoopExprs {
                     pattern,
                     iterable,
-                    guard: guard.as_deref(),
                     body,
                 },
                 context,

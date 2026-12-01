@@ -67,7 +67,7 @@ fn run_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
     concat!(
         "relation Items(x: u32)\n",
         "relation Sink(x: u32)\n",
-        "Sink(x) :- for (y in Items(x)) Inner(y).\n",
+        "Sink(x) :- for (y in Items(x)) { Inner(y) }.\n",
     ),
     vec![
         "relation `Items` is declared but never read from",

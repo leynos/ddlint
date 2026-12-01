@@ -45,7 +45,7 @@ pub(super) const ITEM_SOURCES: &[&str] = &[
     "{ a; b }",
     "{ a }",
     "if c { a } else { b }",
-    "for (x in xs) f(x)",
+    "for (x in xs) { f(x) }",
     "return x",
     "|x| x",
 ];
@@ -330,7 +330,11 @@ pub(super) fn expected_item(src: &str) -> Option<Expr> {
             block(vec![], Some(var("a"))),
             Some(block(vec![], Some(var("b")))),
         ),
-        "for (x in xs) f(x)" => for_loop("x", var("xs"), None, call("f", vec![var("x")])),
+        "for (x in xs) { f(x) }" => for_loop(
+            "x",
+            var("xs"),
+            block(vec![], Some(call("f", vec![var("x")]))),
+        ),
         "return x" => return_expr(Some(var("x"))),
         "|x| x" => closure(["x"], var("x")),
         _ => return None,

@@ -72,15 +72,15 @@ fn return_with_unclosed_block_reports_block_error() {
 #[rstest]
 #[case(
     "for (item in items) break",
-    for_loop("item", var("items"), None, break_expr())
+    for_loop("item", var("items"), break_expr())
 )]
 #[case(
     "for (item in items) continue",
-    for_loop("item", var("items"), None, continue_expr())
+    for_loop("item", var("items"), continue_expr())
 )]
 #[case(
     "for (item in items) return value",
-    for_loop("item", var("items"), None, return_expr(Some(var("value"))))
+    for_loop("item", var("items"), return_expr(Some(var("value"))))
 )]
 fn parses_control_flow_in_for_loops(#[case] src: &str, #[case] expected: Expr) {
     let expr = parse_expression(src).unwrap_or_else(|e| panic!("source {src:?} errors: {e:?}"));

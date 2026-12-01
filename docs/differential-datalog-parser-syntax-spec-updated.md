@@ -556,7 +556,7 @@ form that takes one. A `for` has type `()`, so a postfix form applied to it is
 rejected with `FOR_POSTFIX_ERROR` rather than silently parsing as a call on the
 loop. `match` arms, closure bodies, and `return` values remain full expressions.
 
-Implementation status: `scheduled` (roadmap item `2.6.10`, register item 16,
+Implementation status: `implemented` (roadmap item `2.6.10`, register item 16,
 [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
 
 ______________________________________________________________________

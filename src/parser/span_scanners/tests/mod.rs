@@ -101,7 +101,7 @@ fn collect_import_spans_cases(
 
 #[test]
 fn collects_expression_spans_for_each_literal() {
-    let src = "\n  R(x) :- Atom(x), if ready(x) { Accept(x) } else { Skip() }.";
+    let src = "\n  R(x) :- Atom(x), if (ready(x)) { Accept(x) } else { Skip() }.";
     let tokens = tokenize(src);
     let collected = collect_rule_spans(&tokens, src, &[], &[]);
     let (expr_spans, errors) = (collected.expressions, collected.errors);
@@ -117,7 +117,7 @@ fn collects_expression_spans_for_each_literal() {
         .cloned()
         .and_then(|sp| src.get(sp))
         .expect("second span text missing");
-    assert_eq!(second.trim(), "if ready(x) { Accept(x) } else { Skip() }");
+    assert_eq!(second.trim(), "if (ready(x)) { Accept(x) } else { Skip() }");
 }
 
 #[test]

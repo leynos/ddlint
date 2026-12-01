@@ -49,6 +49,12 @@ previous release can change:
   read. Programs that relied on the old relational flattening change their
   `unused-relation` and `unused-variable` results. See
   [Rule-body `for` loops](#rule-body-for-loops).
+- An `if` condition, both `if` branches, and a `for` body are now single terms,
+  so `if (c) { a } else { b } ++ x` applies `++` to the whole `if`. An
+  expression `for` no longer accepts an `if` guard, and a postfix form applied
+  to a `for` is rejected. Parenthesize a non-term condition and brace a
+  non-term branch or body. See
+  [Control-flow expressions](#control-flow-expressions).
 
 This list covers library behaviour only and is not a complete inventory of
 unreleased changes. The block and bracket literal rules in
@@ -307,6 +313,31 @@ Consequences for the shipped rules:
 - `for (x in xs) y = f(x)` reports
   `` the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }` ``,
   because `=` splits the literal at the loop rather than inside its body.
+
+### Control-flow expressions
+
+The `if` condition, both `if` branches, and the `for` body are single terms: a
+primary expression without unary operators, calls, field access, or infix
+operators. A trailing operator therefore applies to the whole control-flow
+expression.
+
+```ddlog
+if (c) { a } else { b } ++ x      // (if (c) { a } else { b }) ++ x
+if c { a }                        // a bare term condition is legal
+if (x > 1) { a }                  // a non-term condition needs parentheses
+if (c) { f(x) } else { g(x) }     // a call needs a braced branch
+```
+
+An expression `for` takes no `if` guard and takes no postfix form:
+
+```ddlog
+for (x in xs) { f(x) }            // the body is a term
+for (x in xs if g) { f(x) }       // error: test the condition inside the body
+for (x in xs) f(x)                // error: brace the body
+```
+
+The top-level statement form still takes a guard in its header; see
+[Top-level `for` statements](#top-level-for-statements).
 
 ### Top-level `for` statements
 

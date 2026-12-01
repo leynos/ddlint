@@ -60,19 +60,20 @@ fn rule_binding_symbol_id(model: &super::super::SemanticModel, name: &str) -> Sy
     false
 )]
 #[case(
-    "Output(result) :- Source(result), for (item_y in Items(result)) Inner(item_y).",
+    "Output(result) :- Source(result), for (item_y in Items(result)) { Inner(item_y) }.",
     "item_y",
     true
 )]
 #[case(
-    "Output(result) :- Source(result), for (item_y in Items(result)) Inner(result).",
+    "Output(result) :- Source(result), for (item_y in Items(result)) { Inner(result) }.",
     "item_y",
     false
 )]
 // `item_y` is referenced after the `for` body, where the loop binding is no
 // longer visible, so the use stays unresolved.
 #[case(
-    "Output(result) :- Source(result), for (item_y in Items(result)) Inner(result), After(item_y).",
+    "Output(result) :- Source(result), for (item_y in Items(result)) { Inner(result) }, \
+     After(item_y).",
     "item_y",
     false
 )]

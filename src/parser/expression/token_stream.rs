@@ -9,6 +9,20 @@ use chumsky::error::Simple;
 
 use crate::{Span, SyntaxKind, parser::reserved_tokens::reserved_token_error};
 
+/// A point a speculative parse can return to.
+///
+/// Holds the remaining tokens, the diagnostics recorded so far, and the last
+/// consumed token's end, so a rewound stream is indistinguishable from one
+/// that never speculated.
+pub(super) struct Checkpoint<I>
+where
+    I: Iterator<Item = (SyntaxKind, Span)>,
+{
+    iter: Peekable<I>,
+    error_count: usize,
+    last_end: usize,
+}
+
 pub(super) struct TokenStream<'a, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)>,
@@ -47,6 +61,25 @@ where
     /// End offset of the last consumed token, or 0 before any token.
     pub(super) const fn last_end(&self) -> usize { self.last_end }
 
+    /// Capture the stream so a speculative term parse can be undone.
+    pub(super) fn checkpoint(&self) -> Checkpoint<I>
+    where
+        I: Clone,
+    {
+        Checkpoint {
+            iter: self.iter.clone(),
+            error_count: self.errors.len(),
+            last_end: self.last_end,
+        }
+    }
+
+    /// Return to `checkpoint`, discarding tokens and diagnostics since it.
+    pub(super) fn rewind(&mut self, checkpoint: Checkpoint<I>) {
+        self.iter = checkpoint.iter;
+        self.errors.truncate(checkpoint.error_count);
+        self.last_end = checkpoint.last_end;
+    }
+
     pub(super) fn peek_kind(&mut self) -> Option<SyntaxKind> { self.iter.peek().map(|(k, _)| *k) }
 
     pub(super) fn peek_span(&mut self) -> Option<Span> {
@@ -71,7 +104,11 @@ where
             true
         } else {
             let span = self.peek_span().unwrap_or_else(|| self.eof_span());
-            self.push_error(span, format!("expected {kind:?}"));
+            if self.peek_kind() == Some(SyntaxKind::K_ELSE) {
+                self.push_error(span, crate::parser::error_messages::DANGLING_ELSE_ERROR);
+            } else {
+                self.push_error(span, format!("expected {kind:?}"));
+            }
             false
         }
     }

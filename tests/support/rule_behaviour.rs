@@ -63,13 +63,13 @@ fn rule_setup_reports_missing_rule() {
 }
 
 /// Shared source for mixed-term classification and flattened-order checks.
-const MIXED_RULE_SOURCE: &str = "R(x, y) :- Pre(x), for (y in Items(y)) Process(y), Post(x, y).";
+const MIXED_RULE_SOURCE: &str =
+    "R(x, y) :- Pre(x), for (y in Items(y)) { Process(y) }, Post(x, y).";
 
-/// Provide a shared rule for classification and flattened-order tests.
+/// Provide a shared rule for classification order tests.
 ///
 /// For example, `#[from(mixed_rule)]` supplies a body with a pre-loop
-/// expression, a for-loop term, and a post-loop expression; flattening yields
-/// `Pre`, `Items`, `Process`, then `Post`.
+/// expression, a for-loop term, and a post-loop expression.
 #[allow_fixture_expansion_lints]
 #[fixture]
 pub(super) fn mixed_rule() -> Result<Rule, String> { parse_and_extract_rule(MIXED_RULE_SOURCE) }

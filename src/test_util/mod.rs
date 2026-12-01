@@ -36,6 +36,14 @@ pub const MISSING_MAP_ARROW_ERROR: &str = crate::parser::error_messages::MISSING
 /// Diagnostic emitted for `[]`, which `DDlog` spells `vec_empty()`.
 pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
     crate::parser::error_messages::EMPTY_VECTOR_LITERAL_ERROR;
+/// Diagnostic emitted when an `if` condition or branch is not a term.
+pub const IF_TERM_EXPECTED_ERROR: &str = crate::parser::error_messages::IF_TERM_EXPECTED_ERROR;
+/// Diagnostic emitted when `else` does not directly follow an `if` branch.
+pub const DANGLING_ELSE_ERROR: &str = crate::parser::error_messages::DANGLING_ELSE_ERROR;
+/// Diagnostic emitted when a postfix form applies to a `for` expression.
+pub const FOR_POSTFIX_ERROR: &str = crate::parser::error_messages::FOR_POSTFIX_ERROR;
+/// Diagnostic emitted when an expression `for` carries an `if` guard.
+pub const FOR_GUARD_ERROR: &str = crate::parser::error_messages::FOR_GUARD_ERROR;
 /// Diagnostic emitted for `;` outside a block item.
 pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
     crate::parser::error_messages::SEMICOLON_OUTSIDE_BLOCK_ERROR;

@@ -290,7 +290,11 @@ by commit.
   lowering/parse property, coverage property, statement snapshots, and `@SF-D5`
   to `@SF-D7` scenarios all land here. Deviations are recorded in
   `Decision log`.
-- [ ] `EP-M6` `if` and `for` tails are terms.
+- [x] (2026-12-02T00:30Z) `EP-M6` `if` and `for` tails are terms.
+  `Pratt::parse_term` and upstream's `elhs` lvalue rule added; the expression
+  `for` guard field removed and rejected; postfix forms on a `for` rejected;
+  `@SF-D2` scenarios and the operator/head sweep added. Seeded fault: parsing
+  the `else` branch with `parse_expr(0)` fails the trailing-operator sweep.
 - [ ] `EP-M7` close-out: design lemmas, stale-claim sweep, roadmap tick.
 
 ## Surprises & discoveries
@@ -1524,6 +1528,17 @@ decisions `SF-D1` to `SF-D16`, consequences, risks), the ADR-0006
 `## Amendments` section, the specification target grammar, register items 8,
 16, 23, and 24, roadmap items 2.6.16 and 2.6.17, and the corrected
 `parseForStatement` description in `docs/haskell-parser-analysis.md`.
+
+`EP-M6` evidence: `src/parser/expression/prefix.rs` (`parse_term`,
+`try_parse_elhs`, lvalue field chains), `src/parser/expression/control_flow.rs`
+(term conditions and branches, guard and postfix rejection),
+`src/parser/expression/pratt/postfix.rs`,
+`src/parser/tests/control_flow_terms.rs` (23 binary operators crossed with 3
+heads and both operand positions, `op_index` exhaustiveness, named positive and
+negative rows), and the `@SF-D2` scenarios. Fixtures that used non-term
+conditions or unbraced `for` bodies were rewritten to final form (parenthesized
+conditions, braced bodies), and the characterization snapshots were reviewed
+and updated for the new diagnostics.
 
 `EP-M4`/`EP-M5` evidence: `src/parser/expression/statement/` (structural
 parser: header, ordered-choice dispatch, block, delimiter scans),

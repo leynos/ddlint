@@ -169,8 +169,8 @@ fn for_loop_bindings_lack_name_span(#[values("outer", "inner")] binding_name: &s
     // The expression walker sees no CST handle for a loop pattern, so a loop
     // binder reports the whole loop literal rather than an identifier span.
     let source = concat!(
-        "Output(x) :- Source(x), for (outer in Items(x)) for (inner in Nested(outer)) ",
-        "Inner(inner)."
+        "Output(x) :- Source(x), for (outer in Items(x)) { for (inner in Nested(outer)) { ",
+        "Inner(inner) } }."
     );
     let parsed = parse_ok(source);
     let semantic_model = super::super::build(&parsed);
@@ -185,7 +185,7 @@ fn for_loop_bindings_lack_name_span(#[values("outer", "inner")] binding_name: &s
     );
     assert_eq!(
         span_text(source, symbol.span()),
-        "for (outer in Items(x)) for (inner in Nested(outer)) Inner(inner)",
+        "for (outer in Items(x)) { for (inner in Nested(outer)) { Inner(inner) } }",
         "the binding span should cover the enclosing loop literal"
     );
 }

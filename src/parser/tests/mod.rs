@@ -6,6 +6,7 @@ mod block_expression_snapshots;
 mod block_expressions;
 mod collections;
 mod control_flow;
+mod control_flow_terms;
 mod cst_integration;
 mod expression;
 mod expression_integration;

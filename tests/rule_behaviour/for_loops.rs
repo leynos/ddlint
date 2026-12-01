@@ -17,7 +17,7 @@ use super::{
 
 #[test]
 fn for_loop_in_rule_body_is_an_expression_clause() {
-    let src = "ItemsProcessed(count) :- for (entry in Items(entry)) Process(entry).";
+    let src = "ItemsProcessed(count) :- for (entry in Items(entry)) { Process(entry) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
@@ -25,12 +25,16 @@ fn for_loop_in_rule_body_is_an_expression_clause() {
         panic!("expected one loop expression, got {terms:?}");
     };
     assert_eq!(iterable.to_sexpr(), "(call Items entry)");
-    assert_eq!(body.to_sexpr(), "(call Process entry)");
+    assert_eq!(
+        body.to_sexpr(),
+        "(block (value (call Process entry)))",
+        "the braced body stays inside the loop expression"
+    );
 }
 
 #[test]
 fn nested_for_loops_preserve_structure() {
-    let src = "Pairs(a, b) :- for (a in A(a)) for (b in B(b)) Match(a, b).";
+    let src = "Pairs(a, b) :- for (a in A(a)) { for (b in B(b)) { Match(a, b) } }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
@@ -40,10 +44,13 @@ fn nested_for_loops_preserve_structure() {
     };
     assert_eq!(iterable.to_sexpr(), "(call A a)");
 
-    let Expr::ForLoop {
+    let Expr::Block(block) = body.as_ref() else {
+        panic!("expected the braced body as a block, got {body:?}");
+    };
+    let Some(Expr::ForLoop {
         iterable: inner_iterable,
         ..
-    } = body.as_ref()
+    }) = block.value.as_deref()
     else {
         panic!("expected the nested loop in the outer body, got {body:?}");
     };
@@ -52,7 +59,7 @@ fn nested_for_loops_preserve_structure() {
 
 #[test]
 fn for_loop_pattern_is_preserved() {
-    let src = "R(k, v) :- for ((k, v) in Pairs(k, v)) Accept(k, v).";
+    let src = "R(k, v) :- for ((k, v) in Pairs(k, v)) { Accept(k, v) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
 
@@ -84,8 +91,8 @@ fn block_body_stays_inside_the_loop_expression() {
 
 #[test]
 fn for_loop_with_aggregation_in_body() {
-    let src =
-        "Totals(user, total) :- for (order in Orders(order)) group_by(sum(order.amt), order.user).";
+    let src = "Totals(user, total) :- for (order in Orders(order)) { group_by(sum(order.amt), \
+               order.user) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
@@ -112,7 +119,7 @@ fn rejects_multiple_aggregations_inside_for_loop() {
 
 #[test]
 fn rejects_aggregation_inside_and_outside_for_loop() {
-    let src = "R(x) :- for (x in X(x)) group_by(sum(x), x), group_by(count(x), k).";
+    let src = "R(x) :- for (x in X(x)) { group_by(sum(x), x) }, group_by(count(x), k).";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     assert_body_terms_error_contains(
         &rule,

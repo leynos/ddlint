@@ -159,7 +159,7 @@ fn top_level_for_behaviour(#[case] case: TopLevelForCase) {
 
 #[test]
 fn rule_body_for_stays_an_expression_clause() {
-    let parsed = parse("R(x) :- for (item in Items(item)) Process(item).");
+    let parsed = parse("R(x) :- for (item in Items(item)) { Process(item) }.");
     assert!(
         parsed.errors().is_empty(),
         "rule-body `for` must not produce errors: {:?}",

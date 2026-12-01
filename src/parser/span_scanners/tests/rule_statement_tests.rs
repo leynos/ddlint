@@ -27,11 +27,13 @@ fn parse_rule_statement_input(src: &str) -> (Option<()>, Vec<chumsky::error::Sim
 
 #[rstest]
 #[case("if (cond) if (nested) Process(nested) else Skip() else Handle()")]
-#[case("for (a in A(a)) for (b in B(b)) ProcessPair(a, b)")]
-#[case("for (item in if cond { Items(item) } else { Others(item) }) Process(item)")]
-#[case("for (item in Items(item)) if (item > 10) Process(item)")]
-#[case("for (item in Items(item) if item.active) Process(item)")]
-#[case("if (outer) { for (item in Items(item)) if (should(item)) Process(item) } else { Skip() }")]
+#[case("for (a in A(a)) { for (b in B(b)) { ProcessPair(a, b) } }")]
+#[case("for (item in if cond { Items(item) } else { Others(item) }) { Process(item) }")]
+#[case("for (item in Items(item)) if (item > 10) { Process(item) }")]
+#[case("for (item in Items(item)) { Process(item) }")]
+#[case(
+    "if (outer) { for (item in Items(item)) if (should(item)) { Process(item) } } else { Skip() }"
+)]
 #[case("Call(x)")]
 #[case("foo = bar(baz)")]
 fn rule_statement_parses_control_flow(#[case] src: &str) {
@@ -47,8 +49,8 @@ fn rule_statement_parses_control_flow(#[case] src: &str) {
 #[rstest]
 #[case("R(x) :- Atom(x), var y = { 1 } + 2.", &["Atom(x)", "var y = { 1 } + 2"])]
 #[case("R(x) :- Atom(x), var y = if ready { 1 } else { 2 }.", &["Atom(x)", "var y = if ready { 1 } else { 2 }"])]
-#[case("R(x) :- Atom(x), var y = if x > 1 { x } else { 0 }.", &["Atom(x)", "var y = if x > 1 { x } else { 0 }"])]
-#[case("R(x) :- Atom(x), y = if ready(x) { Accept(x) } else { Skip() }.", &["Atom(x)", "y = if ready(x) { Accept(x) } else { Skip() }"])]
+#[case("R(x) :- Atom(x), var y = if (x > 1) { x } else { 0 }.", &["Atom(x)", "var y = if (x > 1) { x } else { 0 }"])]
+#[case("R(x) :- Atom(x), y = if (ready(x)) { Accept(x) } else { Skip() }.", &["Atom(x)", "y = if (ready(x)) { Accept(x) } else { Skip() }"])]
 #[case("R(x) :- Atom(x), var y = for (i in Items(i)) i.", &["Atom(x)", "var y = for (i in Items(i)) i"])]
 #[case(
     "R(x) :- Atom(x), var y = { 1 } + 2, Other(y).",
@@ -60,8 +62,8 @@ fn rule_statement_parses_control_flow(#[case] src: &str) {
 )]
 #[case("R(x) :- Atom(x), var f = |v| return v.", &["Atom(x)", "var f = |v| return v"])]
 #[case(
-    "R(x) :- Atom(x), var f = |v| if v { return v } else { 0 }.",
-    &["Atom(x)", "var f = |v| if v { return v } else { 0 }"]
+    "R(x) :- Atom(x), var f = |v| if (v) { return v } else { 0 }.",
+    &["Atom(x)", "var f = |v| if (v) { return v } else { 0 }"]
 )]
 #[case("R(x) :- { x }, Other(x).", &["{ x }", "Other(x)"])]
 #[case("R(x) :- { x } + 2, Other(x).", &["{ x } + 2", "Other(x)"])]

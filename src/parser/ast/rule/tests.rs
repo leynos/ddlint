@@ -19,7 +19,7 @@ fn rule_head_and_body() {
 #[test]
 fn body_expressions_parse_control_flow() {
     let src = concat!(
-        "R(x) :- for (item in Items(item)) Process(item), if (ready(x)) { Accept(x) } else ",
+        "R(x) :- for (item in Items(item)) { Process(item) }, if (ready(x)) { Accept(x) } else ",
         "{ Skip() }."
     );
     let parsed = parse(src);
@@ -86,7 +86,7 @@ fn lowers_by_ref_heads_to_ref_new() {
 
 #[test]
 fn classifies_rule_body_for_as_expression_clause() {
-    let src = "R(x) :- for (item in Items(item)) Process(item).";
+    let src = "R(x) :- for (item in Items(item)) { Process(item) }.";
     let parsed = parse(src);
     crate::test_util::assert_no_parse_errors(parsed.errors());
     let rule = parsed
@@ -107,14 +107,14 @@ fn classifies_rule_body_for_as_expression_clause() {
     );
     assert_eq!(
         body.to_sexpr(),
-        "(call Process item)",
-        "the body stays inside the loop expression"
+        "(block (value (call Process item)))",
+        "the braced body stays inside the loop expression"
     );
 }
 
 #[test]
 fn nested_for_loops_stay_nested_in_the_expression() {
-    let src = "R(a, b) :- for (a in A(a)) for (b in B(b)) Pair(a, b).";
+    let src = "R(a, b) :- for (a in A(a)) { for (b in B(b)) { Pair(a, b) } }.";
     let parsed = parse(src);
     crate::test_util::assert_no_parse_errors(parsed.errors());
     let rule = parsed
@@ -128,8 +128,11 @@ fn nested_for_loops_stay_nested_in_the_expression() {
     let Some(RuleBodyTerm::Expression(Expr::ForLoop { body, .. })) = terms.first() else {
         panic!("expected the outer `for` to be an expression");
     };
+    let Expr::Block(block) = body.as_ref() else {
+        panic!("expected the braced body as a block, got {body:?}");
+    };
     assert!(
-        matches!(body.as_ref(), Expr::ForLoop { .. }),
+        matches!(block.value.as_deref(), Some(Expr::ForLoop { .. })),
         "the nested loop belongs to the outer loop's body, got {body:?}"
     );
 }

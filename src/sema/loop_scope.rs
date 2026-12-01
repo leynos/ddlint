@@ -1,8 +1,8 @@
 //! Lexical scope for a `for` expression.
 //!
-//! A rule-body `for` is an expression clause, so the loop's iterable and guard
-//! are uses in the enclosing scope and only its pattern declares names, for
-//! the body alone. One walk serves every `Expr::ForLoop`, wherever it appears,
+//! A rule-body `for` is an expression clause, so the loop's iterable is a use
+//! in the enclosing scope and only its pattern declares names, for the body
+//! alone. One walk serves every `Expr::ForLoop`, wherever it appears,
 //! so a loop nested in an `if` branch or a call argument scopes its binder the
 //! same way as a top-level body clause.
 
@@ -22,9 +22,6 @@ impl SemanticModelBuilder {
         context: VariableUseContext<'_>,
     ) {
         self.walk_variable_uses(exprs.iterable, context);
-        if let Some(guard) = exprs.guard {
-            self.walk_variable_uses(guard, context);
-        }
 
         let child_scope = self.new_scope(ScopeSpec {
             kind: ScopeKind::ForLoop,

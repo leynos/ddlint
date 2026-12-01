@@ -14,6 +14,7 @@ use crate::{
     SyntaxKind,
     parser::{
         ast::{Expr, StringLiteral},
+        error_messages::DANGLING_ELSE_ERROR,
         reserved_tokens::{complete_reserved_token_errors, rejection_for},
     },
     tokenize_without_trivia,
@@ -213,7 +214,10 @@ where
         result
     }
 
-    fn with_depth_check<R>(&mut self, f: impl FnOnce(&mut Self) -> Option<R>) -> Option<R> {
+    pub(super) fn with_depth_check<R>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Option<R>,
+    ) -> Option<R> {
         if self.expr_depth >= MAX_EXPR_DEPTH {
             let sp = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
             self.ts.push_error(sp, "expression nesting too deep");
@@ -236,19 +240,34 @@ where
     pub(super) fn parse_complete(&mut self) -> Option<Expr> {
         let expr = self.parse_expr(0);
         if expr.is_some() {
-            let trailing = self.ts.drain_unexpected_tokens();
-            for (kind, span) in trailing {
-                self.report_unexpected(kind, span);
-            }
+            self.report_trailing_tokens();
         } else if !self.ts.has_errors() {
             self.ts.push_error(self.ts.eof_span(), "invalid expression");
         }
         expr
     }
 
+    /// Report every token left after a complete expression.
+    ///
+    /// A dangling `else` ends the report: the rest of its branch belongs to
+    /// the `else` already reported, and further token errors would bury it.
+    fn report_trailing_tokens(&mut self) {
+        for (kind, span) in self.ts.drain_unexpected_tokens() {
+            self.report_unexpected(kind, span);
+            if kind == SyntaxKind::K_ELSE {
+                break;
+            }
+        }
+    }
+
     /// Report one token that followed a complete expression.
+    ///
+    /// A stray `else` is the dangling-else case rather than a generic token
+    /// error, because it means an `if` branch was not a term.
     fn report_unexpected(&mut self, kind: SyntaxKind, span: Span) {
-        if let Some(message) = rejection_for(kind) {
+        if kind == SyntaxKind::K_ELSE {
+            self.ts.push_error(span, DANGLING_ELSE_ERROR);
+        } else if let Some(message) = rejection_for(kind) {
             self.ts.push_reserved_error(span, message);
         } else {
             self.ts

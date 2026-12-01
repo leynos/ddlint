@@ -7,7 +7,11 @@ use super::Pratt;
 use crate::{
     Span,
     SyntaxKind,
-    parser::{ast::Expr, expression::qualified::is_qualified_function_callee},
+    parser::{
+        ast::Expr,
+        error_messages::FOR_POSTFIX_ERROR,
+        expression::qualified::is_qualified_function_callee,
+    },
 };
 
 impl<I> Pratt<'_, I>
@@ -18,6 +22,9 @@ where
     pub(in crate::parser::expression) fn parse_postfix(&mut self, mut lhs: Expr) -> Option<Expr> {
         let mut pending_diff_span: Option<Span> = None;
         loop {
+            if matches!(lhs, Expr::ForLoop { .. }) {
+                self.reject_for_postfix();
+            }
             match self.ts.peek_kind() {
                 Some(SyntaxKind::T_APOSTROPHE) => {
                     self.handle_diff_marker(&mut pending_diff_span)?;
@@ -44,6 +51,29 @@ where
 
         self.validate_no_pending_diff(&mut pending_diff_span)?;
         Some(lhs)
+    }
+
+    /// Report a postfix form applied to a `for` expression.
+    ///
+    /// A `for` has type `()`, so upstream type inference rejects every such
+    /// program; reporting at parse time stops `for (x in xs) f(x)` from
+    /// silently meaning `(for (x in xs) f)(x)`.
+    fn reject_for_postfix(&mut self) {
+        let applies = match self.ts.peek_kind() {
+            Some(
+                SyntaxKind::T_LPAREN
+                | SyntaxKind::T_LBRACKET
+                | SyntaxKind::T_DOT
+                | SyntaxKind::T_APOSTROPHE,
+            ) => true,
+            Some(SyntaxKind::T_MINUS) => self.ts.peek_nth_kind(1) == Some(SyntaxKind::T_LT),
+            _ => false,
+        };
+        if !applies {
+            return;
+        }
+        let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
+        self.ts.push_error(span, FOR_POSTFIX_ERROR);
     }
 
     fn parse_function_call_postfix(&mut self, lhs: Expr) -> Option<Expr> {

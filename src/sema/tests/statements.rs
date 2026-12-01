@@ -19,7 +19,7 @@ fn relation_use_origins_distinguish_heads_from_reads(
     #[with(concat!(
         "Sink(x) :- ",
         "Source(x), ",
-        "for (y in Items(x)) Check(y)."
+        "for (y in Items(x)) { Check(y) }."
     ))]
     semantic_model: crate::sema::SemanticModel,
 ) {
@@ -71,7 +71,7 @@ fn relation_use_origins_distinguish_heads_from_reads(
 fn for_expression_bindings_stay_in_loop_body(
     #[with(concat!(
         "Output(x) :- Source(x), ",
-        "if (Ready(x)) { for (y in Items(x)) Inner(y) }, ",
+        "if (Ready(x)) { for (y in Items(x)) { Inner(y) } }, ",
         "After(y)."
     ))]
     semantic_model: crate::sema::SemanticModel,
@@ -106,7 +106,7 @@ fn for_expression_bindings_stay_in_loop_body(
 
 #[rstest]
 fn for_loop_bindings_do_not_escape_loop_scope(
-    #[with("Output(x) :- Source(x), for (y in Items(x)) Inner(y), After(y).")]
+    #[with("Output(x) :- Source(x), for (y in Items(x)) { Inner(y) }, After(y).")]
     semantic_model: crate::sema::SemanticModel,
 ) {
     let maybe_inner_use = uses_named(&semantic_model, "y", UseKind::Variable)
