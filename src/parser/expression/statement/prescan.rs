@@ -1,0 +1,198 @@
+//! Finding top-level statements before the other span scanners run.
+//!
+//! A statement must be located before relations, rules, and the rest are
+//! scanned, because its body can begin with a bare atom on its own line and a
+//! declaration can follow it on the same line. A candidate is a `for` at
+//! delimiter depth zero and at a line start, which excludes one inside a
+//! function body or an attribute.
+
+use chumsky::error::Simple;
+
+use super::{TopLevelStatement, parse_top_level_statement};
+use crate::{Span, SyntaxKind, parser::error_messages::STATEMENT_ATTRIBUTE_ERROR};
+
+/// Parse every top-level `for` statement in `tokens`.
+pub(crate) fn parse_top_level_statements(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+) -> Vec<TopLevelStatement> {
+    let significant = significant_tokens(tokens);
+    let mut scan = PreScan {
+        tokens: &significant,
+        src,
+        statements: Vec::new(),
+        index: 0,
+        depth: 0,
+        after_statement: false,
+    };
+    scan.run();
+    scan.statements
+}
+
+/// Cursor state for the pre-scan.
+struct PreScan<'a> {
+    tokens: &'a [(SyntaxKind, Span)],
+    src: &'a str,
+    statements: Vec<TopLevelStatement>,
+    index: usize,
+    depth: usize,
+    after_statement: bool,
+}
+
+impl PreScan<'_> {
+    /// Walk every token, parsing the statements it finds.
+    fn run(&mut self) {
+        while let Some((kind, span)) = self.tokens.get(self.index).cloned() {
+            let boundary = self.take_boundary();
+            if kind == SyntaxKind::K_FOR && begins_statement(self.depth, boundary) {
+                self.read_statement(span);
+                continue;
+            }
+            self.track_depth(kind);
+            self.index += 1;
+        }
+    }
+
+    /// Consume this token's boundary status.
+    fn take_boundary(&mut self) -> bool {
+        let boundary = self.after_statement || is_line_start(self.tokens, self.src, self.index);
+        self.after_statement = false;
+        boundary
+    }
+
+    /// Parse the statement at the cursor and advance past it.
+    fn read_statement(&mut self, span: Span) {
+        if let Some(attribute_span) = preceding_attribute(self.tokens, self.index) {
+            self.statements.push(TopLevelStatement {
+                span,
+                tree: None,
+                diagnostics: vec![Simple::custom(attribute_span, STATEMENT_ATTRIBUTE_ERROR)],
+            });
+            self.index += 1;
+            return;
+        }
+        let statement =
+            parse_top_level_statement(self.tokens, self.src, self.index, self.tokens.len());
+        self.advance_past(&statement, span);
+        self.statements.push(statement);
+    }
+
+    /// Move the cursor past `statement`, recovering from a failed parse.
+    fn advance_past(&mut self, statement: &TopLevelStatement, span: Span) {
+        let end = statement.span.end.max(span.end);
+        self.index = self
+            .tokens
+            .partition_point(|(_, token)| token.end <= end)
+            .max(self.index + 1);
+        if statement.tree.is_none() {
+            self.index = recovery_index(self.tokens, self.src, self.index);
+        }
+        self.after_statement = statement.tree.is_some();
+    }
+
+    /// Track bracket depth so a nested `for` is not a top-level statement.
+    const fn track_depth(&mut self, kind: SyntaxKind) {
+        match kind {
+            SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET => self.depth += 1,
+            SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET => {
+                self.depth = self.depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether a `for` at this depth and boundary starts a top-level statement.
+const fn begins_statement(depth: usize, boundary: bool) -> bool { depth == 0 && boundary }
+
+/// Significant (non-trivia) tokens, in source order.
+fn significant_tokens(tokens: &[(SyntaxKind, Span)]) -> Vec<(SyntaxKind, Span)> {
+    tokens
+        .iter()
+        .filter(|(kind, _)| !matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT))
+        .cloned()
+        .collect()
+}
+
+/// Whether the token at `index` begins a new logical line.
+fn is_line_start(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool {
+    if index == 0 {
+        return true;
+    }
+    let Some((previous_kind, previous_span)) = tokens.get(index - 1) else {
+        return true;
+    };
+    let Some((_, span)) = tokens.get(index) else {
+        return true;
+    };
+    *previous_kind == SyntaxKind::T_DOT
+        || src
+            .get(previous_span.end..span.start)
+            .is_some_and(|gap| gap.contains('\n'))
+}
+
+/// First significant token after `index` that can start a declaration.
+fn recovery_index(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> usize {
+    let mut candidate = index;
+    while let Some((kind, _)) = tokens.get(candidate) {
+        if is_line_start(tokens, src, candidate) && can_start_declaration(*kind) {
+            return candidate;
+        }
+        candidate += 1;
+    }
+    tokens.len()
+}
+
+/// Whether `kind` can begin a declaration or a top-level statement.
+const fn can_start_declaration(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::T_IDENT
+            | SyntaxKind::T_IMPLIES
+            | SyntaxKind::T_AMP
+            | SyntaxKind::T_HASH
+            | SyntaxKind::K_FOR
+            | SyntaxKind::K_IMPORT
+            | SyntaxKind::K_INPUT
+            | SyntaxKind::K_OUTPUT
+            | SyntaxKind::K_RELATION
+            | SyntaxKind::K_STREAM
+            | SyntaxKind::K_MULTISET
+            | SyntaxKind::K_TYPEDEF
+            | SyntaxKind::K_FUNCTION
+            | SyntaxKind::K_INDEX
+            | SyntaxKind::K_TRANSFORMER
+            | SyntaxKind::K_APPLY
+            | SyntaxKind::K_EXTERN
+    )
+}
+
+/// Span of an attribute that directly precedes the token at `index`.
+///
+/// Upstream permits attributes only on type, function, and relation
+/// declarations, so an attribute before a statement is an error rather than an
+/// adornment. The check looks for `# [ … ]` ending at the previous token.
+fn preceding_attribute(tokens: &[(SyntaxKind, Span)], index: usize) -> Option<Span> {
+    let previous = index.checked_sub(1)?;
+    if tokens.get(previous).map(|(kind, _)| *kind) != Some(SyntaxKind::T_RBRACKET) {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut cursor = previous;
+    loop {
+        let (kind, _) = tokens.get(cursor)?;
+        match kind {
+            SyntaxKind::T_RBRACKET => depth += 1,
+            SyntaxKind::T_LBRACKET => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    let hash = cursor.checked_sub(1)?;
+                    let (hash_kind, hash_span) = tokens.get(hash)?;
+                    return (*hash_kind == SyntaxKind::T_HASH).then(|| hash_span.clone());
+                }
+            }
+            _ => {}
+        }
+        cursor = cursor.checked_sub(1)?;
+    }
+}

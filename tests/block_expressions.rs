@@ -16,7 +16,6 @@ use ddlint::{
     parse,
     parser::ast::{Expr, RuleAssignment, RuleBodyTerm},
     sema::{self, SymbolOrigin, UseKind},
-    test_util::{ErrorPattern, find_matching_error},
 };
 use rstest::{fixture, rstest};
 
@@ -31,9 +30,6 @@ const PROGRAM: &str = concat!(
     "Out(y) :- Items(x), var y = if x > 1 { x } else { 0 }, ",
     "var s = { x; x + 1 }, Checked(y), var m = [x -> 1], { Wrapped(x) }.\n",
 );
-
-/// Diagnostic substring for a top-level `for` whose body is not atom-like.
-const UNSUPPORTED_FOR_HEAD: &str = "top-level `for` body must end in an atom-like expression";
 
 /// Parse [`PROGRAM`], returning its diagnostics when it does not parse.
 ///
@@ -285,16 +281,21 @@ fn braced_value_behind_a_statement_does_not_name_a_relation() {
 }
 
 #[test]
-fn top_level_for_with_braced_body_stays_unsupported() {
-    let parsed = parse("for (x in Items(x)) { Out(x) }.");
-    let expected = ErrorPattern::from(UNSUPPORTED_FOR_HEAD);
+fn top_level_for_with_braced_body_lowers_each_insert() {
+    let parsed = parse("for (x in Items(x)) { Out(x) }");
     assert!(
-        find_matching_error(parsed.errors(), &expected).is_some(),
-        "a braced top-level `for` body must keep the unsupported-head diagnostic, got {:?}",
+        parsed.errors().is_empty(),
+        "a braced top-level `for` body should parse, got {:?}",
         parsed.errors()
     );
-    assert!(
-        parsed.semantic_rules().is_empty(),
-        "an unsupported top-level `for` must not emit semantic rules"
+    let rules: Vec<String> = parsed
+        .semantic_rules()
+        .iter()
+        .map(ddlint::test_util::render_semantic_rule)
+        .collect();
+    assert_eq!(
+        rules,
+        ["(call Out x) :- x in (call Items x)"],
+        "the braced body should lower its insert"
     );
 }

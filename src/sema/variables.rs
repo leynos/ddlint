@@ -282,7 +282,7 @@ impl SemanticModelBuilder {
         }
     }
 
-    fn record_variable_use(&mut self, name: &str, context: VariableUseContext<'_>) {
+    pub(super) fn record_variable_use(&mut self, name: &str, context: VariableUseContext<'_>) {
         let resolution = self.resolve_name(context, UseKind::Variable, name);
         self.uses.push(UseSite {
             name: name.to_owned(),

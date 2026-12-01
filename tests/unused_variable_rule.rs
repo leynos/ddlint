@@ -37,10 +37,10 @@ fn run_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
 )]
 #[case("Output(_) :- Source(_).", Vec::new())]
 #[case(
-    "for (item_y in Source(_)) Output(0).",
+    "for (item_y in Source(_)) Output(0)",
     vec!["variable `item_y` is defined but never used in this rule"],
 )]
-#[case("for (item_y in Source(item_y)) Output(item_y).", Vec::new())]
+#[case("for (item_y in Source(item_y)) Output(item_y)", Vec::new())]
 #[case(
     "Output(x) :- Source(0), var x = Seed(0), Sink(x).",
     vec!["variable `x` is defined but never used in this rule"],

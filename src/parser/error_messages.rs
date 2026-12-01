@@ -33,6 +33,37 @@ pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
 pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
     "`;` separates items only inside a block; wrap the sequence in `{ … }`";
 
+/// Diagnostic emitted when a top-level `for` binder is not one lower-case name.
+pub const TOP_LEVEL_FOR_BINDER_ERROR: &str =
+    "a top-level `for` binds a single lower-case variable before `in`";
+
+/// Diagnostic emitted when a top-level `for` header is not a relation atom.
+pub const TOP_LEVEL_FOR_ATOM_ERROR: &str =
+    "a top-level `for` iterates a relation atom: write `for (R(…))` or `for (v in R(…))`";
+
+/// Diagnostic emitted for a `.` terminating a top-level `for` statement.
+pub const TOP_LEVEL_FOR_TERMINATOR_ERROR: &str =
+    "a top-level `for` statement takes no terminating `.`";
+
+/// Diagnostic emitted when an `if` statement condition is not parenthesized.
+pub const STATEMENT_IF_PAREN_ERROR: &str =
+    "an `if` statement condition is parenthesized: `if (cond) …`";
+
+/// Diagnostic emitted for a `;` after the last statement of a statement block.
+pub const STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR: &str =
+    "statements in a block are separated by `;` with no trailing `;`";
+
+/// Diagnostic emitted when a statement body is not a statement form.
+pub const STATEMENT_EXPECTED_ERROR: &str =
+    "expected a statement: an `if`, `match`, `for`, `skip`, block, assignment, or insert";
+
+/// Diagnostic emitted when an attribute precedes a top-level `for` statement.
+pub const STATEMENT_ATTRIBUTE_ERROR: &str =
+    "an attribute cannot precede a top-level `for` statement";
+
+/// Diagnostic emitted when top-level statements nest too deeply.
+pub const STATEMENT_DEPTH_ERROR: &str = "top-level `for` statements are nested too deeply";
+
 /// Diagnostic emitted when the left-hand side of `=` is not a pattern.
 ///
 /// A loop or conditional expression is not an assignment target: upstream's

@@ -1,32 +1,16 @@
-//! Behavioural tests for top-level `for` desugaring (conformance register item 8).
+//! Behavioural tests for top-level `for` statements (conformance item 8).
 //!
-//! Verifies end-to-end that top-level `for` statements emit semantic rules
-//! without polluting CST rule spans, while explicit rule-body `for` remains
-//! unchanged.
+//! Verifies end-to-end that an upstream statement lowers into semantic rules
+//! without polluting CST rule spans, that a declaration after a statement is
+//! still scanned, and that malformed statements report targeted diagnostics.
 
 use ddlint::{
     parse,
-    test_util::{ErrorPattern, find_matching_error},
+    test_util::{ErrorPattern, find_matching_error, render_semantic_term},
 };
-use fixture_lints::allow_fixture_expansion_lints;
-use rstest::{fixture, rstest};
+use rstest::rstest;
 
-/// Diagnostic substring shared across tests to avoid duplication.
-const UNSUPPORTED_FOR_HEAD_PATTERN: &str =
-    "top-level `for` body must end in an atom-like expression";
-const UNSUPPORTED_FOR_BODY_PATTERN: &str =
-    "top-level `for` body contains unsupported control flow before the head";
-const UNTERMINATED_FOR_PATTERN: &str =
-    "unterminated top-level `for` statement; expected trailing `.`";
-
-#[allow_fixture_expansion_lints]
-#[fixture]
-fn parse_case(#[default("")] src: &str) -> ddlint::Parsed { parse(src) }
-
-/// One top-level `for` desugaring case.
-///
-/// Cases that only assert rule counts start from [`TopLevelForCase::counts`]
-/// and override the optional sexpr expectations they care about.
+/// One top-level `for` case.
 struct TopLevelForCase {
     src: &'static str,
     semantic_rules: usize,
@@ -34,11 +18,11 @@ struct TopLevelForCase {
     relations: usize,
     error_pattern: Option<&'static str>,
     head: Option<&'static str>,
-    first_body: Option<&'static str>,
+    first_term: Option<&'static str>,
 }
 
 impl TopLevelForCase {
-    /// Builds a case that asserts only the rule counts.
+    /// Build a case that asserts only the declaration counts.
     const fn counts(
         src: &'static str,
         semantic_rules: usize,
@@ -52,59 +36,65 @@ impl TopLevelForCase {
             relations,
             error_pattern: None,
             head: None,
-            first_body: None,
+            first_term: None,
         }
     }
 }
 
-/// Check top-level `for` desugaring outputs, diagnostics, and rule relations.
 #[rstest]
-#[case::single_line_desugar(TopLevelForCase {
+#[case::atom_header(TopLevelForCase {
     head: Some("(call Process x)"),
-    first_body: Some("(call Items x)"),
+    first_term: Some("(call Items x)"),
     ..TopLevelForCase::counts(
         concat!(
             "input relation Items(x: u32)\n",
-            "for (x in Items(x)) Process(x).\n",
+            "for (Items(x)) Process(x)\n",
         ),
         1,
         0,
         1,
     )
 })]
-#[case::multiline_desugar(TopLevelForCase::counts(
+#[case::binder_and_guard(TopLevelForCase {
+    head: Some("(call Process x)"),
+    first_term: Some("r in (call Items x)"),
+    ..TopLevelForCase::counts("for (r in Items(x) if x > 0) Process(x)", 1, 0, 0)
+})]
+#[case::multiline_statement(TopLevelForCase::counts(
     concat!(
         "input relation Items(x: u32)\n",
-        "for (x in Items(x))\n",
-        "Process(x).\n",
+        "for (Items(x))\n",
+        "Process(x)\n",
     ),
     1,
     0,
     1,
 ))]
-#[case::dot_separated_after_rule(TopLevelForCase::counts(
-    "A(x) :- B(x). for (y in C(y)) D(y).",
+#[case::rule_before_statement(TopLevelForCase::counts("A(x) :- B(x). for (C(y)) D(y)", 1, 1, 0,))]
+#[case::statement_then_relation(TopLevelForCase::counts(
+    "for (A(x)) B(x)\nrelation Rel(x: u32)",
     1,
+    0,
     1,
+))]
+#[case::block_lowers_each_insert(TopLevelForCase::counts("for (A(a)) { B(a); C(a) }", 2, 0, 0,))]
+#[case::natural_join(TopLevelForCase::counts(
+    "for (a in A(a)) for (b in B(b)) Pair(a, b)",
+    1,
+    0,
     0,
 ))]
-#[case::tuple_index_with_spaced_dot(TopLevelForCase::counts(
-    "for (x in Items(x)) pair. 0(x).",
-    1,
-    0,
-    0,
-))]
-#[case::unterminated_statement(TopLevelForCase {
-    error_pattern: Some(UNTERMINATED_FOR_PATTERN),
-    ..TopLevelForCase::counts("for (x in Items(x)) Process(x)", 0, 0, 0)
+#[case::stray_terminator(TopLevelForCase {
+    error_pattern: Some("takes no terminating `.`"),
+    ..TopLevelForCase::counts("for (A(x)) B(x).", 0, 0, 0)
 })]
-#[case::unsupported_non_atom_head(TopLevelForCase {
-    error_pattern: Some(UNSUPPORTED_FOR_HEAD_PATTERN),
-    ..TopLevelForCase::counts("for (x in Items(x)) x + 1.", 0, 0, 0)
+#[case::non_atom_iterable(TopLevelForCase {
+    error_pattern: Some("iterates a relation atom"),
+    ..TopLevelForCase::counts("for (a + b) C(x)", 0, 0, 0)
 })]
-#[case::unsupported_if_body(TopLevelForCase {
-    error_pattern: Some(UNSUPPORTED_FOR_BODY_PATTERN),
-    ..TopLevelForCase::counts("for (x in Items(x)) if (ready(x)) Process(x).", 0, 0, 0)
+#[case::trailing_separator(TopLevelForCase {
+    error_pattern: Some("with no trailing `;`"),
+    ..TopLevelForCase::counts("for (A(a)) { B(a); }", 0, 0, 0)
 })]
 fn top_level_for_behaviour(#[case] case: TopLevelForCase) {
     let TopLevelForCase {
@@ -114,7 +104,7 @@ fn top_level_for_behaviour(#[case] case: TopLevelForCase) {
         relations,
         error_pattern,
         head,
-        first_body,
+        first_term,
     } = case;
     let parsed = parse(src);
 
@@ -157,68 +147,46 @@ fn top_level_for_behaviour(#[case] case: TopLevelForCase) {
         assert_eq!(rule.head().to_sexpr(), head_sexpr);
     }
 
-    if let Some(body_sexpr) = first_body {
+    if let Some(term) = first_term {
         let rule = parsed
             .semantic_rules()
             .first()
             .expect("missing semantic rule");
         let body_term = rule.body().first().expect("missing body term");
-        assert_eq!(body_term.to_sexpr(), body_sexpr);
+        assert_eq!(render_semantic_term(body_term), term);
     }
 }
 
-#[rstest]
-fn rule_body_for_unaffected(
-    #[with("R(x) :- for (item in Items(item)) Process(item).")] parse_case: ddlint::Parsed,
-) {
+#[test]
+fn rule_body_for_stays_an_expression_clause() {
+    let parsed = parse("R(x) :- for (item in Items(item)) Process(item).");
     assert!(
-        parse_case.errors().is_empty(),
+        parsed.errors().is_empty(),
         "rule-body `for` must not produce errors: {:?}",
-        parse_case.errors()
+        parsed.errors()
     );
     assert_eq!(
-        parse_case.root().rules().len(),
+        parsed.root().rules().len(),
         1,
         "expected one rule with body `for`"
     );
     assert!(
-        parse_case.semantic_rules().is_empty(),
+        parsed.semantic_rules().is_empty(),
         "rule-body `for` must not generate top-level semantic rules"
     );
 }
 
-fn assert_invalid_top_level_for(src: &str, pattern: &str, label: &str) {
-    let parsed = parse(src);
-    let error_pattern = ErrorPattern::from(pattern);
+#[test]
+fn the_shipped_example_parses_without_diagnostics() {
+    let source = include_str!("../examples/imperative_syntax.dl");
+    let parsed = parse(source);
     assert!(
-        find_matching_error(parsed.errors(), &error_pattern).is_some(),
-        "expected {label} diagnostic, got: {:?}",
+        parsed.errors().is_empty(),
+        "the example should parse, got {:?}",
         parsed.errors()
     );
     assert!(
-        parsed.semantic_rules().is_empty(),
-        "{label} must not emit semantic rules"
-    );
-    assert!(
-        parsed.root().rules().is_empty(),
-        "{label} must not produce CST rules"
-    );
-}
-
-#[test]
-fn unterminated_top_level_for_reports_error() {
-    assert_invalid_top_level_for(
-        "for (x in Items(x)) Process(x)",
-        UNTERMINATED_FOR_PATTERN,
-        "unterminated top-level `for`",
-    );
-}
-
-#[test]
-fn unsupported_top_level_for_non_atom_head_reports_diagnostic() {
-    assert_invalid_top_level_for(
-        "for (x in Items(x)) x + 1.",
-        UNSUPPORTED_FOR_HEAD_PATTERN,
-        "unsupported top-level `for` head",
+        !parsed.semantic_rules().is_empty(),
+        "the example should lower its statement"
     );
 }

@@ -122,7 +122,7 @@ impl SemanticModelBuilder {
         self.walk_variable_uses(&aggregation.key, context);
     }
 
-    fn record_top_level_relation_use(
+    pub(super) fn record_top_level_relation_use(
         &mut self,
         context: VariableUseContext<'_>,
         origin: UseOrigin,

@@ -67,7 +67,9 @@ fn rule_statement_parses_control_flow(#[case] src: &str) {
 #[case("R(x) :- { x } + 2, Other(x).", &["{ x } + 2", "Other(x)"])]
 fn assignment_with_block_rhs_scans_one_rule(#[case] src: &str, #[case] expected_terms: &[&str]) {
     let tokens = tokenize(src);
-    let (rule_spans, expr_spans, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, expr_spans, errors) =
+        (collected.spans, collected.expressions, collected.errors);
     assert_eq!(rule_spans.len(), 1, "expected one rule span for {src:?}");
     assert!(
         errors.is_empty(),
@@ -103,7 +105,8 @@ fn assignment_with_block_rhs_scans_one_rule(#[case] src: &str, #[case] expected_
 fn block_return_in_rule_body_is_reported() {
     let src = "R(x) :- Atom(x), y = { return x; x }.";
     let tokens = tokenize(src);
-    let (rule_spans, _expr_spans, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, errors) = (collected.spans, collected.errors);
 
     assert_eq!(
         rule_spans.len(),

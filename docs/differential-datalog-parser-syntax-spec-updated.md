@@ -498,8 +498,8 @@ forms.
 - `return` is permitted in function/closure bodies; it is not valid in rule
   bodies. Misuse must be reported with a clear diagnostic.
 
-Implementation status: `scheduled` (roadmap item `2.6.10`, register items 8 and
-16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+Implementation status: `implemented` (roadmap item `2.6.10`, register items 8
+and 16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
 
 ### 5.11 Conditions and assignments in the rule right-hand side (RHS)
 
@@ -653,8 +653,8 @@ rules.
 Rule-body `for` loops are unaffected by top-level desugaring: they are
 expression clauses (sections 5.8 and 5.10).
 
-Implementation status: `scheduled` (roadmap item `2.6.10`, register items 8 and
-16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+Implementation status: `implemented` (roadmap item `2.6.10`, register items 8
+and 16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
 
 ______________________________________________________________________
 

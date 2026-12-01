@@ -91,18 +91,20 @@ fn top_level_declarations_capture_identifier_name_spans(#[case] case: TopLevelDe
 
 #[rstest]
 fn semantic_rule_head_bindings_leave_name_span_unavailable() {
-    let source = "for (item_y in Source(item_y)) Output(item_y).";
+    // `other` is a fresh head binding; `item_y` would instead be a use of the
+    // statement's binder.
+    let source = "for (item_y in Source(item_y)) Output(other)";
     let parsed = parse_ok(source);
     let semantic_model = super::super::build(&parsed);
     let symbol = find_symbol(
         &semantic_model,
-        "item_y",
+        "other",
         DeclarationKind::RuleBinding,
         SymbolOrigin::SemanticRuleHead,
     );
 
     assert!(symbol.name_span().is_none());
-    assert_eq!(span_text(source, symbol.span()), source);
+    assert_eq!(span_text(source, symbol.span()), "Output(other)");
 }
 
 /// One binding declaration name-span case.

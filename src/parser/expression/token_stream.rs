@@ -16,6 +16,11 @@ where
     iter: Peekable<I>,
     src: &'a str,
     errors: Vec<Simple<SyntaxKind>>,
+    /// End offset of the last token `next_tok` returned.
+    ///
+    /// The statement parser reports an extent from this rather than from the
+    /// next token's start, so trailing trivia cannot extend a statement.
+    last_end: usize,
 }
 
 impl<'a, I> TokenStream<'a, I>
@@ -27,10 +32,20 @@ where
             iter: iter.peekable(),
             src,
             errors: Vec::new(),
+            last_end: 0,
         }
     }
 
-    pub(super) fn next_tok(&mut self) -> Option<(SyntaxKind, Span)> { self.iter.next() }
+    pub(super) fn next_tok(&mut self) -> Option<(SyntaxKind, Span)> {
+        let token = self.iter.next();
+        if let Some((_, span)) = token.as_ref() {
+            self.last_end = span.end;
+        }
+        token
+    }
+
+    /// End offset of the last consumed token, or 0 before any token.
+    pub(super) const fn last_end(&self) -> usize { self.last_end }
 
     pub(super) fn peek_kind(&mut self) -> Option<SyntaxKind> { self.iter.peek().map(|(k, _)| *k) }
 

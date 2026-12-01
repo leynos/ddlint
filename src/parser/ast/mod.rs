@@ -256,7 +256,8 @@ pub use rule::{
     RuleBodyTerm,
 };
 pub use rule_head::RuleHead;
-pub use semantic_rule::{SemanticRule, SemanticRuleOrigin, SemanticRuleSpec};
+pub(crate) use semantic_rule::SemanticRuleSpec;
+pub use semantic_rule::{SemanticBodyTerm, SemanticLiteral, SemanticRule, SemanticRuleOrigin};
 pub use string_literal::{StringKind, StringLiteral};
 pub use transformer::Transformer;
 pub use type_def::TypeDef;

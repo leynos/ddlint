@@ -7,9 +7,10 @@ takes upstream's atom header and statement body, a rule-body `for` is an
 expression clause, and `if`/`for` tails are terms.
 
 Implementation status: `SF-D1` (`;`), `SF-D3` (expression-clause rule-body
-`for`), and `SF-D4` (assignment target) are implemented; the top-level
-statement, expression-guard, postfix, and term-tail decisions are scheduled in
-roadmap item 2.6.10.
+`for`), `SF-D4` (assignment target), `SF-D5` to `SF-D8` (statement header,
+forms, lowering, and diagnostics), and `SF-D12` (no statement node) are
+implemented; the expression-guard, postfix, and term-tail decisions are
+scheduled in roadmap item 2.6.10.
 
 ## Date
 

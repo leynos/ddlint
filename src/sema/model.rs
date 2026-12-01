@@ -46,6 +46,8 @@ pub enum SymbolOrigin {
     AssignmentPattern,
     /// Symbol comes from a `for`-loop pattern.
     ForPattern,
+    /// Symbol comes from a top-level `for` statement's `v in` binder.
+    ForStatementBinder,
     /// Symbol comes from a closure parameter.
     ClosureParameter,
 }
@@ -82,7 +84,7 @@ impl SymbolOrigin {
     pub const fn is_warning_eligible_rule_binding(self) -> bool {
         matches!(
             self,
-            Self::RuleHead | Self::AssignmentPattern | Self::ForPattern
+            Self::RuleHead | Self::AssignmentPattern | Self::ForPattern | Self::ForStatementBinder
         )
     }
 }

@@ -54,7 +54,8 @@ impl<'a> RuleSpanAssertConfig<'a> {
 /// Assert rule span collection for a given source, with configurable span selection.
 fn assert_rule_span_collection(src: &str, config: &RuleSpanAssertConfig<'_>) {
     let tokens = tokenize(src);
-    let (rule_spans, _, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, errors) = (collected.spans, collected.errors);
     assert_eq!(errors.len(), 0);
     assert_eq!(
         rule_spans.len(),
@@ -102,7 +103,8 @@ fn collect_import_spans_cases(
 fn collects_expression_spans_for_each_literal() {
     let src = "\n  R(x) :- Atom(x), if ready(x) { Accept(x) } else { Skip() }.";
     let tokens = tokenize(src);
-    let (_rule_spans, expr_spans, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (expr_spans, errors) = (collected.expressions, collected.errors);
     assert_eq!(errors.len(), 0);
     assert_eq!(expr_spans.len(), 2);
     let first = expr_spans
@@ -122,7 +124,9 @@ fn collects_expression_spans_for_each_literal() {
 fn collects_rule_spans_for_by_ref_and_multi_head_rules() {
     let src = "&A(x), B'(y)@loc(y) -<1> :- C(x, y).";
     let tokens = tokenize(src);
-    let (rule_spans, expr_spans, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, expr_spans, errors) =
+        (collected.spans, collected.expressions, collected.errors);
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
     assert_eq!(rule_spans.len(), 1);
     assert_eq!(expr_spans.len(), 1);
@@ -155,7 +159,8 @@ fn collect_rule_spans_handles_adjacent_exclusions() {
     // Two adjacent exclusion spans covering the first rule.
     let exclusions = vec![start..end - 1, end - 1..end];
 
-    let (rule_spans, _, errors) = collect_rule_spans(&tokens, src, &exclusions);
+    let collected = collect_rule_spans(&tokens, src, &exclusions, &[]);
+    let (rule_spans, errors) = (collected.spans, collected.errors);
     assert_eq!(errors.len(), 0);
     assert_eq!(rule_spans.len(), 1, "second rule should remain");
     let Some(remaining) = rule_spans.first().and_then(|sp| src.get(sp.clone())) else {
@@ -200,8 +205,9 @@ R2(x) :- B(x).
     non_rule_spans.extend(transformer_spans);
     let merged_non_rule_spans = merge_spans(non_rule_spans);
 
+    let collected = collect_rule_spans(&tokens, src, &merged_non_rule_spans, &[]);
     let (rule_spans, expr_spans, rule_errors) =
-        collect_rule_spans(&tokens, src, &merged_non_rule_spans);
+        (collected.spans, collected.expressions, collected.errors);
     assert_eq!(rule_errors.len(), 0);
     assert_eq!(rule_spans.len(), 2, "expected two rules only");
     assert_eq!(expr_spans.len(), 2, "expected one expression per rule");
@@ -241,7 +247,9 @@ fn collect_rule_spans_respects_exclusions() {
 
     let excluded_spans = merge_spans([imports, functions].concat());
 
-    let (rule_spans, expr_spans, rule_errors) = collect_rule_spans(&tokens, src, &excluded_spans);
+    let collected = collect_rule_spans(&tokens, src, &excluded_spans, &[]);
+    let (rule_spans, expr_spans, rule_errors) =
+        (collected.spans, collected.expressions, collected.errors);
     assert_eq!(rule_errors.len(), 0);
     assert_eq!(rule_spans.len(), 1);
     assert_eq!(expr_spans.len(), 1);
@@ -273,7 +281,8 @@ fn collect_rule_spans_respects_exclusions() {
 fn rule_treated_as_line_start_at_bof_after_inline_spaces() {
     let src = "   R(x) :- A(x).";
     let tokens = tokenize(src);
-    let (rule_spans, _, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, errors) = (collected.spans, collected.errors);
     assert_eq!(errors.len(), 0);
     assert_eq!(
         rule_spans.len(),

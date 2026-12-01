@@ -1,0 +1,202 @@
+//! The header of a top-level `for` statement.
+//!
+//! Upstream parses `for ( atom False )` with an optional `if expr` guard, where
+//! `atom` itself begins with an optional `varIdent <* "in"` binder. The header
+//! is therefore `for ( (LcName 'in')? HeaderAtom ('if' Expr)? )`: the iterable
+//! is always a relation atom, never an arbitrary expression.
+
+use super::{
+    StatementParser,
+    delimiter::{find_at_top_level, matching_delimiter},
+};
+use crate::{
+    Span,
+    SyntaxKind,
+    parser::{
+        ast::{Expr, UnaryOp},
+        error_messages::{TOP_LEVEL_FOR_ATOM_ERROR, TOP_LEVEL_FOR_BINDER_ERROR},
+    },
+};
+
+/// One parsed header.
+pub(super) struct Header {
+    /// Optional `v in` binder.
+    pub(super) binder: Option<String>,
+    /// The iterable atom.
+    pub(super) atom: Expr,
+    /// Span covering only the atom.
+    pub(super) atom_span: Span,
+    /// Optional `if` guard.
+    pub(super) guard: Option<Expr>,
+    /// Span covering only the guard.
+    pub(super) guard_span: Option<Span>,
+}
+
+impl StatementParser<'_> {
+    /// Parse a header after the `for` keyword.
+    ///
+    /// Consumes through the header's closing `)`. Any malformed part reports
+    /// one diagnostic and returns `None`.
+    pub(super) fn parse_header(&mut self) -> Option<Header> {
+        if !self.expect(SyntaxKind::T_LPAREN, "expected `(` after `for`") {
+            return None;
+        }
+        let open = self.cursor - 1;
+        let Some(close) = matching_delimiter(self.tokens, open, self.limit) else {
+            let span = self.span_of(open, open + 1).unwrap_or(0..0);
+            self.report(span, "expected `)` to close the `for` header");
+            return None;
+        };
+        let content_start = open + 1;
+        let guard_index = find_at_top_level(self.tokens, content_start, close, SyntaxKind::K_IF);
+        let binder_in = find_at_top_level(self.tokens, content_start, close, SyntaxKind::K_IN);
+
+        let (binder, atom_start) = match binder_in {
+            Some(in_index) if guard_index.is_none_or(|guard| in_index < guard) => {
+                let name = self.parse_binder(content_start, in_index)?;
+                (Some(name), in_index + 1)
+            }
+            _ => (None, content_start),
+        };
+        let atom_end = guard_index.unwrap_or(close);
+        let atom_span = self
+            .span_of(atom_start, atom_end)
+            .unwrap_or_else(|| self.span_of(open, close + 1).unwrap_or(0..0));
+        if self.header_atom_is_deferred(atom_start, atom_end) {
+            self.report(atom_span, TOP_LEVEL_FOR_ATOM_ERROR);
+            return None;
+        }
+        let before = self.diagnostics.len();
+        let parsed_atom = self.parse_atom_range(atom_start, atom_end);
+        let Some(atom) = parsed_atom.filter(is_atom) else {
+            if self.diagnostics.len() == before {
+                self.report(atom_span, TOP_LEVEL_FOR_ATOM_ERROR);
+            }
+            return None;
+        };
+        if self.diagnostics.len() > before {
+            return None;
+        }
+
+        let (guard, guard_span) = match guard_index {
+            Some(if_index) => {
+                let expr = self.parse_expr_range(if_index + 1, close)?;
+                let span = self.span_of(if_index + 1, close)?;
+                (Some(expr), Some(span))
+            }
+            None => (None, None),
+        };
+
+        self.cursor = close;
+        self.bump();
+        Some(Header {
+            binder,
+            atom,
+            atom_span,
+            guard,
+            guard_span,
+        })
+    }
+
+    /// Parse and validate the binder tokens before `in`.
+    fn parse_binder(&mut self, start: usize, in_index: usize) -> Option<String> {
+        let span = self.span_of(start, in_index).unwrap_or(0..0);
+        let text = self.text_of(start, in_index).unwrap_or("");
+        let is_single_lower_case = in_index == start + 1
+            && self.kind_at(start) == Some(SyntaxKind::T_IDENT)
+            && text
+                .chars()
+                .next()
+                .is_some_and(|first| first.is_ascii_lowercase());
+        if !is_single_lower_case {
+            self.report(span, TOP_LEVEL_FOR_BINDER_ERROR);
+            return None;
+        }
+        Some(text.to_owned())
+    }
+
+    /// Whether the atom uses a form whose support is scheduled elsewhere.
+    ///
+    /// The bracket-form atom `R[e]` belongs to the bit-slice decision (roadmap
+    /// 2.6.14) and a named argument `R(.f = e)` to struct syntax (roadmap
+    /// 2.6.11). Both report the atom diagnostic rather than a raw token error
+    /// so the deferred claim stays visible.
+    fn header_atom_is_deferred(&self, start: usize, end: usize) -> bool {
+        self.has_bracket_form(start, end) || self.has_named_argument(start, end)
+    }
+
+    /// Whether the atom uses bracket-form arguments at its own level.
+    fn has_bracket_form(&self, start: usize, end: usize) -> bool {
+        let mut depth = 0usize;
+        for index in start..end {
+            if self.kind_at(index) == Some(SyntaxKind::T_LBRACKET) && depth == 1 {
+                return true;
+            }
+            depth = updated_depth(self.kind_at(index), depth);
+        }
+        false
+    }
+
+    /// Whether the atom's argument list holds a named argument.
+    fn has_named_argument(&self, start: usize, end: usize) -> bool {
+        let mut depth = 0usize;
+        for index in start..end {
+            if depth == 1 && self.is_named_argument(index) {
+                return true;
+            }
+            depth = updated_depth(self.kind_at(index), depth);
+        }
+        false
+    }
+
+    /// Whether the tokens at `index` are `.name =`.
+    fn is_named_argument(&self, index: usize) -> bool {
+        if self.kind_at(index) != Some(SyntaxKind::T_DOT) {
+            return false;
+        }
+        if self.kind_at(index + 1) != Some(SyntaxKind::T_IDENT) {
+            return false;
+        }
+        self.kind_at(index + 2) == Some(SyntaxKind::T_EQ)
+    }
+}
+
+/// Bracket depth after `kind`.
+const fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
+    match kind {
+        Some(SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET) => depth + 1,
+        Some(SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET) => {
+            depth.saturating_sub(1)
+        }
+        _ => depth,
+    }
+}
+
+/// Whether `expr` has the shape of upstream's `atom`.
+///
+/// A bare relation name, a call, and the delay, diff, and by-reference
+/// wrappers around either are atoms. Anything else, including a unary `not`,
+/// a literal, or a group, is not. Both the top-level header and an insert head
+/// use this shape.
+pub(super) fn is_atom(expression: &Expr) -> bool {
+    match expression {
+        Expr::Variable(_) => true,
+        Expr::Apply { callee, .. } | Expr::Call { callee, .. } => is_atom_callee(callee),
+        Expr::AtomDiff { expr }
+        | Expr::AtomDelay { expr, .. }
+        | Expr::Unary {
+            op: UnaryOp::Ref,
+            expr,
+        } => is_atom(expr),
+        _ => false,
+    }
+}
+
+/// Whether `expr` can be the callee of an atom's argument list.
+fn is_atom_callee(expression: &Expr) -> bool {
+    match expression {
+        Expr::Variable(_) => true,
+        Expr::AtomDiff { expr } | Expr::AtomDelay { expr, .. } => is_atom_callee(expr),
+        _ => false,
+    }
+}

@@ -23,8 +23,16 @@ mod pattern_collection;
 mod pratt;
 mod prefix;
 mod qualified;
+mod statement;
 mod token_stream;
 
 pub use numeric::parse_numeric_literal;
 pub use pratt::parse_expression;
 pub(crate) use pratt::parse_rule_body_expression;
+pub(crate) use statement::{
+    MatchArmStatement,
+    Statement,
+    StatementTerm,
+    TopLevelStatement,
+    parse_top_level_statements,
+};

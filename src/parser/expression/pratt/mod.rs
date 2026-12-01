@@ -29,7 +29,7 @@ pub(super) struct Pratt<'a, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
-    pub(super) ts: TokenStream<'a, I>,
+    pub(in crate::parser::expression) ts: TokenStream<'a, I>,
     /// Tracks recursion depth to reject pathologically nested expressions.
     expr_depth: usize,
     /// Records contexts where bare struct literals should be disallowed or temporarily re-enabled.
@@ -131,22 +131,7 @@ pub(crate) fn parse_rule_body_expression(src: &str) -> Result<Expr, Vec<Simple<S
 fn parse_with_context(src: &str, in_rule_body: bool) -> Result<Expr, Vec<Simple<SyntaxKind>>> {
     let mut parser = Pratt::new(tokenize_without_trivia(src).into_iter(), src);
     parser.in_rule_body = in_rule_body;
-    let expr = parser.parse_expr(0);
-    if expr.is_some() {
-        for (kind, sp) in parser.ts.drain_unexpected_tokens() {
-            if let Some(message) = rejection_for(kind) {
-                parser.ts.push_reserved_error(sp, message);
-            } else {
-                parser
-                    .ts
-                    .push_error(sp, format!("unexpected token: {kind:?}"));
-            }
-        }
-    } else if !parser.ts.has_errors() {
-        parser
-            .ts
-            .push_error(parser.ts.eof_span(), "invalid expression");
-    }
+    let expr = parser.parse_complete();
     let mut errors = parser.ts.take_errors();
     complete_reserved_token_errors(&crate::tokenize_with_trivia(src), &mut errors);
     match expr {
@@ -160,7 +145,7 @@ where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
     #[must_use]
-    pub(super) fn new(tokens: I, src: &str) -> Pratt<'_, I> {
+    pub(in crate::parser::expression) fn new(tokens: I, src: &str) -> Pratt<'_, I> {
         Pratt {
             ts: TokenStream::new(tokens, src),
             expr_depth: 0,
@@ -242,6 +227,38 @@ where
 
     pub(super) fn parse_expr(&mut self, min_bp: u8) -> Option<Expr> {
         self.with_depth_check(|this| this.parse_expr_inner(min_bp))
+    }
+
+    /// Parse one complete expression, reporting trailing tokens as errors.
+    ///
+    /// Used where the caller owns an exact token range: a leftover token is a
+    /// defect in that range rather than a continuation of the expression.
+    pub(super) fn parse_complete(&mut self) -> Option<Expr> {
+        let expr = self.parse_expr(0);
+        if expr.is_some() {
+            let trailing = self.ts.drain_unexpected_tokens();
+            for (kind, span) in trailing {
+                self.report_unexpected(kind, span);
+            }
+        } else if !self.ts.has_errors() {
+            self.ts.push_error(self.ts.eof_span(), "invalid expression");
+        }
+        expr
+    }
+
+    /// Report one token that followed a complete expression.
+    fn report_unexpected(&mut self, kind: SyntaxKind, span: Span) {
+        if let Some(message) = rejection_for(kind) {
+            self.ts.push_reserved_error(span, message);
+        } else {
+            self.ts
+                .push_error(span, format!("unexpected token: {kind:?}"));
+        }
+    }
+
+    /// End offset of the last token the parser consumed.
+    pub(in crate::parser::expression) const fn last_consumed_end(&self) -> usize {
+        self.ts.last_end()
     }
 
     fn parse_expr_inner(&mut self, min_bp: u8) -> Option<Expr> {

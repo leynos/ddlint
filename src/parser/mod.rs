@@ -22,7 +22,7 @@ mod span_collector;
 mod span_scanners;
 
 mod span_scanner;
-use span_scanner::{merge_spans, parse_tokens};
+use span_scanner::parse_tokens_full;
 mod cst_builder;
 use cst_builder::build_green_tree;
 mod delimiter;
@@ -35,9 +35,7 @@ mod top_level_for;
 pub use cst_builder::{Parsed, ParsedSpans};
 use diagnostics::DiagnosticCategory;
 use observability::{NoopParseObserver, ParseAttemptContext, ParseObserver, complete_attempt};
-use top_level_for::collect_desugared_top_level_for_rules;
-
-use crate::Span;
+use top_level_for::lower_top_level_statements;
 
 /// Parse the provided source string.
 ///
@@ -84,20 +82,20 @@ pub fn parse(src: &str) -> Parsed { parse_with_observer(src, &NoopParseObserver)
 pub fn parse_with_observer(src: &str, observer: &dyn ParseObserver) -> Parsed {
     observer.parse_attempt_started(DiagnosticCategory::Parser);
     let tokens = tokenize_with_trivia(src);
-    let (spans, mut errors) = parse_tokens(&tokens, src, observer);
-    let exclusions = top_level_for_exclusions(&spans);
+    let scan = parse_tokens_full(&tokens, src, observer);
+    let mut errors = scan.errors;
+    let mut top_level_for_errors = scan.statement_errors;
 
     observer.parse_attempt_started(DiagnosticCategory::TopLevelFor);
-    let (semantic_rules, top_level_for_errors) =
-        collect_desugared_top_level_for_rules(&tokens, src, &exclusions);
+    let semantic_rules = lower_top_level_statements(&scan.statements);
     complete_attempt(
         observer,
         DiagnosticCategory::TopLevelFor,
         &top_level_for_errors,
     );
-    errors.extend(top_level_for_errors);
+    errors.append(&mut top_level_for_errors);
 
-    let green = build_green_tree(&tokens, src, &spans);
+    let green = build_green_tree(&tokens, src, &scan.spans);
     let root = ast::Root::from_green(green.clone());
 
     observer.parse_attempt_started(DiagnosticCategory::NameUniqueness);
@@ -116,20 +114,6 @@ pub fn parse_with_observer(src: &str, observer: &dyn ParseObserver) -> Parsed {
         errors.len(),
     ));
     Parsed::new(green, root, semantic_rules, errors)
-}
-
-fn top_level_for_exclusions(spans: &ParsedSpans) -> Vec<Span> {
-    let mut exclusions = Vec::new();
-    exclusions.extend(spans.attributes().iter().cloned());
-    exclusions.extend(spans.imports().iter().cloned());
-    exclusions.extend(spans.typedefs().iter().cloned());
-    exclusions.extend(spans.relations().iter().cloned());
-    exclusions.extend(spans.indexes().iter().cloned());
-    exclusions.extend(spans.functions().iter().cloned());
-    exclusions.extend(spans.transformers().iter().cloned());
-    exclusions.extend(spans.applys().iter().cloned());
-    exclusions.extend(spans.rules().iter().cloned());
-    merge_spans(exclusions)
 }
 
 pub mod ast;

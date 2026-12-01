@@ -1,192 +1,165 @@
-//! Tests for top-level `for` desugaring into semantic rules.
+//! Top-level `for` statements lower into rules.
+//!
+//! Each row transcribes an upstream `convertStatement` equation or a form from
+//! the tutorial, and asserts the lowered rules by rendering them. The renderer
+//! prints the head, the optional location, and each body term, so a row that
+//! loses a guard, reverses a branch, or drops a binder fails visibly.
 
 use rstest::rstest;
 
 use super::super::helpers::{parse_err, parse_ok};
 use crate::{
-    parser::{
-        ast::{Expr, SemanticRuleOrigin},
-        top_level_for::{UNSUPPORTED_TOP_LEVEL_FOR_BODY, UNSUPPORTED_TOP_LEVEL_FOR_HEAD},
-    },
-    test_util::{ErrorPattern, find_matching_error},
+    parser::ast::SemanticRuleOrigin,
+    test_util::{ErrorPattern, find_matching_error, render_semantic_rule},
 };
 
-/// One top-level `for` desugaring case.
-///
-/// Cases that only assert rule counts start from [`DesugarCase::counts`] and
-/// override the optional sexpr expectations they care about.
-struct DesugarCase {
-    src: &'static str,
-    expected_semantic_rules: usize,
-    expected_cst_rules: usize,
-    expected_heads: &'static [&'static str],
-    expected_body: &'static [&'static str],
+/// Parse `src`, assert it produced no diagnostics, and render every rule.
+fn rendered_rules(src: &str) -> Vec<String> {
+    let parsed = parse_ok(src);
+    parsed
+        .semantic_rules()
+        .iter()
+        .map(render_semantic_rule)
+        .collect()
 }
 
-impl DesugarCase {
-    /// Builds a case that asserts only the rule counts.
-    const fn counts(
-        src: &'static str,
-        expected_semantic_rules: usize,
-        expected_cst_rules: usize,
-    ) -> Self {
-        Self {
-            src,
-            expected_semantic_rules,
-            expected_cst_rules,
-            expected_heads: &[],
-            expected_body: &[],
-        }
-    }
+/// Assert that `src` reports `message` exactly once and lowers no rules.
+#[track_caller]
+fn assert_single_diagnostic(src: &str, message: &str) {
+    let parsed = parse_err(src);
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "a malformed statement should lower no rules, got {:?}",
+        parsed.semantic_rules()
+    );
+    let pattern = ErrorPattern::from(message);
+    assert!(
+        find_matching_error(parsed.errors(), &pattern).is_some(),
+        "expected diagnostic {message:?}, got {:?}",
+        parsed.errors()
+    );
 }
 
-/// Exercise top-level `for` desugaring across rule and tuple-index shapes.
 #[rstest]
-#[case(DesugarCase {
-    expected_heads: &["(call Process x)"],
-    expected_body: &["(call Items x)"],
-    ..DesugarCase::counts("for (x in Items(x)) Process(x).", 1, 0)
-})]
-#[case(DesugarCase {
-    expected_heads: &["(call D y)"],
-    ..DesugarCase::counts("A(x) :- B(x). for (y in C(y)) D(y).", 1, 1)
-})]
-#[case(DesugarCase {
-    expected_heads: &["(call Process x)", "(call Process2 y)"],
-    ..DesugarCase::counts(
-        "for (x in Items(x)) Process(x).\nfor (y in More(y)) Process2(y).",
-        2,
-        0,
-    )
-})]
-// Intentionally omits `expected_heads`/`expected_body`; this harness still checks
-// `SemanticRuleOrigin::TopLevelFor` plus desugared rule counts for tuple-index heads.
-#[case(DesugarCase::counts("for (x in Items(x)) pair.0(x).", 1, 0))]
-// Intentionally omits `expected_heads`/`expected_body`; this harness still checks
-// `SemanticRuleOrigin::TopLevelFor` plus desugared rule counts for spaced tuple-index heads.
-#[case(DesugarCase::counts("for (x in Items(x)) pair. 0(x).", 1, 0))]
-// Intentionally omits `expected_heads`/`expected_body`; this harness still checks
-// `SemanticRuleOrigin::TopLevelFor` plus desugared rule counts for indented top-level `for`.
-#[case(DesugarCase::counts("    for (x in Items(x)) Process(x).", 1, 0))]
-#[case(DesugarCase::counts("R(x) :- for (item in Items(item)) Process(item).", 0, 1,))]
-fn top_level_for_desugaring_cases(#[case] case: DesugarCase) {
-    let DesugarCase {
-        src,
-        expected_semantic_rules,
-        expected_cst_rules,
-        expected_heads,
-        expected_body,
-    } = case;
-    let parsed = parse_ok(src);
-    assert_eq!(parsed.root().rules().len(), expected_cst_rules);
-    assert_eq!(parsed.semantic_rules().len(), expected_semantic_rules);
-
-    if expected_semantic_rules > 0 {
-        assert!(
-            parsed
-                .semantic_rules()
-                .iter()
-                .all(|rule| rule.origin() == SemanticRuleOrigin::TopLevelFor),
-            "all semantic rules should originate from top-level `for`"
-        );
-    }
-
-    if !expected_heads.is_empty() {
-        let heads = parsed
-            .semantic_rules()
-            .iter()
-            .map(|rule| rule.head().to_sexpr())
-            .collect::<Vec<_>>();
-        let expected = expected_heads
-            .iter()
-            .map(|head| (*head).to_owned())
-            .collect::<Vec<_>>();
-        assert_eq!(heads, expected);
-    }
-
-    if !expected_body.is_empty() {
-        let Some(rule) = parsed.semantic_rules().first() else {
-            panic!("missing semantic rule for body assertion");
-        };
-        let body = rule.body().iter().map(Expr::to_sexpr).collect::<Vec<_>>();
-        let expected = expected_body
-            .iter()
-            .map(|item| (*item).to_owned())
-            .collect::<Vec<_>>();
-        assert_eq!(body, expected);
-    }
+#[case("for (A(a)) B(a)", &["(call B a) :- (call A a)"])]
+#[case("for (r in A(a)) B(a)", &["(call B a) :- r in (call A a)"])]
+#[case(
+    "for (r in A(a) if a > 0) B(a)",
+    &["(call B a) :- r in (call A a), (> a 0)"]
+)]
+#[case(
+    "for (A(a)) B(a) @ location(a)",
+    &["(call B a) @ (call location a) :- (call A a)"]
+)]
+#[case(
+    "for (&A(a)) B(a)",
+    &["(call B a) :- (& (call A a))"]
+)]
+#[case(
+    "for (A(a)) &B(a)",
+    &["(call ref_new (call B a)) :- (call A a)"]
+)]
+#[case(
+    "for (A(a)) { B(a); skip; C(a) }",
+    &["(call B a) :- (call A a)", "(call C a) :- (call A a)"]
+)]
+#[case(
+    "for (a in A(a)) for (b in B(b)) Pair(a, b)",
+    &["(call Pair a b) :- a in (call A a), b in (call B b)"]
+)]
+fn lowers_statement_forms_to_rules(#[case] src: &str, #[case] expected: &[&str]) {
+    assert_eq!(rendered_rules(src), expected);
 }
 
 #[test]
-fn top_level_for_with_guard_and_nested_loop_desugars_in_order() {
-    let src = "for (a in A(a) if ready(a)) for (b in B(b)) Pair(a, b).";
+fn every_rule_records_its_statement_index_and_span() {
+    let src = "for (A(a)) B(a)\nfor (C(c)) D(c)";
     let parsed = parse_ok(src);
-    assert_eq!(parsed.semantic_rules().len(), 1);
+    let rules = parsed.semantic_rules();
+    assert_eq!(rules.len(), 2, "expected one rule per statement");
+    let first = rules.first().expect("first rule");
+    let second = rules.get(1).expect("second rule");
 
-    let Some(rule) = parsed.semantic_rules().first() else {
-        panic!("missing semantic rule");
-    };
-    let body = rule.body().iter().map(Expr::to_sexpr).collect::<Vec<_>>();
-
-    assert_eq!(rule.head().to_sexpr(), "(call Pair a b)");
+    assert_eq!(first.statement_index(), 0);
+    assert_eq!(second.statement_index(), 1);
     assert_eq!(
-        body,
-        vec![
-            "(call A a)".to_owned(),
-            "(call ready a)".to_owned(),
-            "(call B b)".to_owned(),
-        ]
-    );
-}
-
-#[test]
-fn unsupported_top_level_for_body_reports_diagnostic() {
-    let src = "for (x in Items(x)) if (ready(x)) Process(x).";
-    let parsed = parse_err(src);
-    let errors = parsed.errors();
-    assert_eq!(
-        errors.len(),
-        1,
-        "expected exactly one diagnostic for unsupported top-level `for`, got: {errors:?}"
-    );
-    let pattern = ErrorPattern::from(UNSUPPORTED_TOP_LEVEL_FOR_BODY);
-    let Some(index) = find_matching_error(errors, &pattern) else {
-        panic!("expected top-level for lowering diagnostic, got: {errors:?}");
-    };
-    let Some(error) = errors.get(index) else {
-        panic!("diagnostic index out of range");
-    };
-    let Some(for_offset) = src.find("for") else {
-        panic!("`for` keyword missing in test source");
-    };
-    assert!(
-        error.span().start <= for_offset && for_offset < error.span().end,
-        "expected diagnostic span {:?} to include `for` at {for_offset}",
-        error.span()
+        first.source_span().end,
+        src.find("B(a)").expect("first insert") + "B(a)".len(),
+        "the first rule should span the first statement only"
     );
     assert!(
-        index == 0,
-        "expected unsupported-body diagnostic to be first, got index {index}"
+        second.source_span().start > first.source_span().end,
+        "the second statement should start after the first ends"
     );
-    assert_eq!(parsed.semantic_rules().len(), 0);
-    assert!(parsed.root().rules().is_empty());
+    assert!(
+        rules
+            .iter()
+            .all(|rule| rule.origin() == SemanticRuleOrigin::TopLevelFor),
+        "all lowered rules carry the top-level `for` origin"
+    );
 }
 
 #[test]
-fn unsupported_top_level_for_head_reports_head_specific_diagnostic() {
-    let src = "for (x in Items(x)) x.";
-    let parsed = parse_err(src);
-    let errors = parsed.errors();
+fn a_rule_head_span_covers_only_the_insert_head() {
+    let src = "for (r in A(a) if a > 0) B(a)";
+    let parsed = parse_ok(src);
+    let rule = parsed.semantic_rules().first().expect("one rule");
+    let head_span = rule.head_span();
     assert_eq!(
-        errors.len(),
-        1,
-        "expected exactly one diagnostic for unsupported top-level `for`, got: {errors:?}"
+        src.get(head_span).expect("head span text"),
+        "B(a)",
+        "the head span should cover the insert atom"
     );
-    let pattern = ErrorPattern::from(UNSUPPORTED_TOP_LEVEL_FOR_HEAD);
-    let Some(index) = find_matching_error(errors, &pattern) else {
-        panic!("expected top-level for head diagnostic, got: {errors:?}");
-    };
-    assert_eq!(index, 0);
-    assert_eq!(parsed.semantic_rules().len(), 0);
-    assert!(parsed.root().rules().is_empty());
+}
+
+#[test]
+fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
+    let src = "R(x) :- A(x). for (B(b)) C(b)";
+    let parsed = parse_ok(src);
+    assert_eq!(parsed.root().rules().len(), 1);
+    assert_eq!(rendered_rules(src), ["(call C b) :- (call B b)"]);
+}
+
+#[rstest]
+#[case(
+    "for ((k, v) in Pairs(k, v)) Out(k)",
+    crate::parser::error_messages::TOP_LEVEL_FOR_BINDER_ERROR
+)]
+#[case(
+    "for (x in a + b) Out(x)",
+    crate::parser::error_messages::TOP_LEVEL_FOR_ATOM_ERROR
+)]
+#[case(
+    "for (A(.f = e)) Out(x)",
+    crate::parser::error_messages::TOP_LEVEL_FOR_ATOM_ERROR
+)]
+#[case(
+    "for (A[e]) Out(x)",
+    crate::parser::error_messages::TOP_LEVEL_FOR_ATOM_ERROR
+)]
+#[case(
+    "for (A(a)) B(a).",
+    crate::parser::error_messages::TOP_LEVEL_FOR_TERMINATOR_ERROR
+)]
+#[case(
+    "for (A(a)) { B(a); }",
+    crate::parser::error_messages::STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR
+)]
+fn malformed_statements_report_one_targeted_diagnostic(#[case] src: &str, #[case] message: &str) {
+    assert_single_diagnostic(src, message);
+}
+
+#[test]
+fn an_attribute_before_a_statement_is_rejected() {
+    let src = "#[derive(Foo)]\nfor (A(a)) B(a)";
+    let parsed = parse_err(src);
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "an attributed statement should not lower, got {:?}",
+        parsed.semantic_rules()
+    );
+    assert!(
+        !parsed.errors().is_empty(),
+        "the attribute should be rejected"
+    );
 }

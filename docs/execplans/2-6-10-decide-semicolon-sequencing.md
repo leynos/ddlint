@@ -266,7 +266,8 @@ by commit.
   Verus proof (`SF-D9`), no statement CST node, aligning with upstream
   (`SF-D12`), ADR-0009 (`SF-D10`); branch rebased onto `a6352231`.
 - [x] (2026-12-01T00:00Z) Plan approved by the user; implementation begun.
-- [ ] `EP-M0` extent and backtracking probe (prototype, not committed).
+- [x] (2026-12-01T18:00Z) `EP-M0` extent and backtracking probe. Both
+  questions answered Go (see `Decision log`); the prototype was deleted.
 - [x] (2026-12-01T14:00Z) `EP-M1` decision records, specification targets,
   register, roadmap. ADR-0009 written; ADR-0006 amended; specification sections
   3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 carry target notes; register items 8 and
@@ -281,11 +282,14 @@ by commit.
   deleted; aggregation counting retained through a helper; loop scoping moved to
   `src/sema/loop_scope.rs`; `ASSIGNMENT_TARGET_ERROR` added; `@SF-D3` and
   `@SF-D4` scenarios added.
-- [ ] `EP-M4` top-level statements: header, `for`, insert, block, `skip`,
-  extent, CST node, new `SemanticRule` API, statement scope; expression `for`
-  loses its guard.
-- [ ] `EP-M5` top-level statements: `if`, `match`, `expr in`, equation table,
-  properties.
+- [x] (2026-12-01T21:00Z) `EP-M4` and `EP-M5` delivered together. The
+  statement parser supports every upstream form (`for`, `skip`, `if`, `match`,
+  assignment, insert, block) in one coherent plateau instead of an intermediate
+  `STATEMENT_FORM_PENDING_ERROR`; the header, extent, new `SemanticRule` API,
+  statement scope, lowering, extent and recovery tables, model-based
+  lowering/parse property, coverage property, statement snapshots, and `@SF-D5`
+  to `@SF-D7` scenarios all land here. Deviations are recorded in
+  `Decision log`.
 - [ ] `EP-M6` `if` and `for` tails are terms.
 - [ ] `EP-M7` close-out: design lemmas, stale-claim sweep, roadmap tick.
 
@@ -362,6 +366,49 @@ by commit.
   statement's end is also a boundary (`SF-D6`).
 
 ## Decision log
+
+- EP-M4/EP-M5 delivery. Decision: deliver every statement form in one
+  milestone. Rationale: once the structural parser and lowering equations
+  exist, an intermediate milestone whose `if`, `match`, and assignment forms
+  report `STATEMENT_FORM_PENDING_ERROR` would add a grammar and diagnostic that
+  no caller wants and that the next milestone deletes; the coherent plateau is
+  the full grammar with its tests. Consequences: `STATEMENT_FORM_PENDING_ERROR`
+  is never introduced, and the milestone evidence for `EP-M4` and `EP-M5` lands
+  as one commit series.
+- Statement pre-scan. Decision: parse top-level statements *before* the other
+  span scanners run, and skip their spans in the relation scanner. Rationale: a
+  statement body may begin with a bare atom on its own line (`for (Items(x))`
+  followed by `Process(x)`), which otherwise looks like a relation declaration;
+  and a declaration on the same line after a statement must still be scanned,
+  so the statement's end is a line boundary for the relation and rule scanners.
+  The pre-scan recognizes a candidate `for` at delimiter depth zero and at a
+  line start, which excludes one inside a function body or attribute.
+- Assignment scan boundary. Decision: an assignment's search for a depth-zero
+  `in` stops only at a depth-zero `.`, not at `;`, `}`, or `:-`. Rationale: a
+  `;` or `}` inside the statement's own block belongs to the statement, and a
+  rule's `:-` can only follow the statement; stopping early made a block whose
+  first child is a `for` scan past into a later sibling.
+- Rendered rules use s-expressions. Deviation: the plan's BDD tables show
+  source-like rules (`B(a) :- A(a)`), but the AST has no source printer, so
+  `test_util::render_semantic_rule` renders s-expressions
+  (`(call B a) :- (call A a)`). The semantic content is identical; the feature
+  tables use the renderer's spelling.
+- Bare-atom header. Deviation: the plan's BDD row `for (x in xs) Out(x)` is
+  listed as an atom error, but `SF-D5` accepts a bare relation name (`R`
+  matches every record), so `xs` is a valid atom. The row uses
+  `for (a + b) Out(x)` instead, which is genuinely not an atom.
+
+- EP-M0. Decision: implement EP-M4 as planned. Evidence, from a temporary
+  `#[cfg(test)]` module over `tokenize_without_trivia` that was deleted after
+  the run: driving a `Pratt` over a significant-token slice consumed
+  `for (A(a)) B(a)` and reported `B(a)`'s closing `)` as the last consumed
+  token, with `R` of the following rule as the next token; `TokenStream`
+  checkpoint and rewind restored the token position and discarded a speculative
+  diagnostic; and `var b = f(a)` failed expression parsing at `var`, confirming
+  that the assignment form needs the token-level depth-zero `=`/`in` split for
+  `var` patterns. The extent is therefore available from
+  `TokenStream::last_end`, and the statement parser owns it. Date/Author:
+  2026-12-01, implementation agent.
 
 - SF-D1. Decision: `;` appears only as a block-item separator. Delete
   `BinaryOp::Seq` (and its `SYMBOLS` entry, precedence row, and s-expression
@@ -1477,6 +1524,20 @@ decisions `SF-D1` to `SF-D16`, consequences, risks), the ADR-0006
 `## Amendments` section, the specification target grammar, register items 8,
 16, 23, and 24, roadmap items 2.6.16 and 2.6.17, and the corrected
 `parseForStatement` description in `docs/haskell-parser-analysis.md`.
+
+`EP-M4`/`EP-M5` evidence: `src/parser/expression/statement/` (structural
+parser: header, ordered-choice dispatch, block, delimiter scans),
+`src/parser/top_level_for/lowering.rs` (`convertStatement`), the new
+`SemanticRule`/`SemanticBodyTerm` API, `src/sema/semantic_rules.rs` (statement
+scope and terms), `src/parser/tests/rules/top_level_for.rs` (equation table),
+`top_level_for_extent.rs` (declaration-after-statement and recovery tables,
+depth cap), `top_level_for_props.rs` (2048-case model-based lowering property,
+every parent/child pair, and a coverage property), `top_level_for_snapshots.rs`
+(insta snapshots), `tests/top_level_for_pipeline.rs` (parse, sema, rules), and
+the `@SF-D5` to `@SF-D7` scenarios. Seeded faults, each rejected by the
+property tests: dropping the guard (2 tests fail), emitting `c` instead of
+`not c` for an else branch (2), dropping the `@` location (1), inverting the
+match filter (2), and reversing block order (1).
 
 `EP-M3` evidence: `tests/rule_behaviour/for_loops.rs` (expression-clause
 classification, nested loops, pattern preservation, block bodies, aggregation

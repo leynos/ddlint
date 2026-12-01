@@ -308,6 +308,44 @@ Consequences for the shipped rules:
   `` the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }` ``,
   because `=` splits the literal at the loop rather than inside its body.
 
+### Top-level `for` statements
+
+A top-level `for` is parsed as a statement and lowered into rules during
+parsing, following upstream's `convertStatement`. Its header is a relation atom
+with an optional `v in` binder and an optional `if` guard, and its body is one
+statement: `for`, `skip`, `if`, `match`, an assignment, an insert, or a block.
+No terminating `.` is written.
+
+```rust
+use ddlint::{parse, test_util::render_semantic_rule};
+
+let parsed = parse("for (r in A(a) if a > 0) if (ok(r)) B(a) else C(a)");
+assert!(parsed.errors().is_empty());
+let rules: Vec<String> = parsed
+    .semantic_rules()
+    .iter()
+    .map(render_semantic_rule)
+    .collect();
+assert_eq!(
+    rules,
+    [
+        "(call B a) :- r in (call A a), (> a 0), (call ok r)",
+        "(call C a) :- r in (call A a), (> a 0), not ((call ok r))",
+    ]
+);
+```
+
+Lowering rules:
+
+- Each insert statement becomes one rule; a block, `if`, or `match` can
+  therefore produce several rules from one statement.
+- A `match` statement lowers each arm to a boolean `match` filter, so an arm's
+  pattern variables are not visible in that arm's rules.
+- `SemanticRule::statement_index()` and `source_span()` identify the statement
+  that produced a rule, and each body term carries its own span.
+- The statement tree itself is private: upstream keeps no statement node, and
+  the CST leaves the statement's tokens under the program node.
+
 ## Rule authorship (high level)
 
 - Implement `Rule` for metadata (`name`, `group`, `docs`) and `CstRule` for CST

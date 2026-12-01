@@ -93,11 +93,6 @@ This register tracks parser behaviour against the syntax specification.
 - Spec/target behaviour: section 6.5 documents top-level `for` desugaring
   into semantic rules with deterministic term ordering and targeted diagnostics
   for unsupported terminal statement forms.
-- Known divergence: upstream parses a top-level `for` header as an atom with an
-  optional `v in` binder, rejecting `for (a in A(a))`, and treats a rule-body
-  `for` as an expression loop over a collection. ddlint's header, rule-body
-  splitting at `=`, and term-only `if`/`for` branches differ; item 16 records
-  the differences and schedules the alignment.
 - Decision status: `scheduled`.
 - Roadmap item: `docs/roadmap.md` items `2.5.4`, `2.6.1`, and `2.6.10`.
 

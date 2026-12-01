@@ -8,6 +8,7 @@
 mod assertions;
 mod expressions;
 mod literals;
+mod semantic;
 
 pub use assertions::{
     assert_custom_parse_error_contains,
@@ -86,6 +87,7 @@ pub use literals::{
     lit_raw_str,
     lit_str,
 };
+pub use semantic::{render_semantic_rule, render_semantic_term};
 
 use crate::{Span, SyntaxKind, tokenize_with_trivia};
 

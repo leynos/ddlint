@@ -106,7 +106,7 @@ fn wildcard_positions_do_not_create_warning_eligible_bindings() {
 
 #[rstest]
 fn synthetic_semantic_rule_head_bindings_are_not_warning_eligible() {
-    let parsed = parse_ok("for (item_y in Source(item_y)) Output(item_y).");
+    let parsed = parse_ok("for (item_y in Source(item_y)) Output(item_y)");
     let semantic_model = build(&parsed);
     let item_y_binding_origins: Vec<_> = semantic_model
         .rule_binding_symbols()
@@ -114,5 +114,10 @@ fn synthetic_semantic_rule_head_bindings_are_not_warning_eligible() {
         .map(|(_, symbol)| symbol.origin())
         .collect();
 
-    assert_eq!(item_y_binding_origins, vec![SymbolOrigin::ForPattern]);
+    // The statement binder is a user-authored binding and stays eligible; the
+    // synthetic head binding is not.
+    assert_eq!(
+        item_y_binding_origins,
+        vec![SymbolOrigin::ForStatementBinder]
+    );
 }

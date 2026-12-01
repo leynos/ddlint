@@ -15,7 +15,7 @@ where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
     /// Parse highest-precedence postfix operators.
-    pub(super) fn parse_postfix(&mut self, mut lhs: Expr) -> Option<Expr> {
+    pub(in crate::parser::expression) fn parse_postfix(&mut self, mut lhs: Expr) -> Option<Expr> {
         let mut pending_diff_span: Option<Span> = None;
         loop {
             match self.ts.peek_kind() {
