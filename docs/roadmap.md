@@ -246,11 +246,18 @@ split parser library surfaces defined in
   `D-REL-007` the way transformer names already do, or record an intentional
   superset in the syntax specification. See docs/parser-conformance-register.md
   item 13 and the section 5.2 import-alias note.
-- [ ] 2.6.10. Decide how `;` sequencing and rule-level `for` align with
+- [x] 2.6.10. Decide how `;` sequencing and rule-level `for` align with
   upstream: `;` appears only inside block expressions upstream, a top-level
   `for` header is an atom with an optional `v in` binder (so `for (a in A(a))`
   is rejected upstream), and a rule-body `for` is an expression loop over a
-  collection. See docs/parser-conformance-register.md items 8 and 16 and
+  collection. Done: `;` is a block-item separator only and a stray `;` reports
+  once; the top-level header is upstream's atom, the body is any statement, and
+  lowering follows `convertStatement`; a rule-body `for` is an expression
+  clause; expression `for` has no guard and no postfix form; `if` and `for`
+  tails are terms. The grammar accepts `for (a in A(a))`; the upstream
+  validator, not the grammar, rejects it, and that scope check is owned by
+  roadmap item 4.1.5. See docs/parser-conformance-register.md items 8 and 16,
+  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md, and
   docs/execplans/2-6-8-decide-brace-group-extension-policy.md Appendix A.
 - [ ] 2.6.11. Decide whether to adopt upstream struct-literal and struct-pattern
   syntax (`C{.f = e}` and positional `C{e}`) in place of `C { f: e }`,

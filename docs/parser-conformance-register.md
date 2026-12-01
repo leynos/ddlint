@@ -241,11 +241,18 @@ This register tracks parser behaviour against the syntax specification.
   block item, one `SEMICOLON_OUTSIDE_BLOCK_ERROR` is reported at the
   separator's own span and the following item is consumed for recovery;
   `BinaryOp::Seq` is deleted (`src/parser/expression/infix.rs`,
-  `src/parser/ast/precedence.rs`). Top-level `for (a in A(a)) …` lowers to
-  semantic rules, and rule-body `for` loops over relations are classified as
-  `RuleBodyTerm::ForLoop` (`src/parser/top_level_for/`,
-  `src/parser/ast/rule/classification.rs`). A rule-body
-  `for (x in xs) y = f(x)` is split at the `=` and fails pattern parsing.
+  `src/parser/ast/precedence.rs`). A top-level `for` is parsed as upstream's
+  statement and lowered with `convertStatement`
+  (`src/parser/expression/statement/`, `src/parser/top_level_for/lowering.rs`).
+  A rule-body `for` is an expression clause: it classifies as
+  `RuleBodyTerm::Expression(Expr::ForLoop { .. })`, declares nothing for later
+  clauses, and treats its iterable as an expression rather than a relation read
+  (`src/parser/ast/rule/classification.rs`, `src/sema/loop_scope.rs`). A
+  rule-body `for (x in xs) y = f(x)` reports `ASSIGNMENT_TARGET_ERROR`. The
+  `if` condition, both branches, and the `for` body parse as terms; an
+  expression `for` takes no guard and rejects every postfix form
+  (`src/parser/expression/control_flow.rs`, `src/parser/expression/prefix.rs`,
+  `src/parser/expression/pratt/postfix.rs`).
 - Spec/target behaviour: upstream DDlog has `;` only inside block expressions,
   parses a top-level `for` header as an atom with an optional `v in` binder
   (rejecting `for (a in A(a))`), and treats a rule-body `for` as an expression
@@ -257,7 +264,7 @@ This register tracks parser behaviour against the syntax specification.
   `for`, no expression `for` guard, no postfix on a `for`, and terms for `if`
   and `for` tails. Sections 3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 record the
   target grammar.
-- Decision status: `scheduled`.
+- Decision status: `implemented`.
 - Roadmap item: `docs/roadmap.md` item `2.6.10`.
 
 ### 23. Operator table versus upstream `etable`

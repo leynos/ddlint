@@ -5,8 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (approved by the user on 2026-12-01; implementation in
-progress)
+Status: IMPLEMENTED (all milestones complete on 2026-12-02; pull-request
+delivery in progress)
 
 Branch: `2-6-10-decide-semicolon-sequencing`
 
@@ -295,7 +295,12 @@ by commit.
   `for` guard field removed and rejected; postfix forms on a `for` rejected;
   `@SF-D2` scenarios and the operator/head sweep added. Seeded fault: parsing
   the `else` branch with `parse_expr(0)` fails the trailing-operator sweep.
-- [ ] `EP-M7` close-out: design lemmas, stale-claim sweep, roadmap tick.
+- [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
+  `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
+  extension procedure recorded in `docs/developers-guide.md`; register items 8
+  and 16 set to `implemented`; roadmap 2.6.10 ticked; stale-claim sweep returns
+  only historical ADR text, the archived parser document, and the tests'
+  `patterns` names.
 
 ## Surprises & discoveries
 
@@ -636,7 +641,62 @@ by commit.
 
 ## Outcomes & retrospective
 
-Not started.
+Delivered. All seven milestones are complete and every decision in `SF-D1` to
+`SF-D16` is implemented:
+
+- `;` is a block-item separator only. A stray `;` reports
+  `SEMICOLON_OUTSIDE_BLOCK_ERROR` once at its own span and is consumed; the
+  discarded item keeps only its own stray separators.
+- The `if` condition, both branches, and the `for` body are terms. A trailing
+  operator applies to the whole control-flow expression, and upstream's `elhs`
+  lvalue reading is reproduced. An expression `for` has no guard and rejects
+  postfix forms.
+- A rule-body `for` is an expression clause that declares nothing for later
+  clauses; loop scoping lives in `src/sema/loop_scope.rs`.
+- A top-level `for` is upstream's statement: an atom header with an optional
+  binder and guard, a seven-form statement body, no terminating `.`, and
+  `convertStatement` lowering into ordered, spanned `SemanticRule`s. Sema puts
+  the statement's binders in one statement scope, so a multi-rule statement
+  reports each binder once.
+- Documentation, register, roadmap, and ADR-0009 agree with the code.
+
+Acceptance evidence, per criterion: `make test` (unit, integration, BDD,
+trybuild, and doctests), `make lint` (interrograte, Clippy, rustdoc,
+test-clippy-policy, Whitaker, spelling, yamllint, actionlint), `make check-fmt`,
+`make markdownlint`, and `make nixie` all pass. The term-tail property sweeps
+23 binary operators across three heads and both operand positions; the lowering
+property runs 2048 generated cases plus every parent/child pair against an
+independent specification; the coverage property checks that no token is
+dropped. Seeded faults were rejected and recorded per milestone.
+
+Lessons and deviations, recorded for the next reader:
+
+- `EP-M4` and `EP-M5` landed together. Once the structural parser and the
+  lowering equations existed, the planned `STATEMENT_FORM_PENDING_ERROR`
+  intermediate would have been a diagnostic the next milestone deletes and
+  nothing consumes. The full grammar is the coherent plateau.
+- The BDD tables and snapshots render rules as s-expressions, because the AST
+  has no source printer. The plan's source-like spellings were idealized; the
+  semantic content is identical.
+- The plan's row `for (x in xs) Out(x)` cannot be an atom error, because
+  `SF-D5` accepts a bare relation name. `for (a + b) Out(x)` is used instead.
+- `mapsplice` cannot parse this roadmap: the pre-existing top-level
+  `- [x] 2.6.6.1.` addendum violates its grammar. Roadmap items 2.6.16 and
+  2.6.17 were inserted with a direct edit and validated by the Markdown gates.
+- A rule-body `for` binder no longer records a precise identifier span
+  (`Symbol::name_span` is `None`), because the expression walker has no CST
+  handle for the loop pattern. Its symbol span covers the loop literal. This
+  matches the pre-existing behaviour for nested loops.
+- Statement expression slots are sliced at a depth-zero `.` or `;`, so a block
+  separator is never fed to the Pratt parser as a stray operator, and a
+  location expression still absorbs a following `&C(x)` exactly as upstream's
+  `rulelhs` does.
+- After a dangling `else`, the rest of its branch is not re-reported, so the
+  diagnostic count stays at one.
+
+Remaining work outside this plan: register item 23 (operator table, roadmap
+2.6.16) and item 24 (`group_by` extraction, roadmap 2.6.17) are scheduled; the
+double-declaration check for `for (a in A(a))` is roadmap item 4.1.5.
 
 ## Context and orientation
 
@@ -1706,6 +1766,9 @@ shared unexpected-token helper is the only place `rejection_for`,
   guide updates; and reworded `SF-D9` so tests check, and do not prove, the
   lowering lemmas. Effect: seven milestones in five stacked pull requests;
   implementation still awaits approval.
+- 2026-12-02: implementation complete. All eight milestones are recorded in
+  `Progress`; the deviations and lessons are in `Outcomes & retrospective` and
+  `Decision log`. The pull request is handed to `pr-babysitting` for delivery.
 - 2026-12-01: implementation began after the user approved the plan. `EP-M1`
   landed as its own documentation commit; `EP-M2` follows with the `;`
   implementation and its specification, register, guide, and ADR status updates.

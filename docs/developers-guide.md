@@ -292,6 +292,32 @@ test inspects the `Expr::ForLoop` inside `RuleBodyTerm::Expression` directly,
 so a regression that re-introduces relational flattening cannot pass by
 matching an intermediate representation.
 
+### Statement parsing and lowering
+
+A top-level `for` statement is parsed by `src/parser/expression/statement/` and
+lowered by `src/parser/top_level_for/lowering.rs`. The statement tree is
+private and transient, matching upstream's `Statement`; the rules scanner
+normally drives `parse_top_level_statement`, and the pre-scan in
+`statement/prescan.rs` locates statements before the other scanners so a
+declaration after a statement is still found.
+
+A new statement form must extend three things together, in one change:
+
+1. the structural parser: the dispatch arm in `statement/dispatch.rs` (or the
+   block form in `statement/block.rs`), its header or delimiter scans, and its
+   diagnostics constants in `src/parser/error_messages.rs`;
+2. the lowering equation in `top_level_for/lowering.rs`, as a per-form helper
+   following upstream's `convertStatement`;
+3. the generated model in
+   `src/parser/tests/rules/top_level_for_props/model.rs` and its specification
+   in `spec.rs`, so the `L-LOWER` property and the parent/child pair table
+   exercise the new form. Also add a row to the equation table in
+   `src/parser/tests/rules/top_level_for.rs` and an extent row to
+   `top_level_for_extent.rs`.
+
+Lowering must stay a pure structural recursion with no depth-dependent state;
+that invariant is why the model generator may bound its depth.
+
 ### Relation matrix case ownership
 
 The private `RelationFormCase` record belongs only to the 17 cases of
