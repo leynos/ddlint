@@ -18,6 +18,7 @@ use crate::{
 
 #[derive(Clone, Copy)]
 pub(super) struct ForLoopExprs<'a> {
+    pub(super) pattern: &'a crate::parser::ast::Pattern,
     pub(super) iterable: &'a Expr,
     pub(super) guard: Option<&'a Expr>,
     pub(super) body: &'a Expr,
@@ -250,12 +251,13 @@ impl SemanticModelBuilder {
     fn walk_variable_uses_loop_and_match(&mut self, expr: &Expr, context: VariableUseContext<'_>) {
         match expr {
             Expr::ForLoop {
+                pattern,
                 iterable,
                 guard,
                 body,
-                ..
-            } => self.walk_for_loop_uses(
+            } => self.walk_for_loop_scope(
                 ForLoopExprs {
+                    pattern,
                     iterable,
                     guard: guard.as_deref(),
                     body,
@@ -271,14 +273,6 @@ impl SemanticModelBuilder {
             // The dispatcher routes only loop and match expressions here.
             _ => {}
         }
-    }
-
-    fn walk_for_loop_uses(&mut self, exprs: ForLoopExprs<'_>, context: VariableUseContext<'_>) {
-        self.walk_variable_uses(exprs.iterable, context);
-        if let Some(guard) = exprs.guard {
-            self.walk_variable_uses(guard, context);
-        }
-        self.walk_variable_uses(exprs.body, context);
     }
 
     fn walk_map_entries_uses(&mut self, entries: &[(Expr, Expr)], context: VariableUseContext<'_>) {

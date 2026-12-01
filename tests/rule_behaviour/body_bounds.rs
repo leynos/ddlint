@@ -1,27 +1,26 @@
 //! Rule body boundaries around nested delimiters and field access.
 
-use ddlint::parser::ast::RuleBodyTerm;
+use ddlint::parser::ast::{Expr, RuleBodyTerm};
 
 use super::{assert_body_terms_ok, parse_and_extract_rule};
 
 #[test]
 fn field_access_dot_inside_parentheses_not_treated_as_terminator() {
     // Regression test: T_DOT inside parentheses should not be treated as the
-    // rule-terminating dot. This was the original bug that caused parse errors.
+    // rule-terminating dot.
     let src =
         "Totals(user, total) :- for (order in Orders(order)) group_by(sum(order.amt), order.user).";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
 
-    let Some(RuleBodyTerm::ForLoop(for_loop)) = terms.first() else {
-        panic!("expected ForLoop term");
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { body, .. })) = terms.first() else {
+        panic!("expected a loop expression, got {terms:?}");
     };
-    // The aggregation with field access should be correctly parsed
-    assert!(matches!(
-        for_loop.body_terms.first(),
-        Some(RuleBodyTerm::Aggregation(_))
-    ));
+    assert!(
+        body.to_sexpr().starts_with("(call group_by"),
+        "the aggregation with field access stays in the loop body, got {body:?}"
+    );
 }
 
 #[test]

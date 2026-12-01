@@ -422,8 +422,9 @@ RhsTerm ::= Atom Delay? | Condition | Assignment | StatementExpr
   iterable is read as an expression rather than as a relation read. Upstream
   type inference rejects a rule-body `for` used as a filter because a `for` has
   type `()`.
-- Implementation status: `scheduled` (roadmap item `2.6.10`, register
-  item 16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+- Implementation status: `implemented` for the rule-body `for` clause
+  (roadmap item `2.6.10`, register item 16,
+  [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
 
 ### 5.9 Atoms
 
@@ -737,9 +738,11 @@ disagree, the compiler is followed.
   left-hand side declares for later clauses.
 - **Nested scopes:** an `if` condition does not declare into its branches.
   Match patterns declare bare and `var` names, which shadow outer names in the
-  arm. A `for` pattern declares into the loop body and shadows outer names; the
-  iterable is evaluated outside the loop scope. Closure parameters shadow
-  captured variables. A function body sees only its parameters.
+  arm. A `for` pattern declares into the loop body and shadows outer names; a
+  rule-body `for` is an expression clause (section 5.8), so its binder is not
+  visible to later clauses. The iterable is evaluated outside the loop scope.
+  Closure parameters shadow captured variables. A function body sees only its
+  parameters.
 - **Shadowing:** shadowing by a `var` declaration is permitted inside
   expressions and never inside rule clauses.
 
@@ -846,7 +849,7 @@ Rationale and resolution status for the aggregation boundary:
 
 - The current parser generation preserves rule-body literals in the CST during
   `parse()` and defers aggregation classification plus validation to rule-body
-  semantic extraction (`Rule::body_terms()` and `Rule::flattened_body_terms()`).
+  semantic extraction (`Rule::body_terms()`).
 - As a result, canonical `(project, key)` ordering, the single-occurrence
   rule, and arity checks for both `group_by` and legacy `Aggregate` are
   enforced when semantic rule-body terms are requested, not by standalone

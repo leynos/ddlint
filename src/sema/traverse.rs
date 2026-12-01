@@ -3,7 +3,7 @@
 use rowan::SyntaxNode;
 
 use super::{
-    builder::{ScopeSpec, SemanticModelBuilder, SymbolSpec},
+    builder::{SemanticModelBuilder, SymbolSpec},
     resolve::{collect_pattern_binding_names, relation_name},
     variables::VariableUseContext,
 };
@@ -13,16 +13,7 @@ use crate::{
         ast,
         ast::{Expr, RuleBodyTerm, find_identifier_span},
     },
-    sema::model::{
-        DeclarationKind,
-        ScopeId,
-        ScopeKind,
-        ScopeOrigin,
-        SymbolOrigin,
-        UseKind,
-        UseOrigin,
-        UseSite,
-    },
+    sema::model::{DeclarationKind, ScopeId, SymbolOrigin, UseKind, UseOrigin, UseSite},
 };
 
 #[derive(Clone, Copy)]
@@ -95,9 +86,6 @@ impl SemanticModelBuilder {
             RuleBodyTerm::Aggregation(aggregation) => {
                 self.collect_aggregation_term(aggregation, context);
             }
-            RuleBodyTerm::ForLoop(for_loop) => {
-                self.collect_for_loop_term(for_loop, syntax, context);
-            }
         }
     }
 
@@ -132,57 +120,6 @@ impl SemanticModelBuilder {
     ) {
         self.walk_variable_uses(&aggregation.project, context);
         self.walk_variable_uses(&aggregation.key, context);
-    }
-
-    fn collect_for_loop_term(
-        &mut self,
-        for_loop: &ast::RuleForLoop,
-        syntax: Option<&SyntaxNode<crate::DdlogLanguage>>,
-        context: VariableUseContext<'_>,
-    ) {
-        self.record_top_level_relation_use(context, UseOrigin::ForIterable, &for_loop.iterable);
-        self.walk_variable_uses(&for_loop.iterable, context);
-        if let Some(guard) = for_loop.guard.as_ref() {
-            self.record_top_level_relation_use(context, UseOrigin::ForGuard, guard);
-            self.walk_variable_uses(guard, context);
-        }
-
-        let child_scope = self.new_scope(ScopeSpec {
-            kind: ScopeKind::ForLoop,
-            parent: Some(context.current_scope()),
-            origin: ScopeOrigin::ForLoop {
-                literal_index: context.literal_index(),
-            },
-            span: context.span().clone(),
-        });
-        for binding_name in collect_pattern_binding_names(&for_loop.pattern) {
-            self.declare_pattern_binding(PatternBindingSpec {
-                binding_name: &binding_name,
-                origin: SymbolOrigin::ForPattern,
-                scope: child_scope,
-                span: context.span(),
-                syntax,
-                visible_from_rule_order: 0,
-            });
-        }
-
-        for (term_offset, nested_term) in for_loop.body_terms.iter().enumerate() {
-            // Nested bodies recurse through `collect_rule_term`, but the
-            // `VariableUseContext::new(...)` path no longer retains CST handles
-            // for those inner terms. We therefore pass `None` here
-            // deliberately so nested bindings do not claim precise
-            // `name_span`s we cannot source faithfully.
-            self.collect_rule_term(
-                VariableUseContext::new(
-                    child_scope,
-                    context.literal_index() + term_offset,
-                    context.span(),
-                    context.rule_order_limit(),
-                ),
-                None,
-                nested_term,
-            );
-        }
     }
 
     fn record_top_level_relation_use(

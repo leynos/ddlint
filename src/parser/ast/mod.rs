@@ -254,7 +254,6 @@ pub use rule::{
     RuleAssignment,
     RuleBodyExpression,
     RuleBodyTerm,
-    RuleForLoop,
 };
 pub use rule_head::RuleHead;
 pub use semantic_rule::{SemanticRule, SemanticRuleOrigin, SemanticRuleSpec};

@@ -20,3 +20,15 @@ Feature: Sequencing and control-flow tails follow upstream DDlog
       | (a; b)      | `;` separates items only inside a block; wrap the sequence in `{ … }` |
       | f(a; b)     | `;` separates items only inside a block; wrap the sequence in `{ … }` |
       | return x; y | `;` separates items only inside a block; wrap the sequence in `{ … }` |
+
+  @SF-D3
+  Scenario: A rule-body for loop is an expression clause
+    Given the program "R(x) :- S(x), for (y in ys(x)) { f(y) }."
+    When the rule body terms are classified
+    Then term 1 is an expression containing a for loop
+
+  @SF-D4
+  Scenario: A loop is not an assignment target
+    Given the program "R(x) :- S(xs), for (x in xs) y = f(x)."
+    When the rule body terms are classified
+    Then classification fails with "the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }`"

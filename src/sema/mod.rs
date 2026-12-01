@@ -6,6 +6,7 @@
 
 mod build;
 mod builder;
+mod loop_scope;
 mod model;
 mod resolve;
 mod scope_origin;

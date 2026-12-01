@@ -133,14 +133,6 @@ struct BindingDeclarationCase {
     expected_name_span_start: None,
     expected_span_text: "var assigned_x = Seed(result)",
 })]
-#[case(BindingDeclarationCase {
-    source: "Output(result) :- Source(result), for (item_y in Items(result)) Inner(result).",
-    symbol_name: "item_y",
-    origin: SymbolOrigin::ForPattern,
-    expected_name_text: "item_y",
-    expected_name_span_start: None,
-    expected_span_text: "for (item_y in Items(result)) Inner(result)",
-})]
 fn binding_declarations_capture_identifier_name_spans(#[case] case: BindingDeclarationCase) {
     let BindingDeclarationCase {
         source,
@@ -171,23 +163,27 @@ fn binding_declarations_capture_identifier_name_spans(#[case] case: BindingDecla
 }
 
 #[rstest]
-fn nested_for_loop_bindings_lack_name_span() {
+fn for_loop_bindings_lack_name_span(#[values("outer", "inner")] binding_name: &str) {
+    // The expression walker sees no CST handle for a loop pattern, so a loop
+    // binder reports the whole loop literal rather than an identifier span.
     let source = concat!(
         "Output(x) :- Source(x), for (outer in Items(x)) for (inner in Nested(outer)) ",
         "Inner(inner)."
     );
     let parsed = parse_ok(source);
     let semantic_model = super::super::build(&parsed);
-    let symbol = find_symbol(
-        &semantic_model,
-        "inner",
-        DeclarationKind::RuleBinding,
-        SymbolOrigin::ForPattern,
-    );
+    let symbols = symbols_named(&semantic_model, binding_name, DeclarationKind::RuleBinding);
+    let Some(symbol) = symbols.first() else {
+        panic!("missing `{binding_name}` binding");
+    };
 
-    assert!(symbol.name_span().is_none());
+    assert!(
+        symbol.name_span().is_none(),
+        "`{binding_name}` should not claim a precise identifier span"
+    );
     assert_eq!(
         span_text(source, symbol.span()),
-        "for (outer in Items(x)) for (inner in Nested(outer)) Inner(inner)"
+        "for (outer in Items(x)) for (inner in Nested(outer)) Inner(inner)",
+        "the binding span should cover the enclosing loop literal"
     );
 }

@@ -105,10 +105,9 @@ This register tracks parser behaviour against the syntax specification.
 
 - Topic: parse stage versus semantic stage for aggregation enforcement.
 - Current behaviour (code): aggregation classification and validation are
-  available via `Rule::body_terms()` and `Rule::flattened_body_terms()`, while
-  `parse()` and `Parsed::errors()` do not enforce aggregation misuse as a
-  global parse pipeline contract (`src/parser/ast/rule/mod.rs`,
-  `src/parser/mod.rs`).
+  available via `Rule::body_terms()`, while `parse()` and `Parsed::errors()` do
+  not enforce aggregation misuse as a global parse pipeline contract
+  (`src/parser/ast/rule/mod.rs`, `src/parser/mod.rs`).
 - Spec/target behaviour: sections 1, 6.1, 6.2, and 13 now describe
   aggregation handling as rule-body semantic extraction layered on top of the
   CST-backed parse result.

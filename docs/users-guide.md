@@ -44,6 +44,11 @@ previous release can change:
   lists containing nested parenthesized types. It previously stopped at the
   first closing parenthesis and could return a truncated type. See
   [Function signatures](#function-signatures).
+- A rule-body `for` is now an expression clause, so it declares nothing for
+  later clauses and a relation named only in its iterable is not a relation
+  read. Programs that relied on the old relational flattening change their
+  `unused-relation` and `unused-variable` results. See
+  [Rule-body `for` loops](#rule-body-for-loops).
 
 This list covers library behaviour only and is not a complete inventory of
 unreleased changes. The block and bracket literal rules in
@@ -282,6 +287,26 @@ Output(head_x) :- Source(-head_x).
 ```
 
 Only a binding with no resolved use is reported.
+
+### Rule-body `for` loops
+
+A `for` in a rule body is an ordinary expression clause over a collection, not
+a relational join. It declares nothing for the clauses that follow it: the
+pattern's names are visible only inside the loop body.
+
+```ddlog
+Output(x) :- Source(x), for (y in Items(x)) Inner(y).
+```
+
+Consequences for the shipped rules:
+
+- A relation named only in the loop's iterable is an expression, not a relation
+  read, so `unused-relation` reports it when nothing else reads it.
+- The loop's binder is reported by `unused-variable` when the body does not use
+  it, exactly like any other binding.
+- `for (x in xs) y = f(x)` reports
+  `` the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }` ``,
+  because `=` splits the literal at the loop rather than inside its body.
 
 ## Rule authorship (high level)
 

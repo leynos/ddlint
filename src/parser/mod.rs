@@ -49,9 +49,8 @@ use crate::Span;
 /// Rule-body aggregation classification and collection literal lowering are
 /// intentionally not part of this base parse pipeline. Callers that need
 /// `group_by` or legacy `Aggregate` normalization should use
-/// [`Rule::body_terms()`](crate::parser::ast::Rule::body_terms) or
-/// [`Rule::flattened_body_terms()`](crate::parser::ast::Rule::flattened_body_terms)
-/// on a parsed rule. Collection literals (`Expr::VecLit` and `Expr::MapLit`)
+/// [`Rule::body_terms()`](crate::parser::ast::Rule::body_terms) on a parsed
+/// rule. Collection literals (`Expr::VecLit` and `Expr::MapLit`)
 /// remain as raw AST nodes; any future builder-call desugaring belongs to
 /// later lowering stages, not the parser.
 ///

@@ -276,7 +276,11 @@ by commit.
   deleted; stray `;` reports once and is consumed for recovery; sequencing
   table, property, snapshots, and `@SF-D1` scenarios added; two seeded faults
   rejected (see `Artefacts and notes`).
-- [ ] `EP-M3` rule-body `for` is an expression clause.
+- [x] (2026-12-01T17:00Z) `EP-M3` rule-body `for` is an expression clause.
+  `RuleBodyTerm::ForLoop`, `RuleForLoop`, and `Rule::flattened_body_terms`
+  deleted; aggregation counting retained through a helper; loop scoping moved to
+  `src/sema/loop_scope.rs`; `ASSIGNMENT_TARGET_ERROR` added; `@SF-D3` and
+  `@SF-D4` scenarios added.
 - [ ] `EP-M4` top-level statements: header, `for`, insert, block, `skip`,
   extent, CST node, new `SemanticRule` API, statement scope; expression `for`
   loses its guard.
@@ -1473,6 +1477,17 @@ decisions `SF-D1` to `SF-D16`, consequences, risks), the ADR-0006
 `## Amendments` section, the specification target grammar, register items 8,
 16, 23, and 24, roadmap items 2.6.16 and 2.6.17, and the corrected
 `parseForStatement` description in `docs/haskell-parser-analysis.md`.
+
+`EP-M3` evidence: `tests/rule_behaviour/for_loops.rs` (expression-clause
+classification, nested loops, pattern preservation, block bodies, aggregation
+misuse), `src/sema/tests/mod.rs` (`for_expression_bindings_stay_in_loop_body`,
+including a loop inside an `if` branch, with a positive resolution inside the
+body and an unresolved use after the clause; `relation_use_origins_...` now
+asserts the iterable is not a relation read), `tests/unused_relation_rule.rs`
+(a relation named only in a `for` iterable is reported unused),
+`src/parser/tests/rules/body_terms.rs` (`ASSIGNMENT_TARGET_ERROR`), and the
+rewritten rule AST and name-span tests. The aggregation tests inside `for`
+bodies stay green.
 
 `EP-M2` evidence: `src/parser/tests/sequencing/mod.rs` (nine rejected rows,
 three accepted rows, and the rule-body literal through `parse()`),

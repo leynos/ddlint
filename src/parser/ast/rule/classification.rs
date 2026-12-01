@@ -11,14 +11,14 @@ use super::{
     RuleAggregation,
     RuleAssignment,
     RuleBodyTerm,
-    RuleForLoop,
     split_assignment,
 };
 use crate::{
     Span,
     SyntaxKind,
     parser::{
-        ast::{Expr, Pattern},
+        ast::Expr,
+        error_messages::ASSIGNMENT_TARGET_ERROR,
         expression::parse_expression,
         pattern::parse_pattern,
         span_utils::shift_errors,
@@ -85,7 +85,15 @@ fn parse_assignment(
     let pattern_base_offset = literal_span.start.saturating_add(parts.pattern_offset);
     let pattern = match parse_pattern(&parts.pattern) {
         Ok(pattern) => pattern,
-        Err(errs) => return Err(shift_errors(errs, pattern_base_offset)),
+        Err(errs) => {
+            if is_loop_or_conditional_left_hand_side(&parts.pattern) {
+                return Err(vec![Simple::custom(
+                    literal_span.clone(),
+                    ASSIGNMENT_TARGET_ERROR,
+                )]);
+            }
+            return Err(shift_errors(errs, pattern_base_offset));
+        }
     };
 
     let value_base_offset = literal_span.start.saturating_add(parts.value_offset);
@@ -106,20 +114,10 @@ struct ClassificationContext<'a> {
 
 fn classify_expression(expr: Expr, ctx: &mut ClassificationContext<'_>) -> Option<RuleBodyTerm> {
     match expr {
-        Expr::ForLoop {
-            pattern,
-            iterable,
-            guard,
-            body,
-        } => Some(classify_for_loop(
-            ForLoopComponents {
-                pattern,
-                iterable: *iterable,
-                guard: guard.map(|inner_guard| *inner_guard),
-                body: *body,
-            },
-            ctx,
-        )),
+        Expr::ForLoop { ref body, .. } => {
+            track_for_body_aggregations(body, ctx);
+            Some(RuleBodyTerm::Expression(expr))
+        }
         Expr::Apply { callee, args } => {
             if let Some(source) = invocation_aggregation_source(&callee) {
                 return classify_aggregation_with_tracking(args, source, ctx);
@@ -181,36 +179,29 @@ fn classify_aggregation_with_tracking(
         source,
     });
 
-    if validate_aggregation(
-        &term,
-        ctx.literal_span,
-        ctx.first_aggregation_span,
-        ctx.errors,
-    ) {
+    if record_aggregation(ctx.literal_span, ctx.first_aggregation_span, ctx.errors) {
         None
     } else {
         Some(term)
     }
 }
 
-fn validate_aggregation(
-    term: &RuleBodyTerm,
+/// Record one aggregation occurrence, reporting a second one in the same body.
+///
+/// Returns `true` when this occurrence is a duplicate and the caller must
+/// discard it.
+fn record_aggregation(
     literal_span: &Span,
     first_aggregation_span: &mut Option<Span>,
     errors: &mut Vec<Simple<SyntaxKind>>,
 ) -> bool {
-    if let RuleBodyTerm::Aggregation(_) = term {
-        match first_aggregation_span {
-            Some(first_span) => {
-                errors.push(multiple_aggregations_error(first_span, literal_span));
-                return true;
-            }
-            None => {
-                *first_aggregation_span = Some(literal_span.clone());
-            }
-        }
+    if let Some(first_span) = first_aggregation_span {
+        errors.push(multiple_aggregations_error(first_span, literal_span));
+        true
+    } else {
+        *first_aggregation_span = Some(literal_span.clone());
+        false
     }
-    false
 }
 
 fn aggregation_arity_error(
@@ -223,58 +214,59 @@ fn aggregation_arity_error(
     )]
 }
 
-struct ForLoopComponents {
-    pattern: Pattern,
-    iterable: Expr,
-    guard: Option<Expr>,
-    body: Expr,
-}
-
-fn classify_for_loop(
-    components: ForLoopComponents,
-    ctx: &mut ClassificationContext<'_>,
-) -> RuleBodyTerm {
-    let body_terms = classify_for_body_with_aggregation_tracking(components.body, ctx);
-
-    RuleBodyTerm::ForLoop(RuleForLoop {
-        pattern: components.pattern,
-        iterable: components.iterable,
-        guard: components.guard,
-        body_terms,
-    })
-}
-
-fn classify_for_body_with_aggregation_tracking(
-    body: Expr,
-    ctx: &mut ClassificationContext<'_>,
-) -> Vec<RuleBodyTerm> {
-    match body {
-        Expr::ForLoop {
-            pattern,
-            iterable,
-            guard,
-            body: loop_body,
-        } => {
-            vec![classify_for_loop(
-                ForLoopComponents {
-                    pattern,
-                    iterable: *iterable,
-                    guard: guard.map(|inner_guard| *inner_guard),
-                    body: *loop_body,
-                },
-                ctx,
-            )]
-        }
-        Expr::Group(inner) => classify_for_body_with_aggregation_tracking(*inner, ctx),
+/// Count aggregations inside a rule-body `for` body without rebuilding terms.
+///
+/// A rule-body `for` is an expression clause, so its body is not split into
+/// rule terms. Aggregation misuse inside it is still a rule-body defect, so the
+/// same shapes the old flattening walked are inspected here: block items, a
+/// parenthesized body, a nested loop's body, and a call at the top of each.
+/// Other expression forms are left alone, matching the previous coverage.
+fn track_for_body_aggregations(expression: &Expr, ctx: &mut ClassificationContext<'_>) {
+    match expression {
+        Expr::ForLoop { body, .. } => track_for_body_aggregations(body, ctx),
+        Expr::Group(inner) => track_for_body_aggregations(inner, ctx),
         Expr::Block(block) => {
-            let mut terms = Vec::new();
-            for item in block.into_items() {
-                terms.extend(classify_for_body_with_aggregation_tracking(item, ctx));
+            for item in block.items() {
+                track_for_body_aggregations(item, ctx);
             }
-            terms
         }
-        other => classify_expression(other, ctx).into_iter().collect(),
+        Expr::Apply { callee, args } | Expr::Call { callee, args } => {
+            if let Some(source) = invocation_aggregation_source(callee) {
+                validate_aggregation_call(args, source, ctx);
+            }
+        }
+        _ => {}
     }
+}
+
+/// Validate one `group_by`/`Aggregate` call found inside a `for` body.
+///
+/// The term itself is discarded: the call is part of the loop expression, not
+/// an aggregation clause, but its arity and the one-aggregation limit still
+/// apply to the rule body.
+fn validate_aggregation_call(
+    args: &[Expr],
+    source: AggregationSource,
+    ctx: &mut ClassificationContext<'_>,
+) {
+    if args.len() != 2 {
+        ctx.errors
+            .extend(aggregation_arity_error(ctx.literal_span, source));
+        return;
+    }
+    record_aggregation(ctx.literal_span, ctx.first_aggregation_span, ctx.errors);
+}
+
+/// Whether a failed assignment pattern starts with `for` or `if`.
+///
+/// `for (x in xs) y = f(x)` splits at the depth-zero `=` into a loop
+/// expression and a value. The loop is not an assignment target; upstream
+/// `checkLExpr` rejects it, so the defect is reported as an assignment-target
+/// error rather than as a raw pattern-parse failure.
+fn is_loop_or_conditional_left_hand_side(pattern: &str) -> bool {
+    crate::tokenize_without_trivia(pattern)
+        .first()
+        .is_some_and(|(kind, _)| matches!(kind, SyntaxKind::K_FOR | SyntaxKind::K_IF))
 }
 
 fn multiple_aggregations_error(_first_span: &Span, second_span: &Span) -> Simple<SyntaxKind> {

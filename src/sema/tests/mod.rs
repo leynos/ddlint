@@ -144,8 +144,7 @@ fn relation_use_origins_distinguish_heads_from_reads(
     #[with(concat!(
         "Sink(x) :- ",
         "Source(x), ",
-        "for (y in Items(x)) Check(y), ",
-        "for (z in Items(x) if Check(z)) Check(z)."
+        "for (y in Items(x)) Check(y)."
     ))]
     semantic_model: super::SemanticModel,
 ) {
@@ -156,14 +155,6 @@ fn relation_use_origins_distinguish_heads_from_reads(
 
     let sink_origins: Vec<_> = sink_uses.iter().map(|use_site| use_site.origin()).collect();
     let source_origins: Vec<_> = source_uses
-        .iter()
-        .map(|use_site| use_site.origin())
-        .collect();
-    let items_origins: Vec<_> = items_uses
-        .iter()
-        .map(|use_site| use_site.origin())
-        .collect();
-    let check_origins: Vec<_> = check_uses
         .iter()
         .map(|use_site| use_site.origin())
         .collect();
@@ -189,30 +180,52 @@ fn relation_use_origins_distinguish_heads_from_reads(
         "expected all `Source` uses to be body reads, got: {source_origins:?}",
     );
 
-    // `Items` only appears as the iterable of a `for`.
+    // The `for` is one expression clause: its iterable and body name
+    // relations, but neither position is a rule-body relation read.
     assert!(
-        !items_origins.is_empty(),
-        "expected at least one `Items` use"
+        items_uses.is_empty(),
+        "a `for` iterable is an expression, not a relation read, got: {items_uses:?}",
     );
     assert!(
-        items_origins
-            .iter()
-            .all(|origin| matches!(origin, UseOrigin::ForIterable)),
-        "expected all `Items` uses to be `for` iterables, got: {items_origins:?}",
+        check_uses.is_empty(),
+        "a `for` body is part of the loop expression, got: {check_uses:?}",
     );
+}
 
-    // `Check` appears both in the `for` body and in the `for` guard.
+#[rstest]
+fn for_expression_bindings_stay_in_loop_body(
+    #[with(concat!(
+        "Output(x) :- Source(x), ",
+        "if (Ready(x)) { for (y in Items(x)) Inner(y) }, ",
+        "After(y)."
+    ))]
+    semantic_model: super::SemanticModel,
+) {
+    let inner_use = uses_named(&semantic_model, "y", UseKind::Variable)
+        .into_iter()
+        .find(|use_site| use_site.source_order() == 1)
+        .expect("expected the loop body's y use");
+    let after_use = uses_named(&semantic_model, "y", UseKind::Variable)
+        .into_iter()
+        .find(|use_site| use_site.source_order() == 2)
+        .expect("expected the post-clause y use");
+
     assert!(
-        check_origins
+        semantic_model
+            .scopes()
             .iter()
-            .any(|origin| matches!(origin, UseOrigin::RelationBody)),
-        "expected at least one body use for `Check`, got: {check_origins:?}",
+            .any(|scope| scope.kind() == ScopeKind::ForLoop),
+        "a loop nested in an `if` branch still opens a loop scope",
     );
     assert!(
-        check_origins
-            .iter()
-            .any(|origin| matches!(origin, UseOrigin::ForGuard)),
-        "expected at least one guard use for `Check`, got: {check_origins:?}",
+        matches!(inner_use.resolution(), Resolution::Resolved(_)),
+        "the loop body should see its own binder, got {:?}",
+        inner_use.resolution(),
+    );
+    assert_eq!(
+        after_use.resolution(),
+        Resolution::Unresolved,
+        "the clause after the `if` must not see the loop binder",
     );
 }
 

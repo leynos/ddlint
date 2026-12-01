@@ -33,6 +33,14 @@ pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
 pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
     "`;` separates items only inside a block; wrap the sequence in `{ … }`";
 
+/// Diagnostic emitted when the left-hand side of `=` is not a pattern.
+///
+/// A loop or conditional expression is not an assignment target: upstream's
+/// `checkLExpr` rejects `for (x in xs) y = f(x)`, because `=` splits the
+/// literal at the loop rather than inside its body.
+pub const ASSIGNMENT_TARGET_ERROR: &str =
+    "the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }`";
+
 /// Diagnostic emitted when a block item is not followed by `;` or `}`.
 ///
 /// Inside braces `;` separates block items; it is not the sequencing operator,

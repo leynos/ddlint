@@ -279,21 +279,18 @@ formats rather than depend on its specimen-specific checks.
 
 The rule-behaviour integration target owns its fallible rule extractor and
 mixed-rule fixture under `tests/support/rule_behaviour.rs`. The extractor
-reports parse and missing-rule failures; the fixture composes it with the
-shared source used by the classification and flattened-order tests. Only those
-two tests consume that fixture and retain their own assertions. Neither setup
-boundary asserts or panics. Other test families keep their existing fixtures;
-wider reuse requires an explicit ownership decision rather than extending this
-file-local setup implicitly.
+reports parse and missing-rule failures; the fixture supplies the pre-loop,
+loop, and post-loop clauses of the mixed-body tests. Only those tests consume
+the fixture and retain their own assertions. Neither setup boundary asserts or
+panics. Other test families keep their existing fixtures; wider reuse requires
+an explicit ownership decision rather than extending this file-local setup
+implicitly.
 
-Within `tests/rule_behaviour/main.rs`, private
-`assert_flattened_expression_terms` is an assertion-only wrapper for the
-ordered S-expression checks used by
-`flattened_for_loops_expand_to_expected_components` and the other flattening
-tests in `tests/rule_behaviour/for_loops.rs`. It delegates each indexed
-comparison to `assert_expression_term_sexpr`; each test retains its own
-fallible setup and flattening-result extraction. Keep the helper confined to
-those call sites; wider reuse requires an explicit ownership decision.
+Rule-body `for` classification is expression-clause classification: there is no
+separate flattening helper, and no test helper unwraps a loop into terms. A
+test inspects the `Expr::ForLoop` inside `RuleBodyTerm::Expression` directly,
+so a regression that re-introduces relational flattening cannot pass by
+matching an intermediate representation.
 
 ### Relation matrix case ownership
 

@@ -1,63 +1,7 @@
 //! Tests for the rule AST wrapper.
 
-use rstest::rstest;
-
-use super::{Expr, RuleBodyTerm, RuleForLoop};
+use super::{Expr, RuleBodyTerm};
 use crate::parse;
-
-mod helpers {
-    //! Shared helpers for rule parsing tests.
-    use super::*;
-    use crate::parser::ast::Pattern;
-
-    /// Parse source, extract the first rule's flattened body terms, and assert
-    /// that all terms are Expression variants with the expected count.
-    pub(super) fn assert_flattened_terms(src: &str, expected_len: usize) -> Vec<RuleBodyTerm> {
-        let parsed = parse(src);
-        crate::test_util::assert_no_parse_errors(parsed.errors());
-        let Some(rule) = parsed.root().rules().first().cloned() else {
-            panic!("rule missing");
-        };
-        let terms = match rule.flattened_body_terms() {
-            Ok(terms) => terms,
-            Err(errs) => panic!("should parse: {errs:?}"),
-        };
-        assert_eq!(terms.len(), expected_len);
-        for (i, term) in terms.iter().enumerate() {
-            assert!(
-                matches!(term, RuleBodyTerm::Expression(_)),
-                "expected Expression at index {i}, got {term:?}"
-            );
-        }
-        terms
-    }
-
-    /// Build a `RuleForLoop` with standard pattern ("item"), iterable ("Source"),
-    /// optional guard, and `body_terms` containing a single "Body" expression.
-    pub(super) fn make_for_loop(guard: Option<&str>) -> RuleForLoop {
-        make_for_loop_with_body(
-            guard,
-            vec![RuleBodyTerm::Expression(Expr::Variable("Body".to_owned()))],
-        )
-    }
-
-    /// Build a `RuleForLoop` with standard pattern ("item"), iterable ("Source"),
-    /// optional guard, and custom `body_terms`.
-    pub(super) fn make_for_loop_with_body(
-        guard: Option<&str>,
-        body_terms: Vec<RuleBodyTerm>,
-    ) -> RuleForLoop {
-        RuleForLoop {
-            pattern: Pattern::Var {
-                declared: false,
-                name: "item".to_owned(),
-            },
-            iterable: Expr::Variable("Source".to_owned()),
-            guard: guard.map(|g| Expr::Variable(g.to_owned())),
-            body_terms,
-        }
-    }
-}
 
 #[test]
 fn rule_head_and_body() {
@@ -74,8 +18,6 @@ fn rule_head_and_body() {
 
 #[test]
 fn body_expressions_parse_control_flow() {
-    // Note: For-loops are now classified as RuleBodyTerm::ForLoop, not Expression,
-    // so body_expressions() returns only the if-else expression.
     let src = concat!(
         "R(x) :- for (item in Items(item)) Process(item), if (ready(x)) { Accept(x) } else ",
         "{ Skip() }."
@@ -89,15 +31,14 @@ fn body_expressions_parse_control_flow() {
         .cloned()
         .expect("rule missing");
 
-    // body_expressions only returns Expression terms (not ForLoop terms)
     let exprs = rule.body_expressions().expect("expressions should parse");
-    assert_eq!(exprs.len(), 1);
-    assert!(matches!(exprs.first(), Some(Expr::IfElse { .. })));
+    assert_eq!(exprs.len(), 2);
+    assert!(matches!(exprs.first(), Some(Expr::ForLoop { .. })));
+    assert!(matches!(exprs.get(1), Some(Expr::IfElse { .. })));
 
-    // body_terms returns all terms including ForLoop
     let terms = rule.body_terms().expect("terms should parse");
     assert_eq!(terms.len(), 2);
-    assert!(matches!(terms.first(), Some(RuleBodyTerm::ForLoop(_))));
+    assert!(matches!(terms.first(), Some(RuleBodyTerm::Expression(_))));
     assert!(matches!(terms.get(1), Some(RuleBodyTerm::Expression(_))));
 }
 
@@ -144,7 +85,7 @@ fn lowers_by_ref_heads_to_ref_new() {
 }
 
 #[test]
-fn classifies_top_level_for_loop_as_for_term() {
+fn classifies_rule_body_for_as_expression_clause() {
     let src = "R(x) :- for (item in Items(item)) Process(item).";
     let parsed = parse(src);
     crate::test_util::assert_no_parse_errors(parsed.errors());
@@ -156,29 +97,23 @@ fn classifies_top_level_for_loop_as_for_term() {
         .expect("rule missing");
     let terms = rule.body_terms().expect("should parse");
     assert_eq!(terms.len(), 1);
-    assert!(matches!(terms.first(), Some(RuleBodyTerm::ForLoop(_))));
-}
-
-#[test]
-fn for_loop_with_guard_extracts_guard() {
-    let src = "R(x) :- for (item in Items(item) if ready(item)) Process(item).";
-    let parsed = parse(src);
-    crate::test_util::assert_no_parse_errors(parsed.errors());
-    let rule = parsed
-        .root()
-        .rules()
-        .first()
-        .cloned()
-        .expect("rule missing");
-    let terms = rule.body_terms().expect("should parse");
-    let Some(RuleBodyTerm::ForLoop(for_loop)) = terms.first() else {
-        panic!("expected ForLoop term");
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { iterable, body, .. })) = terms.first() else {
+        panic!("expected the `for` to classify as an expression, got {terms:?}");
     };
-    assert!(for_loop.guard.is_some());
+    assert_eq!(
+        iterable.to_sexpr(),
+        "(call Items item)",
+        "the iterable stays inside the loop expression"
+    );
+    assert_eq!(
+        body.to_sexpr(),
+        "(call Process item)",
+        "the body stays inside the loop expression"
+    );
 }
 
 #[test]
-fn nested_for_loops_produce_nested_structure() {
+fn nested_for_loops_stay_nested_in_the_expression() {
     let src = "R(a, b) :- for (a in A(a)) for (b in B(b)) Pair(a, b).";
     let parsed = parse(src);
     crate::test_util::assert_no_parse_errors(parsed.errors());
@@ -190,148 +125,11 @@ fn nested_for_loops_produce_nested_structure() {
         .expect("rule missing");
     let terms = rule.body_terms().expect("should parse");
     assert_eq!(terms.len(), 1);
-    let Some(RuleBodyTerm::ForLoop(outer)) = terms.first() else {
-        panic!("expected outer ForLoop term");
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { body, .. })) = terms.first() else {
+        panic!("expected the outer `for` to be an expression");
     };
-    assert_eq!(outer.body_terms.len(), 1);
-    assert!(matches!(
-        outer.body_terms.first(),
-        Some(RuleBodyTerm::ForLoop(_))
-    ));
-}
-
-#[test]
-fn flattened_body_terms_expands_for_loops() {
-    // Should have: Items(item), ready(item), Process(item)
-    let src = "R(x) :- for (item in Items(item) if ready(item)) Process(item).";
-    let _terms = helpers::assert_flattened_terms(src, 3);
-}
-
-#[test]
-fn flattened_nested_for_loops_produce_flat_sequence() {
-    // Should have: A(a), B(b), Pair(a, b)
-    let src = "R(a, b) :- for (a in A(a)) for (b in B(b)) Pair(a, b).";
-    let _terms = helpers::assert_flattened_terms(src, 3);
-}
-
-#[test]
-fn for_loop_with_sequence_body_flattens_all_statements() {
-    // Body has two expressions (Pre(x); Post(x)).
-    // After flattening: X(x) iterable + Pre(x) + Post(x) = 3 terms.
-    let src = "R(x) :- for (x in X(x)) { Pre(x); Post(x) }.";
-    let _terms = helpers::assert_flattened_terms(src, 3);
-}
-
-#[rstest]
-#[case::with_guard(Some("guard"), 3)]
-#[case::without_guard(None, 2)]
-fn rule_for_loop_flatten_produces_correct_sequence(
-    #[case] guard: Option<&str>,
-    #[case] expected_len: usize,
-) {
-    let for_loop = helpers::make_for_loop(guard);
-    let flattened = for_loop.flatten();
-
-    assert_eq!(flattened.len(), expected_len);
-
-    // First element is always the iterable
-    assert!(matches!(
-        flattened.first(),
-        Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "Source"
-    ));
-
-    if let Some(guard_name) = guard {
-        // With guard: [iterable, guard, body]
-        assert!(matches!(
-            flattened.get(1),
-            Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == guard_name
-        ));
-        assert!(matches!(
-            flattened.get(2),
-            Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "Body"
-        ));
-    } else {
-        // Without guard: [iterable, body]
-        assert!(matches!(
-            flattened.get(1),
-            Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "Body"
-        ));
-    }
-}
-
-#[rstest]
-#[case::no_guard_empty_body(None, 1)]
-#[case::with_guard_empty_body(Some("guard"), 2)]
-fn rule_for_loop_flatten_with_empty_body_terms(
-    #[case] guard: Option<&str>,
-    #[case] expected_len: usize,
-) {
-    let for_loop = helpers::make_for_loop_with_body(guard, vec![]);
-    let flattened = for_loop.flatten();
-
-    assert_eq!(flattened.len(), expected_len);
-
-    // First element is always the iterable
-    assert!(matches!(
-        flattened.first(),
-        Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "Source"
-    ));
-
-    // When guard is present, it should be at index 1
-    if let Some(guard_name) = guard {
-        assert!(matches!(
-            flattened.get(1),
-            Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == guard_name
-        ));
-    }
-}
-
-#[test]
-fn rule_for_loop_flatten_nested_for_loop_recursively_flattens() {
-    // Unit test for RuleForLoop::flatten() with nested ForLoop in body_terms
-    use crate::parser::ast::Pattern;
-
-    // Create inner for-loop
-    let inner_for_loop = RuleForLoop {
-        pattern: Pattern::Var {
-            declared: false,
-            name: "inner".to_owned(),
-        },
-        iterable: Expr::Variable("InnerSource".to_owned()),
-        guard: None,
-        body_terms: vec![RuleBodyTerm::Expression(Expr::Variable(
-            "InnerBody".to_owned(),
-        ))],
-    };
-
-    // Create outer for-loop with inner loop as body term
-    let outer_for_loop = RuleForLoop {
-        pattern: Pattern::Var {
-            declared: false,
-            name: "outer".to_owned(),
-        },
-        iterable: Expr::Variable("OuterSource".to_owned()),
-        guard: None,
-        body_terms: vec![RuleBodyTerm::ForLoop(inner_for_loop)],
-    };
-
-    let flattened = outer_for_loop.flatten();
-    // Expected: [OuterSource, InnerSource, InnerBody]
-    assert_eq!(flattened.len(), 3);
-
-    // First: outer iterable
-    assert!(matches!(
-        flattened.first(),
-        Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "OuterSource"
-    ));
-    // Second: inner iterable (recursively flattened)
-    assert!(matches!(
-        flattened.get(1),
-        Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "InnerSource"
-    ));
-    // Third: inner body (recursively flattened)
-    assert!(matches!(
-        flattened.get(2),
-        Some(RuleBodyTerm::Expression(Expr::Variable(name))) if name == "InnerBody"
-    ));
+    assert!(
+        matches!(body.as_ref(), Expr::ForLoop { .. }),
+        "the nested loop belongs to the outer loop's body, got {body:?}"
+    );
 }

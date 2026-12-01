@@ -61,24 +61,18 @@ fn run_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
     ],
 )]
 #[case(
+    // A rule-body `for` is an expression clause, so a relation named only in
+    // its iterable is not read; upstream treats the iterable as a collection
+    // expression, not a relation atom.
     concat!(
-        "input relation Source(x: u32)\n",
-        "relation ForRead(x: u32)\n",
+        "relation Items(x: u32)\n",
         "relation Sink(x: u32)\n",
-        "ForRead(x) :- Source(x).\n",
-        "Sink(x) :- for (y in ForRead(x)) Inner(y).\n",
+        "Sink(x) :- for (y in Items(x)) Inner(y).\n",
     ),
-    vec!["relation `Sink` is declared but never read from"],
-)]
-#[case(
-    concat!(
-        "input relation Source(x: u32)\n",
-        "relation GuardRead(x: u32)\n",
-        "relation Sink(x: u32)\n",
-        "GuardRead(x) :- Source(x).\n",
-        "Sink(x) :- for (y in Source(x) if GuardRead(y)) Inner(y).\n",
-    ),
-    vec!["relation `Sink` is declared but never read from"],
+    vec![
+        "relation `Items` is declared but never read from",
+        "relation `Sink` is declared but never read from",
+    ],
 )]
 fn unused_relation_rule_matches_expected_messages(
     #[case] source: &str,
