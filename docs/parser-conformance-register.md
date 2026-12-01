@@ -243,10 +243,11 @@ This register tracks parser behaviour against the syntax specification.
 ### 16. Sequencing and rule-level `for`
 
 - Topic: the `;` operator outside braces and rule-level `for` forms.
-- Current behaviour (code): `;` is the infix `BinaryOp::Seq`, accepted in any
-  expression position, including `( a; b )`, call arguments, vector items,
-  struct fields, match-arm bodies, and unbraced `for` bodies
-  (`src/parser/ast/precedence.rs`). Top-level `for (a in A(a)) …` lowers to
+- Current behaviour (code): `;` is a block-item separator only. Outside a
+  block item, one `SEMICOLON_OUTSIDE_BLOCK_ERROR` is reported at the
+  separator's own span and the following item is consumed for recovery;
+  `BinaryOp::Seq` is deleted (`src/parser/expression/infix.rs`,
+  `src/parser/ast/precedence.rs`). Top-level `for (a in A(a)) …` lowers to
   semantic rules, and rule-body `for` loops over relations are classified as
   `RuleBodyTerm::ForLoop` (`src/parser/top_level_for/`,
   `src/parser/ast/rule/classification.rs`). A rule-body

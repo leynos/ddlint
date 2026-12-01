@@ -7,10 +7,7 @@
 use rstest::rstest;
 
 use crate::{
-    parser::{
-        ast::{BinaryOp, Expr},
-        expression::parse_expression,
-    },
+    parser::{ast::Expr, expression::parse_expression},
     test_util::{
         UNCLOSED_BLOCK_ERROR,
         assert_parse_error,
@@ -48,14 +45,6 @@ fn parses_continue_expressions(#[case] src: &str, #[case] expected: Expr) {
 #[case("return", return_expr(None))]
 #[case("return value", return_expr(Some(var("value"))))]
 #[case("return (x, y)", return_expr(Some(tuple(vec![var("x"), var("y")]))))]
-#[case(
-    "return; x",
-    Expr::Binary {
-        op: BinaryOp::Seq,
-        lhs: Box::new(return_expr(None)),
-        rhs: Box::new(var("x")),
-    },
-)]
 #[case("{ return }", block(vec![], Some(return_expr(None))))]
 #[case("(return)", Expr::Group(Box::new(return_expr(None))))]
 #[case("(return,)", tuple(vec![return_expr(None)]))]

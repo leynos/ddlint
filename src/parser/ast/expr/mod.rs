@@ -99,15 +99,13 @@ pub enum BinaryOp {
     Cast,
     /// Assignment operator.
     Assign,
-    /// Sequencing operator.
-    Seq,
     /// Logical implication operator.
     Imply,
 }
 
 impl BinaryOp {
     // Keep this list in the same order as the enum declaration.
-    const SYMBOLS: [&'static str; 24] = [
+    const SYMBOLS: [&'static str; 23] = [
         "+",   // Add
         "-",   // Sub
         "*",   // Mul
@@ -130,7 +128,6 @@ impl BinaryOp {
         ":",   // Ascribe
         "as",  // Cast
         "=",   // Assign
-        ";",   // Seq
         "=>",  // Imply
     ];
 

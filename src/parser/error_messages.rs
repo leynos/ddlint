@@ -25,6 +25,14 @@ pub const MISSING_MAP_ARROW_ERROR: &str = "expected '->' in map entry";
 pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
     "empty vector literals are not DDlog syntax; use vec_empty() instead";
 
+/// Diagnostic emitted for `;` outside a block item.
+///
+/// Upstream `DDlog` has no sequencing operator: `;` separates the items of a
+/// brace block (`eseq`) and has no other meaning, so a sequence in any other
+/// position is a block that lost its braces.
+pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
+    "`;` separates items only inside a block; wrap the sequence in `{ … }`";
+
 /// Diagnostic emitted when a block item is not followed by `;` or `}`.
 ///
 /// Inside braces `;` separates block items; it is not the sequencing operator,

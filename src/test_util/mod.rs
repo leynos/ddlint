@@ -35,6 +35,9 @@ pub const MISSING_MAP_ARROW_ERROR: &str = crate::parser::error_messages::MISSING
 /// Diagnostic emitted for `[]`, which `DDlog` spells `vec_empty()`.
 pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
     crate::parser::error_messages::EMPTY_VECTOR_LITERAL_ERROR;
+/// Diagnostic emitted for `;` outside a block item.
+pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
+    crate::parser::error_messages::SEMICOLON_OUTSIDE_BLOCK_ERROR;
 /// Diagnostic emitted when two block items lack the `;` between them.
 pub const BLOCK_ITEM_SEPARATOR_ERROR: &str =
     crate::parser::error_messages::BLOCK_ITEM_SEPARATOR_ERROR;

@@ -15,6 +15,7 @@ use crate::{
     test_util::{
         BLOCK_ITEM_SEPARATOR_ERROR,
         EMPTY_BLOCK_ITEM_ERROR,
+        SEMICOLON_OUTSIDE_BLOCK_ERROR,
         UNCLOSED_BLOCK_ERROR,
         assert_parse_error,
         block,
@@ -31,21 +32,11 @@ use crate::{
         return_expr,
         tuple,
         var,
-        vec_lit,
     },
 };
 
 mod props;
 mod strategy;
-
-/// Build a sequencing expression `lhs; rhs`.
-fn seq(lhs: Expr, rhs: Expr) -> Expr {
-    Expr::Binary {
-        op: BinaryOp::Seq,
-        lhs: Box::new(lhs),
-        rhs: Box::new(rhs),
-    }
-}
 
 /// Build an assignment expression `lhs = rhs`.
 fn assign(lhs: Expr, rhs: Expr) -> Expr {
@@ -87,7 +78,7 @@ fn ascribe(lhs: Expr, rhs: Expr) -> Expr {
 #[case::empty("{}", block(vec![], None))]
 #[case::nested_block("{ { a } }", block(vec![], Some(block(vec![], Some(var("a"))))))]
 #[case::nested_statement("{ {a}; b }", block(vec![block(vec![], Some(var("a")))], Some(var("b"))))]
-#[case::parenthesized_sequence("{ (a; b) }", block(vec![], Some(Expr::Group(Box::new(seq(var("a"), var("b")))))))]
+#[case::nested_sequence("{ { a; b } }", block(vec![], Some(block(vec![var("a")], Some(var("b"))))))]
 #[case::ascription("{ x: T }", block(vec![], Some(ascribe(var("x"), var("T")))))]
 #[case::statement_then_ascription("{ a; x: T }", block(vec![var("a")], Some(ascribe(var("x"), var("T")))))]
 #[case::return_without_value("{ return }", block(vec![], Some(return_expr(None))))]
@@ -217,28 +208,21 @@ fn parse_construct_tails_as_separate_items(#[case] src: &str, #[case] expected: 
 }
 
 #[rstest]
-#[case::parentheses("{ (a; b); c }", block(vec![Expr::Group(Box::new(seq(var("a"), var("b"))))], Some(var("c"))))]
-#[case::call_arguments(
-    "{ f(a; b) }",
-    block(vec![], Some(call("f", vec![seq(var("a"), var("b"))])))
-)]
-#[case::vector_items(
-    "{ [a; b] }",
-    block(vec![], Some(vec_lit(vec![seq(var("a"), var("b"))])))
-)]
-#[case::match_arm_body(
-    "{ match (x) { _ -> a; b } }",
-    block(
-        vec![],
-        Some(match_expr(var("x"), vec![match_arm("_", seq(var("a"), var("b")))]))
-    )
-)]
-fn nested_delimiters_still_allow_sequence(#[case] src: &str, #[case] expected: Expr) {
-    let expr =
-        parse_expression(src).unwrap_or_else(|errs| panic!("source {src:?} errors: {errs:?}"));
+#[case::parentheses("{ (a; b); c }", 4, 5)]
+#[case::call_arguments("{ f(a; b) }", 5, 6)]
+#[case::vector_items("{ [a; b] }", 4, 5)]
+#[case::match_arm_body("{ match (x) { _ -> a; b } }", 20, 21)]
+fn nested_delimiters_report_stray_sequence(
+    #[case] src: &str,
+    #[case] start: usize,
+    #[case] end: usize,
+) {
+    let errors = parse_expression(src).expect_err("a stray `;` should be rejected");
+    assert_parse_error(&errors, SEMICOLON_OUTSIDE_BLOCK_ERROR, start, end);
     assert_eq!(
-        expr, expected,
-        "source {src:?} lost sequencing inside a delimiter"
+        errors.len(),
+        1,
+        "source {src:?} should report only the stray separator, got {errors:?}"
     );
 }
 

@@ -198,7 +198,8 @@ BlockBody  ::= Expr (';' Expr)* ';'?
   tail cannot swallow the following `;`. Outside braces, `;` is not an
   operator: a stray `;` reports `SEMICOLON_OUTSIDE_BLOCK_ERROR` once and is
   consumed for recovery, so one diagnostic is reported per stray separator.
-- Implementation status: `scheduled` (roadmap item `2.6.10`, register item 16,
+- Implementation status: `implemented` for the `;` rule (roadmap item
+  `2.6.10`, register item 16,
   [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
 - The block is represented as `Expr::Block(BlockExpr)`. `statements` holds the
   items followed by `;`, and `value` holds the final item when it is not.
@@ -252,8 +253,10 @@ remaining differences between this table and upstream's `etable` (comparison
 associativity, the position of `++`, `=` and `=>`, and the `:`/`as` forms) are
 tracked by register item 23 and roadmap item `2.6.16`.
 
-Implementation status: `scheduled` (roadmap item `2.6.10`, register item 16,
-[ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+Implementation status: the deletion of `;` is `implemented`; the remaining
+operator-table alignment is `scheduled` (roadmap item `2.6.16`, register item
+23). See roadmap item `2.6.10` and register item 16 for the sequencing work, and
+[ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md).
 
 ______________________________________________________________________
 

@@ -18,7 +18,7 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        ast::{BinaryOp, Expr, Pattern},
+        ast::{Expr, Pattern},
         expression::parse_expression,
         pattern::parse_pattern,
         span_utils::shift_errors,
@@ -249,15 +249,6 @@ fn classify_for_body_with_aggregation_tracking(
     ctx: &mut ClassificationContext<'_>,
 ) -> Vec<RuleBodyTerm> {
     match body {
-        Expr::Binary {
-            op: BinaryOp::Seq,
-            lhs,
-            rhs,
-        } => {
-            let mut terms = classify_for_body_with_aggregation_tracking(*lhs, ctx);
-            terms.extend(classify_for_body_with_aggregation_tracking(*rhs, ctx));
-            terms
-        }
         Expr::ForLoop {
             pattern,
             iterable,

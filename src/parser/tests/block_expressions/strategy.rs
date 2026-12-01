@@ -42,7 +42,7 @@ pub(super) const ITEM_SOURCES: &[&str] = &[
     "[a, b]",
     "[k -> v]",
     "(a, b)",
-    "(a; b)",
+    "{ a; b }",
     "{ a }",
     "if c { a } else { b }",
     "for (x in xs) f(x)",
@@ -323,7 +323,7 @@ pub(super) fn expected_item(src: &str) -> Option<Expr> {
         "[a, b]" => vec_lit(vec![var("a"), var("b")]),
         "[k -> v]" => map_lit(vec![map_entry(var("k"), var("v"))]),
         "(a, b)" => tuple(vec![var("a"), var("b")]),
-        "(a; b)" => Expr::Group(Box::new(super::seq(var("a"), var("b")))),
+        "{ a; b }" => block(vec![var("a")], Some(var("b"))),
         "{ a }" => block(vec![], Some(var("a"))),
         "if c { a } else { b }" => if_expr(
             var("c"),

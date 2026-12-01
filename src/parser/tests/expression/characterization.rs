@@ -167,7 +167,7 @@ fn non_brace_error_diagnostics_are_characterized() {
     "x :" => missing right-hand side for operator @ 2..3
     "x as" => missing right-hand side for operator @ 2..4
     "x =" => missing right-hand side for operator @ 2..3
-    "x ;" => missing right-hand side for operator @ 2..3
+    "x ;" => `;` separates items only inside a block; wrap the sequence in `{ … }` @ 2..3
     "x =>" => missing right-hand side for operator @ 2..4
     "" => invalid expression @ 0..0
     "e[1 0]" => expected T_COMMA @ 4..5

@@ -272,7 +272,10 @@ by commit.
   3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 carry target notes; register items 8 and
   16 set to `scheduled` and items 23 and 24 added; roadmap 2.6.16 and 2.6.17
   added; `docs/haskell-parser-analysis.md` corrected.
-- [ ] `EP-M2` `;` only inside braces.
+- [x] (2026-12-01T15:30Z) `EP-M2` `;` only inside braces. `BinaryOp::Seq`
+  deleted; stray `;` reports once and is consumed for recovery; sequencing
+  table, property, snapshots, and `@SF-D1` scenarios added; two seeded faults
+  rejected (see `Artefacts and notes`).
 - [ ] `EP-M3` rule-body `for` is an expression clause.
 - [ ] `EP-M4` top-level statements: header, `for`, insert, block, `skip`,
   extent, CST node, new `SemanticRule` API, statement scope; expression `for`
@@ -1470,6 +1473,18 @@ decisions `SF-D1` to `SF-D16`, consequences, risks), the ADR-0006
 `## Amendments` section, the specification target grammar, register items 8,
 16, 23, and 24, roadmap items 2.6.16 and 2.6.17, and the corrected
 `parseForStatement` description in `docs/haskell-parser-analysis.md`.
+
+`EP-M2` evidence: `src/parser/tests/sequencing/mod.rs` (nine rejected rows,
+three accepted rows, and the rule-body literal through `parse()`),
+`src/parser/tests/sequencing/props.rs` (11 delimiter classes, one or two
+separators each, offsets recorded by the generator), the `@SF-D1` scenarios in
+`tests/features/sequencing_and_control_flow.feature`, and rewritten precedence,
+block, control-flow, characterization, and rule-behaviour rows. Seeded faults:
+setting `in_block_item` true in `Pratt::new` failed 6 of 15 sequencing tests;
+keeping it set in `with_nested_delimiter_scope` failed 8, including the
+parenthesized, call, and vector classes. The block generator's `(a; b)` item
+became `{ a; b }`, and the rule-body fixtures that used `(Pre(x); Inner(x))`
+became braced blocks.
 
 Tooling note: `mapsplice insert` fails closed on this roadmap because the
 pre-existing top-level `- [x] 2.6.6.1.` addendum is not in the grammar it

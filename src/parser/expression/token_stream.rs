@@ -82,6 +82,24 @@ where
         self.errors.extend(errors);
     }
 
+    /// Keep only the diagnostics from the first `len` that satisfy `keep`.
+    ///
+    /// Speculative parses use this to discard follow-on errors from the text
+    /// they recover over, while retaining diagnostics that describe an
+    /// independent defect in that text.
+    pub(super) fn retain_errors_from(
+        &mut self,
+        len: usize,
+        keep: impl Fn(&Simple<SyntaxKind>) -> bool,
+    ) {
+        let mut index = 0usize;
+        self.errors.retain(|error| {
+            let position = index;
+            index += 1;
+            position < len || keep(error)
+        });
+    }
+
     pub(super) fn push_error(&mut self, span: Span, msg: impl Into<String>) {
         self.errors.push(Simple::custom(span, msg.into()));
     }

@@ -34,13 +34,13 @@ where
     expr_depth: usize,
     /// Records contexts where bare struct literals should be disallowed or temporarily re-enabled.
     struct_literals: StructLiteralState,
-    /// When set, the infix loop stops at `;` instead of building
-    /// [`crate::parser::ast::BinaryOp::Seq`].
+    /// When set, the infix loop stops at `;` so the block parser owns the
+    /// separator.
     ///
-    /// Block items own their `;` separators. The mode is set while block
-    /// items are parsed and restored at every nested delimiter, whose `;`
-    /// remains the sequencing operator.
-    semicolon_terminates: bool,
+    /// `;` has no other meaning: outside a block item it is a stray separator
+    /// and is reported. The mode is set while block items are parsed and
+    /// cleared at every nested delimiter, whose contents are not block items.
+    in_block_item: bool,
     /// When set, `return` is rejected because the expression is a rule-body
     /// literal.
     ///
@@ -165,7 +165,7 @@ where
             ts: TokenStream::new(tokens, src),
             expr_depth: 0,
             struct_literals: StructLiteralState::default(),
-            semicolon_terminates: false,
+            in_block_item: false,
             in_rule_body: false,
             string_literal_cache: HashMap::new(),
         }
@@ -175,9 +175,8 @@ where
         self.struct_literals.allows_struct_literal()
     }
 
-    /// Return `true` while `;` terminates infix parsing rather than forming a
-    /// sequencing expression.
-    pub(super) const fn semicolon_terminates(&self) -> bool { self.semicolon_terminates }
+    /// Return `true` while a `;` terminates the current block item.
+    pub(super) const fn in_block_item(&self) -> bool { self.in_block_item }
 
     /// Return `true` when the expression is a rule-body literal.
     pub(super) const fn in_rule_body(&self) -> bool { self.in_rule_body }
@@ -263,8 +262,9 @@ where
 
     /// Run `f` inside a nested delimiter, whose contents are not block items.
     ///
-    /// `;` sequences again and struct literals are allowed, so the two pieces
-    /// of block state are restored together at the delimiter.
+    /// A `;` there is a stray separator and is reported, and struct literals
+    /// are allowed, so the two pieces of block state are restored together at
+    /// the delimiter.
     pub(super) fn with_nested_delimiter_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         self.with_semicolon_scope(false, |this| this.with_struct_literals_suspended(f))
     }
@@ -279,9 +279,9 @@ where
     }
 
     fn with_semicolon_scope<R>(&mut self, terminates: bool, f: impl FnOnce(&mut Self) -> R) -> R {
-        let previous = std::mem::replace(&mut self.semicolon_terminates, terminates);
+        let previous = std::mem::replace(&mut self.in_block_item, terminates);
         let result = f(self);
-        self.semicolon_terminates = previous;
+        self.in_block_item = previous;
         result
     }
 

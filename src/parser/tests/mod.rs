@@ -24,6 +24,7 @@ mod relations;
 mod reserved_tokens;
 mod round_trip;
 mod rules;
+mod sequencing;
 mod transformers;
 mod types;
 

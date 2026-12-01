@@ -54,9 +54,8 @@ ascription rather than a map literal.
 Braces in expression-prefix position now parse as `Expr::Block`, which adds an
 `Expr` variant and so affects code that matches `Expr` exhaustively. `Expr` has
 no `#[non_exhaustive]` attribute, so such a match must gain a `Block` arm to
-compile. No variant is removed: `Expr::Group` still carries parenthesized
-groups and statement sequences outside braces, and `Expr::MapLit` still carries
-bracket maps.
+compile. `BinaryOp::Seq` is removed, so `Expr::Group` now carries only
+parenthesized groups; `Expr::MapLit` still carries bracket maps.
 
 ## Planned CLI configuration
 
@@ -192,6 +191,15 @@ use ddlint::parser::expression::parse_expression;
 let block = parse_expression("{ a; b }").expect("block parses");
 assert!(block.to_sexpr().starts_with("(block"));
 ```
+
+`;` has no other meaning. Upstream `DDlog` has no sequencing operator, so a
+separator outside a block item is rejected rather than folded into the
+surrounding expression. Exactly one diagnostic is reported at the separator,
+and the item after it is consumed for recovery, so `(a; b)` and
+`R(x) :- A(x); B(x).` each report
+`` `;` separates items only inside a block; wrap the sequence in `{ … }` ``
+once instead of also reporting an unclosed delimiter. Write the sequence as a
+block instead: `{ a; b }`.
 
 ### Inspecting a block
 

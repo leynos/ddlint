@@ -6,6 +6,10 @@ Accepted on 1 December 2026. `;` separates block items only, rule-level `for`
 takes upstream's atom header and statement body, a rule-body `for` is an
 expression clause, and `if`/`for` tails are terms.
 
+Implementation status: `SF-D1` (`;`) is implemented; the top-level statement,
+rule-body `for`, expression-guard, postfix, and term-tail decisions are
+scheduled in roadmap item 2.6.10.
+
 ## Date
 
 2026-12-01.

@@ -22,7 +22,7 @@ use chumsky::error::Simple;
 use crate::{
     Span,
     SyntaxKind,
-    parser::ast::{BinaryOp, Expr, Pattern, SemanticRule, SemanticRuleOrigin, SemanticRuleSpec},
+    parser::ast::{Expr, Pattern, SemanticRule, SemanticRuleOrigin, SemanticRuleSpec},
 };
 
 /// Diagnostic for top-level `for` statements whose bodies cannot lower.
@@ -91,10 +91,7 @@ fn collect_lowered_terms(
         | Expr::Match { .. }
         | Expr::Break
         | Expr::Continue
-        | Expr::Return { .. }
-        | Expr::Binary {
-            op: BinaryOp::Seq, ..
-        } => None,
+        | Expr::Return { .. } => None,
         other => Some(other),
     }
 }

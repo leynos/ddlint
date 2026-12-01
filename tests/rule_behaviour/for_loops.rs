@@ -157,9 +157,9 @@ fn rejects_aggregation_inside_and_outside_for_loop() {
 
 #[test]
 fn for_loop_with_sequence_body_flattens_correctly() {
-    // Test for-loop with semicolon-sequence body: (Pre(x); Inner(x))
-    // Note: DDlog uses `;` for sequences, not `,` in braces
-    let src = "R(x) :- for (x in Source(x)) (Pre(x); Inner(x)).";
+    // A block body sequences its items with `;`, and classification unwraps
+    // the block so each item becomes a body term.
+    let src = "R(x) :- for (x in Source(x)) { Pre(x); Inner(x) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
@@ -187,13 +187,9 @@ fn for_loop_with_sequence_body_flattens_correctly() {
 
 #[test]
 fn mixed_body_nested_for_loop_preserves_structure() {
-    // Test mixed content inside a for-loop body: Pre; nested for (with body that chains to Post)
-    // Using semicolon sequences as DDlog requires
-    // Note: Due to right-associativity of `;`, the parse is:
-    //   Pre(a) ; (for (b in B(b)) (Match(a, b) ; Post(a)))
-    // But the for-loop body classifier unwraps sequences, so the outer for-loop body is:
-    //   [Pre(a), for (b in B(b)) Match(a, b), Post(a)]
-    let src = "Pairs(a, b) :- for (a in A(a)) (Pre(a); for (b in B(b)) Match(a, b); Post(a)).";
+    // Mixed content in a block body: a plain item, a nested `for`, and
+    // another plain item. The block classifier emits them in source order.
+    let src = "Pairs(a, b) :- for (a in A(a)) { Pre(a); for (b in B(b)) Match(a, b); Post(a) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
 
@@ -203,12 +199,12 @@ fn mixed_body_nested_for_loop_preserves_structure() {
         panic!("expected outer ForLoop term for mixed-body nested for-loop rule");
     };
 
-    // The outer for-loop body has 2 elements due to how Seq right-associates:
-    // Pre(a), then (for (b in B(b)) Match(a, b); Post(a))
-    // But the nested for's body is just Match(a,b) and Post(a) is a sibling
-    // Total after flattening the Seq: Pre(a), ForLoop, Post(a)
-    // Actually due to right-associativity: Pre(a) ; rest where rest = for ... ; Post
-    // The for-loop gets Match as body, then ; Post(a) is another Seq term
+    // The block holds three items: Pre(a), the nested for, and Post(a).
+    assert_eq!(
+        outer.body_terms.len(),
+        3,
+        "the block body should produce three body terms"
+    );
     assert!(
         outer.body_terms.len() >= 2,
         "expected at least 2 body_terms in outer for-loop, got {}",
