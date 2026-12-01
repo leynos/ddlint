@@ -197,6 +197,18 @@ another.
 - Time: stop if a milestone runs eight working hours past its first
   `Progress` timestamp.
 
+Tolerance outcome (2026-12-02, measured with
+`git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`):
+the pull request reached 93 code files and 3,435 net code lines, over both
+code triggers (75 files, 3,000 lines); documentation stayed within budget at 11
+files and 733 net lines, and configuration and dependencies are unchanged. The
+overage is concentrated in new test infrastructure the file-size and
+duplication gates force apart: the statement parser's seven modules, the
+four-module lowering property, its specification and generator, the BDD runner
+and feature, snapshots, and the extent and equation tables. No production
+module exceeds 400 lines; the splits raise the file count. This is recorded as
+the plan's only out-of-tolerance outcome.
+
 The budget comes from the survey in `Context and orientation` and the review
 counts. Comparable plans repeatedly under-estimated: roadmap 3.3.1 budgeted 12
 files and 800 lines and shipped 24 files and 2,595 insertions; 2.6.7 grew from
