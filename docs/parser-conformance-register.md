@@ -98,8 +98,8 @@ This register tracks parser behaviour against the syntax specification.
   `for` as an expression loop over a collection. ddlint's header, rule-body
   splitting at `=`, and term-only `if`/`for` branches differ; item 16 records
   the differences and schedules the alignment.
-- Decision status: `implemented`.
-- Roadmap item: `docs/roadmap.md` items `2.5.4` and `2.6.1`.
+- Decision status: `scheduled`.
+- Roadmap item: `docs/roadmap.md` items `2.5.4`, `2.6.1`, and `2.6.10`.
 
 ### 9. Aggregation extraction stage boundary
 
@@ -255,9 +255,46 @@ This register tracks parser behaviour against the syntax specification.
   parses a top-level `for` header as an atom with an optional `v in` binder
   (rejecting `for (a in A(a))`), and treats a rule-body `for` as an expression
   loop over a collection. Upstream `if`/`for` branches are terms, so
-  `{ if c { a } else { b } ++ x }` also differs.
-- Decision status: `decision needed`.
+  `{ if c { a } else { b } ++ x }` also differs. The target, decided in
+  [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md), is to
+  align all five: `;` only as a block separator, upstream's atom header and
+  statement body with `convertStatement` lowering, expression-clause rule-body
+  `for`, no expression `for` guard, no postfix on a `for`, and terms for `if`
+  and `for` tails. Sections 3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 record the
+  target grammar.
+- Decision status: `scheduled`.
 - Roadmap item: `docs/roadmap.md` item `2.6.10`.
+
+### 23. Operator table versus upstream `etable`
+
+- Topic: binding powers, associativity, and operator positions that still
+  differ from upstream.
+- Current behaviour (code): `<`, `<=`, `>`, `>=` are left-associative; `=` is
+  above `=>` and right-associative; `=>` is right-associative; `:` and `as` are
+  infix at the type level; `++` shares the additive row; bitwise operators sit
+  above the comparisons; and the prefix operators share one binding power
+  (`src/parser/ast/precedence.rs`).
+- Spec/target behaviour: upstream's `etable` makes the comparisons
+  non-associative; puts `=` lowest and non-associative; makes `=>`
+  left-associative; has `:` and `as` as tightest postfix operators; places `++`
+  in its own row below the shifts; places the bitwise operators below the
+  comparisons; and gives each prefix operator its own row (`&`, then `-`, `~`,
+  `not`). The `;` divergence is not part of this item; item 16 owns it.
+- Decision status: `scheduled`.
+- Roadmap item: `docs/roadmap.md` item `2.6.16`.
+
+### 24. `group_by` extraction from nested rule-clause expressions
+
+- Topic: where an aggregation may appear in a rule clause.
+- Current behaviour (code): aggregation classification recognizes a top-level
+  `group_by`/`Aggregate` call and calls inside a rule-body `for` body only
+  (`src/parser/ast/rule/classification.rs`).
+- Spec/target behaviour: upstream extracts a `group_by` subexpression anywhere
+  inside a rule clause (`exprFoldM extractGroupBy`, `Parse.hs` lines 429-448),
+  rewrites it to a fresh variable, and rejects a second occurrence in the same
+  expression.
+- Decision status: `scheduled`.
+- Roadmap item: `docs/roadmap.md` item `2.6.17`.
 
 ### 17. Struct-literal and struct-pattern syntax
 

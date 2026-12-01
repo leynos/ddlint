@@ -276,6 +276,16 @@ split parser library surfaces defined in
   `bit<N>`, `signed<N>`, `bigint`, `double`, `float`), which the 2.6.7 policy
   rejects in favour of `type`, sized integers, and `f32`/`f64`. See
   docs/parser-conformance-register.md items 14 and 22.
+- [ ] 2.6.16. Align the expression operator table with upstream `etable`:
+  comparison operators non-associative, `=` lowest and non-associative, `=>`
+  left-associative, `:` and `as` as tightest postfix operators, `++` in its own
+  row below the shifts, bitwise operators below the comparisons, and one row
+  per prefix operator. See docs/parser-conformance-register.md item 23 and
+  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md.
+- [ ] 2.6.17. Extract `group_by` from nested rule-clause expressions as
+  upstream `extractGroupBy` does, rejecting a second occurrence in the same
+  expression. See docs/parser-conformance-register.md item 24 and
+  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md.
 
 ### 2.7. Split parser crate foundation
 

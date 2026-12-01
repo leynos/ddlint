@@ -267,7 +267,11 @@ by commit.
   (`SF-D12`), ADR-0009 (`SF-D10`); branch rebased onto `a6352231`.
 - [x] (2026-12-01T00:00Z) Plan approved by the user; implementation begun.
 - [ ] `EP-M0` extent and backtracking probe (prototype, not committed).
-- [ ] `EP-M1` decision records, specification targets, register, roadmap.
+- [x] (2026-12-01T14:00Z) `EP-M1` decision records, specification targets,
+  register, roadmap. ADR-0009 written; ADR-0006 amended; specification sections
+  3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 carry target notes; register items 8 and
+  16 set to `scheduled` and items 23 and 24 added; roadmap 2.6.16 and 2.6.17
+  added; `docs/haskell-parser-analysis.md` corrected.
 - [ ] `EP-M2` `;` only inside braces.
 - [ ] `EP-M3` rule-body `for` is an expression clause.
 - [ ] `EP-M4` top-level statements: header, `for`, insert, block, `skip`,
@@ -1460,6 +1464,18 @@ efor = eFor <$ ... <*> (loop_pattern <* reserved "in") <*> (expr <* symbol ")") 
 explodeMatchCases l = map (map (\(a,b) -> (l !! a, if a == b then eTrue else eFalse))) pairs
 ```
 
+`EP-M1` evidence:
+`docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md` (Status,
+decisions `SF-D1` to `SF-D16`, consequences, risks), the ADR-0006
+`## Amendments` section, the specification target grammar, register items 8,
+16, 23, and 24, roadmap items 2.6.16 and 2.6.17, and the corrected
+`parseForStatement` description in `docs/haskell-parser-analysis.md`.
+
+Tooling note: `mapsplice insert` fails closed on this roadmap because the
+pre-existing top-level `- [x] 2.6.6.1.` addendum is not in the grammar it
+accepts, so roadmap 2.6.16 and 2.6.17 were inserted with a direct edit that
+preserves the file's formatting, then validated by the Markdown gates.
+
 Implementation evidence will be added here by milestone.
 
 ## Interfaces and dependencies
@@ -1584,6 +1600,9 @@ shared unexpected-token helper is the only place `rejection_for`,
   guide updates; and reworded `SF-D9` so tests check, and do not prove, the
   lowering lemmas. Effect: seven milestones in five stacked pull requests;
   implementation still awaits approval.
+- 2026-12-01: implementation began after the user approved the plan. `EP-M1`
+  landed as its own documentation commit; `EP-M2` follows with the `;`
+  implementation and its specification, register, guide, and ADR status updates.
 - 2026-11-30: third revision after the user's decisions and a rebase onto
   `main` at `a6352231`. What changed: delivery is one pull request with
   per-milestone commit series (`SF-D15`), so the per-pull-request file limit
