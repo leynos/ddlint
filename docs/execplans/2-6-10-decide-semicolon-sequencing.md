@@ -5,8 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (expert review and user decisions applied; awaiting approval to
-implement)
+Status: APPROVED (approved by the user on 2026-12-01; implementation in
+progress)
 
 Branch: `2-6-10-decide-semicolon-sequencing`
 
@@ -265,7 +265,7 @@ by commit.
 - [x] (2026-11-30) User decisions applied: one pull request (`SF-D15`), no
   Verus proof (`SF-D9`), no statement CST node, aligning with upstream
   (`SF-D12`), ADR-0009 (`SF-D10`); branch rebased onto `a6352231`.
-- [ ] Plan approved by the user.
+- [x] (2026-12-01T00:00Z) Plan approved by the user; implementation begun.
 - [ ] `EP-M0` extent and backtracking probe (prototype, not committed).
 - [ ] `EP-M1` decision records, specification targets, register, roadmap.
 - [ ] `EP-M2` `;` only inside braces.
