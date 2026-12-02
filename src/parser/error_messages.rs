@@ -82,6 +82,10 @@ pub const IF_TERM_EXPECTED_ERROR: &str = concat!(
 pub const DANGLING_ELSE_ERROR: &str =
     "`else` must directly follow the `if` branch; wrap the branch in `{ … }`";
 
+/// Diagnostic emitted when a `for` body is not a term.
+pub const FOR_BODY_TERM_ERROR: &str =
+    "a `for` body is a single term; brace the body: `for (x in xs) { … }`";
+
 /// Diagnostic emitted when a postfix form applies to a `for` expression.
 pub const FOR_POSTFIX_ERROR: &str =
     "a `for` loop has type `()`; brace the body: `for (x in xs) { f(x) }`";

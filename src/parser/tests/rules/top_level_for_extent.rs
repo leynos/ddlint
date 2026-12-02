@@ -177,6 +177,54 @@ fn malformed_statements_report_a_diagnostic(#[case] src: &str, #[case] message_p
 }
 
 #[test]
+fn a_rule_body_for_on_its_own_line_is_not_a_statement() {
+    let src = "R(x) :- S(xs),\nfor (y in xs) { f(y) }.\n";
+    let parsed = parse_ok(src);
+    assert_eq!(
+        parsed.root().rules().len(),
+        1,
+        "the for should stay inside the rule body"
+    );
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "a rule-body for must not lower as a top-level statement, got {:?}",
+        parsed.semantic_rules()
+    );
+}
+
+#[test]
+fn statement_nesting_through_blocks_is_capped() {
+    for (blocks, parses) in [(254usize, true), (255, false)] {
+        let mut src = String::from("for (A(a)) ");
+        for _ in 0..blocks {
+            src.push('{');
+        }
+        src.push_str("B(a)");
+        for _ in 0..blocks {
+            src.push('}');
+        }
+        let parsed = crate::parse(&src);
+        if parses {
+            assert!(
+                parsed.errors().is_empty(),
+                "{blocks} nested blocks should parse, got {:?}",
+                parsed.errors()
+            );
+            assert_eq!(parsed.semantic_rules().len(), 1);
+        } else {
+            assert!(
+                parsed
+                    .errors()
+                    .iter()
+                    .any(|error| format!("{error:?}").contains("nested too deeply")),
+                "{blocks} nested blocks should report the depth cap, got {:?}",
+                parsed.errors()
+            );
+        }
+    }
+}
+
+#[test]
 fn recovery_resynchronizes_at_the_next_column_zero_declaration() {
     let src = "for (A(a)) ) garbage\nR(x) :- A(x).";
     let parsed = parse_err(src);

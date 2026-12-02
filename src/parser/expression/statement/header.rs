@@ -146,28 +146,40 @@ impl StatementParser<'_> {
 
     /// Whether the atom uses bracket-form arguments at its own level.
     fn has_bracket_form(&self, start: usize, end: usize) -> bool {
-        self.find_at_depth_one(start, end, |index| {
-            self.kind_at(index) == Some(SyntaxKind::T_LBRACKET)
-        })
+        self.find_at_depth(
+            start,
+            end,
+            &DepthProbe {
+                depth: 0,
+                matches: |index| self.kind_at(index) == Some(SyntaxKind::T_LBRACKET),
+            },
+        )
         .is_some()
     }
 
     /// Whether the atom's argument list holds a named argument.
     fn has_named_argument(&self, start: usize, end: usize) -> bool {
-        self.find_at_depth_one(start, end, |index| self.is_named_argument(index))
-            .is_some()
+        self.find_at_depth(
+            start,
+            end,
+            &DepthProbe {
+                depth: 1,
+                matches: |index| self.is_named_argument(index),
+            },
+        )
+        .is_some()
     }
 
-    /// First index at depth one that satisfies `matches`.
-    fn find_at_depth_one(
+    /// First index at `wanted_depth` that satisfies `matches`.
+    fn find_at_depth(
         &self,
         start: usize,
         end: usize,
-        matches: impl Fn(usize) -> bool,
+        probe: &DepthProbe<impl Fn(usize) -> bool>,
     ) -> Option<usize> {
         let mut depth = 0usize;
         for index in start..end {
-            if depth == 1 && matches(index) {
+            if depth == probe.depth && (probe.matches)(index) {
                 return Some(index);
             }
             depth = updated_depth(self.kind_at(index), depth);
@@ -185,6 +197,14 @@ impl StatementParser<'_> {
         }
         self.kind_at(index + 2) == Some(SyntaxKind::T_EQ)
     }
+}
+
+/// A depth and predicate for [`StatementParser::find_at_depth`].
+struct DepthProbe<F> {
+    /// Depth at which the predicate is consulted.
+    depth: usize,
+    /// Whether the token at this index is the wanted one.
+    matches: F,
 }
 
 /// Bracket depth after `kind`.

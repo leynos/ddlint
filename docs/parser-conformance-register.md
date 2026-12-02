@@ -88,12 +88,16 @@ This register tracks parser behaviour against the syntax specification.
 
 - Topic: spec requires top-level `for` to be desugared into rules.
 - Current behaviour (code): parser-level lowering emits semantic rules for
-  top-level `for` statements via `Parsed::semantic_rules()`. Rule-body `for`
-  loops remain represented as `Expr::ForLoop` in explicit rules.
-- Spec/target behaviour: section 6.5 documents top-level `for` desugaring
-  into semantic rules with deterministic term ordering and targeted diagnostics
-  for unsupported terminal statement forms.
-- Decision status: `scheduled`.
+  top-level `for` statements via `Parsed::semantic_rules()`, using upstream's
+  atom header with an optional `v in` binder and guard, a seven-form statement
+  body with no terminating `.`, and `convertStatement` lowering that emits
+  rules in insert-statement order (`src/parser/expression/statement/`,
+  `src/parser/top_level_for/lowering.rs`). Rule-body `for` loops are expression
+  clauses in explicit rules, and a rule-body `for` on its own line is not
+  mistaken for a top-level statement.
+- Spec/target behaviour: sections 5.10 and 6.5 document the statement
+  grammar and the lowering into semantic rules with deterministic term ordering.
+- Decision status: `implemented`.
 - Roadmap item: `docs/roadmap.md` items `2.5.4`, `2.6.1`, and `2.6.10`.
 
 ### 9. Aggregation extraction stage boundary

@@ -32,10 +32,54 @@ fn assert_single_diagnostic(src: &str, message: &str) {
         "a malformed statement should lower no rules, got {:?}",
         parsed.semantic_rules()
     );
+    assert_eq!(
+        parsed.errors().len(),
+        1,
+        "a malformed statement should report exactly one diagnostic for {src:?}, got {:?}",
+        parsed.errors()
+    );
     let pattern = ErrorPattern::from(message);
     assert!(
         find_matching_error(parsed.errors(), &pattern).is_some(),
         "expected diagnostic {message:?}, got {:?}",
+        parsed.errors()
+    );
+}
+
+#[test]
+fn a_missing_location_expression_is_reported() {
+    let src = "for (A(a)) B(a) @";
+    let parsed = parse_err(src);
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "a malformed location should lower no rules, got {:?}",
+        parsed.semantic_rules()
+    );
+    assert!(
+        parsed
+            .errors()
+            .iter()
+            .any(|error| format!("{error:?}").contains("expected an expression after `@`")),
+        "expected the missing-location diagnostic, got {:?}",
+        parsed.errors()
+    );
+}
+
+#[test]
+fn a_guard_with_a_stray_separator_lowers_no_rules() {
+    let src = "for (A(a) if (x; y)) B(a)";
+    let parsed = parse_err(src);
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "a statement with diagnostics should lower no rules, got {:?}",
+        parsed.semantic_rules()
+    );
+    assert!(
+        parsed
+            .errors()
+            .iter()
+            .any(|error| format!("{error:?}").contains("separates items only inside a block")),
+        "expected the stray-separator diagnostic, got {:?}",
         parsed.errors()
     );
 }
@@ -66,6 +110,21 @@ fn assert_single_diagnostic(src: &str, message: &str) {
 #[case(
     "for (a in A(a)) for (b in B(b)) Pair(a, b)",
     &["(call Pair a b) :- a in (call A a), b in (call B b)"]
+)]
+#[case(
+    "for (A(a)) { { a } in B(a) }",
+    &["(call B a) :- (call A a), (block (value a))"]
+)]
+#[case(
+    "for (A(a)) B(a) @ x.f",
+    &["(call B a) @ (field x f) :- (call A a)"]
+)]
+#[case(
+    "for (A(a)) { B(a); true in C(a) }",
+    &[
+        "(call B a) :- (call A a)",
+        "(call C a) :- (call A a), true",
+    ]
 )]
 fn lowers_statement_forms_to_rules(#[case] src: &str, #[case] expected: &[&str]) {
     assert_eq!(rendered_rules(src), expected);
@@ -145,6 +204,7 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
     "for (A(a)) { B(a); }",
     crate::parser::error_messages::STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR
 )]
+#[case("for (A(a)) B(a) @", "expected an expression after `@`")]
 fn malformed_statements_report_one_targeted_diagnostic(#[case] src: &str, #[case] message: &str) {
     assert_single_diagnostic(src, message);
 }

@@ -11,6 +11,7 @@ use crate::{
         ast::{Expr, MatchArm},
         error_messages::{
             DANGLING_ELSE_ERROR,
+            FOR_BODY_TERM_ERROR,
             FOR_GUARD_ERROR,
             IF_TERM_EXPECTED_ERROR,
             RETURN_IN_RULE_BODY_ERROR,
@@ -331,6 +332,13 @@ where
             return None;
         }
 
+        if let Some(kind) = self.ts.peek_kind()
+            && rejects_as_non_term(kind)
+        {
+            let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
+            self.ts.push_error(span, FOR_BODY_TERM_ERROR);
+            return None;
+        }
         let body = self.with_struct_literals_suspended(Self::parse_term)?;
 
         Some(Expr::ForLoop {

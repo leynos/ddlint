@@ -307,6 +307,15 @@ by commit.
   `for` guard field removed and rejected; postfix forms on a `for` rejected;
   `@SF-D2` scenarios and the operator/head sweep added. Seeded fault: parsing
   the `else` branch with `parse_expr(0)` fails the trailing-operator sweep.
+- [x] (2026-12-02T05:00Z) Hosted assessment round. CodeRabbit's completeness
+  assessment returned "not yet complete" with nine findings; eight were
+  verified and repaired (block depth, rule-body `for` pre-scan context,
+  `{ e } in s` and the assignment boundaries, location expressions and a missing
+  `@` expression, no lowering when diagnostics exist, non-term `for` bodies
+  and grouped-loop postfixes, and the bracket-header depth), and the
+  binder-identity limitation is documented as roadmap 3.3.5's scope. The
+  planned direct-lowering property with an explicit-stack oracle was added, and
+  the four remaining seeded faults were run and rejected.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -705,6 +714,35 @@ Lessons and deviations, recorded for the next reader:
   `rulelhs` does.
 - After a dangling `else`, the rest of its branch is not re-reported, so the
   diagnostic count stays at one.
+
+Assessment repairs, 2026-12-02. Findings raised by the hosted completeness
+assessment, each verified against the source and repaired:
+
+- block children now increment the statement depth, so nested blocks reach
+  `MAX_STATEMENT_DEPTH` (regression test at 254 and 255 blocks);
+- the pre-scan no longer treats a rule-body `for` on its own line as a
+  top-level statement (a depth-zero `:-` with no later `.` marks an open rule);
+- a leading `{ e }` is tried as an assignment expression before the block form,
+  and the assignment search stops at depth-zero `;`, `}`, `:-`, and `.`;
+- a depth-zero `.` is an expression terminator only when it is not a field or
+  tuple-index access, so `B(a) @ x.f` keeps its location, and a missing
+  expression after `@` is reported;
+- a statement with diagnostics never lowers, so a malformed guard cannot
+  produce a rule;
+- `parse_term` rejects non-term starts, so `for (x in xs) -1` reports
+  `FOR_BODY_TERM_ERROR`, and a grouped loop rejects postfix forms;
+- the bracket-form header check looks at the atom's own depth, so `for (A[e])`
+  reports exactly one `TOP_LEVEL_FOR_ATOM_ERROR`;
+- nested same-name binders and path visibility remain the simplified statement
+  scope that `SF-D7` records; roadmap item 3.3.5 owns the full model, and the
+  limitation is documented in the design document.
+
+The direct-lowering property (`top_level_for_props/direct.rs`) lowers a
+generated private statement tree without parsing and compares it with an
+explicit-stack path enumeration, closing the planned `V-FTL-LOWER` gap. Four
+more seeded faults were rejected by it: omitting a nested `for` literal,
+reversing the term order, classifying assignments as conditions, and losing the
+match filter's first-match semantics.
 
 Remaining work outside this plan: the recommended Verus proof of the four
 lowering lemmas is tracked as roadmap item 3.3.7, bridged through item 3.3.6;

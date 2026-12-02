@@ -6,6 +6,7 @@
 //! invariant in `coverage`.
 
 mod coverage;
+mod direct;
 mod model;
 mod spec;
 

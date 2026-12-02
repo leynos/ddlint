@@ -14,6 +14,7 @@ use crate::{
     },
     test_util::{
         DANGLING_ELSE_ERROR,
+        FOR_BODY_TERM_ERROR,
         FOR_GUARD_ERROR,
         FOR_POSTFIX_ERROR,
         IF_TERM_EXPECTED_ERROR,
@@ -198,6 +199,8 @@ struct RejectionCase {
 #[case(RejectionCase { source: "if (c) -1 else 1", message: IF_TERM_EXPECTED_ERROR, span: (7, 8) })]
 #[case(RejectionCase { source: "for (x in xs if g) { a }", message: FOR_GUARD_ERROR, span: (13, 15) })]
 #[case(RejectionCase { source: "for (x in xs) f(x)", message: FOR_POSTFIX_ERROR, span: (15, 16) })]
+#[case(RejectionCase { source: "for (x in xs) -1", message: FOR_BODY_TERM_ERROR, span: (14, 15) })]
+#[case(RejectionCase { source: "(for (x in xs) x).f", message: FOR_POSTFIX_ERROR, span: (17, 18) })]
 fn non_term_control_flow_is_rejected(#[case] case: RejectionCase) {
     let RejectionCase {
         source,

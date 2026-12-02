@@ -32,7 +32,7 @@ impl StatementParser<'_> {
                 self.report_at_cursor(STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR);
                 return None;
             }
-            statements.push(self.parse_statement_within(depth, close)?);
+            statements.push(self.parse_statement_within(depth + 1, close)?);
             self.finish_block_item(close)?;
         }
     }

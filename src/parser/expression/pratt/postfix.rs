@@ -14,6 +14,18 @@ use crate::{
     },
 };
 
+/// Whether `expression` is a `for`, possibly wrapped in parentheses.
+///
+/// A grouped loop still has type `()`, so a postfix form applied through the
+/// group is the same defect as applying it directly.
+fn is_for_expression(expression: &Expr) -> bool {
+    match expression {
+        Expr::ForLoop { .. } => true,
+        Expr::Group(inner) => is_for_expression(inner),
+        _ => false,
+    }
+}
+
 impl<I> Pratt<'_, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
@@ -22,7 +34,7 @@ where
     pub(in crate::parser::expression) fn parse_postfix(&mut self, mut lhs: Expr) -> Option<Expr> {
         let mut pending_diff_span: Option<Span> = None;
         loop {
-            if matches!(lhs, Expr::ForLoop { .. }) {
+            if is_for_expression(&lhs) {
                 self.reject_for_postfix();
             }
             match self.ts.peek_kind() {

@@ -8,7 +8,7 @@
 
 use chumsky::error::Simple;
 
-use super::{TopLevelStatement, parse_top_level_statement};
+use super::{TopLevelStatement, delimiter::is_access_dot, parse_top_level_statement};
 use crate::{Span, SyntaxKind, parser::error_messages::STATEMENT_ATTRIBUTE_ERROR};
 
 /// Parse every top-level `for` statement in `tokens`.
@@ -44,7 +44,10 @@ impl PreScan<'_> {
     fn run(&mut self) {
         while let Some((kind, span)) = self.tokens.get(self.index).cloned() {
             let boundary = self.take_boundary();
-            if kind == SyntaxKind::K_FOR && begins_statement(self.depth, boundary) {
+            if kind == SyntaxKind::K_FOR
+                && begins_statement(self.depth, boundary)
+                && !inside_open_rule(self.tokens, self.index)
+            {
                 self.read_statement(span);
                 continue;
             }
@@ -71,10 +74,24 @@ impl PreScan<'_> {
             self.index += 1;
             return;
         }
-        let statement =
+        let mut statement =
             parse_top_level_statement(self.tokens, self.src, self.index, self.tokens.len());
+        if statement.tree.is_none() {
+            // Cover the malformed region so no later scanner re-reads its
+            // tokens as a declaration.
+            statement.span.end = self.recovery_end(statement.span.end);
+        }
         self.advance_past(&statement, span);
         self.statements.push(statement);
+    }
+
+    /// Start of the next declaration after `end`, or the end of input.
+    fn recovery_end(&self, end: usize) -> usize {
+        let start = self.tokens.partition_point(|(_, token)| token.end <= end);
+        let recovery = recovery_index(self.tokens, self.src, start);
+        self.tokens
+            .get(recovery)
+            .map_or(self.src.len(), |(_, token)| token.start)
     }
 
     /// Move the cursor past `statement`, recovering from a failed parse.
@@ -105,6 +122,42 @@ impl PreScan<'_> {
 /// Whether a `for` at this depth and boundary starts a top-level statement.
 const fn begins_statement(depth: usize, boundary: bool) -> bool { depth == 0 && boundary }
 
+/// Whether the token at `index` lies inside a rule body that has no `.` yet.
+///
+/// A rule start is a depth-zero `:-`; the next depth-zero `.` ends it. A
+/// rule-body `for` on its own line is therefore not a top-level statement,
+/// even though it is at delimiter depth zero and at a line start.
+fn inside_open_rule(tokens: &[(SyntaxKind, Span)], index: usize) -> bool {
+    let mut depth = 0usize;
+    let mut open_rule = false;
+    for cursor in 0..index {
+        let Some((kind, _)) = tokens.get(cursor) else {
+            break;
+        };
+        if depth == 0 {
+            if *kind == SyntaxKind::T_DOT {
+                open_rule = false;
+            } else if *kind == SyntaxKind::T_IMPLIES {
+                open_rule = true;
+            }
+        }
+        depth = if matches!(
+            kind,
+            SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET
+        ) {
+            depth + 1
+        } else if matches!(
+            kind,
+            SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET
+        ) {
+            depth.saturating_sub(1)
+        } else {
+            depth
+        };
+    }
+    open_rule
+}
+
 /// Significant (non-trivia) tokens, in source order.
 fn significant_tokens(tokens: &[(SyntaxKind, Span)]) -> Vec<(SyntaxKind, Span)> {
     tokens
@@ -125,7 +178,7 @@ fn is_line_start(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool
     let Some((_, span)) = tokens.get(index) else {
         return true;
     };
-    *previous_kind == SyntaxKind::T_DOT
+    (*previous_kind == SyntaxKind::T_DOT && !is_access_dot(tokens, src, index - 1))
         || src
             .get(previous_span.end..span.start)
             .is_some_and(|gap| gap.contains('\n'))

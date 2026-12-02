@@ -60,7 +60,14 @@ pub(crate) fn parse_top_level_statement(
         };
     };
     let mut parser = StatementParser::new(tokens, src, start, limit);
-    let tree = parser.parse_statement(0);
+    let parsed = parser.parse_statement(0);
+    // A statement that produced diagnostics yields no rules, even when the
+    // recovery left a usable-looking tree.
+    let tree = if parser.diagnostics.is_empty() {
+        parsed
+    } else {
+        None
+    };
     if parser.peek_kind() == Some(SyntaxKind::T_DOT) {
         // One diagnostic with its own span, then consume the `.` so the
         // scanner resumes at the following declaration.
@@ -258,7 +265,6 @@ impl<'a> StatementParser<'a> {
             }
             SyntaxKind::K_IF => self.parse_if_statement(depth),
             SyntaxKind::K_MATCH => self.parse_match_statement(depth),
-            SyntaxKind::T_LBRACE => self.parse_block_statement(depth),
             _ => self.parse_expression_leading_statement(depth),
         }
     }

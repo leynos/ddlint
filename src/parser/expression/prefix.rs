@@ -55,6 +55,10 @@ where
     }
 
     fn parse_term_inner(&mut self) -> Option<Expr> {
+        let kind = self.ts.peek_kind()?;
+        if !starts_term(kind) {
+            return None;
+        }
         if let Some(lvalue) = self.try_parse_elhs() {
             return Some(lvalue);
         }

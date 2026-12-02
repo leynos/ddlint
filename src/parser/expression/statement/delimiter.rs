@@ -58,34 +58,34 @@ fn step_depth(tokens: &[(SyntaxKind, crate::Span)], index: usize, depth: usize) 
     Some(depth)
 }
 
-/// First index in `start..end` holding `wanted` at delimiter depth zero.
-///
-/// The scan starts at `start` with no delimiter open, so a token inside a
-/// nested group is never a separator candidate.
-#[must_use]
-pub(super) fn find_at_top_level(
-    tokens: &[(SyntaxKind, crate::Span)],
-    start: usize,
-    end: usize,
-    wanted: SyntaxKind,
-) -> Option<usize> {
-    scan_at_top_level(tokens, start, end, |kind| kind == wanted)
+/// What a depth-zero scan should do with a token.
+enum ScanStep {
+    /// The token is the one being searched for.
+    Found,
+    /// The token ends the searchable region.
+    Stop,
+    /// Keep scanning.
+    Continue,
 }
 
-/// Scan `start..end` for a depth-zero token satisfying `matches`.
+/// Scan `start..end` for a depth-zero token whose step is [`ScanStep::Found`].
 fn scan_at_top_level(
     tokens: &[(SyntaxKind, crate::Span)],
     start: usize,
     end: usize,
-    matches: impl Fn(SyntaxKind) -> bool,
+    classify: impl Fn(usize, SyntaxKind) -> ScanStep,
 ) -> Option<usize> {
     let mut depth = 0usize;
     for index in start..end {
         let Some((kind, _)) = tokens.get(index) else {
             break;
         };
-        if depth == 0 && matches(*kind) {
-            return Some(index);
+        if depth == 0 {
+            match classify(index, *kind) {
+                ScanStep::Found => return Some(index),
+                ScanStep::Stop => return None,
+                ScanStep::Continue => {}
+            }
         }
         depth = if opens_delimiter(*kind) {
             depth + 1
@@ -98,12 +98,42 @@ fn scan_at_top_level(
     None
 }
 
-/// First index in `start..end` holding `wanted` at depth zero, before a `.`.
+/// First index in `start..end` holding `wanted` at delimiter depth zero.
 ///
-/// Only a rule terminator moves the following tokens into another
-/// declaration. A `;` inside a statement's own block, a closing `}`, and a
-/// rule's `:-` all belong to the current statement, so the scan continues
-/// past them; a depth-zero `.` bounds the search.
+/// The scan starts at `start` with no delimiter open, so a token inside a
+/// nested group is never a separator candidate.
+#[must_use]
+pub(super) fn find_at_top_level(
+    tokens: &[(SyntaxKind, crate::Span)],
+    start: usize,
+    end: usize,
+    wanted: SyntaxKind,
+) -> Option<usize> {
+    scan_at_top_level(tokens, start, end, |_, kind| {
+        if kind == wanted {
+            ScanStep::Found
+        } else {
+            ScanStep::Continue
+        }
+    })
+}
+
+/// Whether `kind` ends the search for an assignment's `in`.
+///
+/// A separator, a rule terminator, a block close, or a rule's `:-` means the
+/// following tokens belong to another statement, so an `in` beyond one of them
+/// is not this statement's separator. A `;` inside the statement's own nested
+/// braces is at a deeper delimiter level and does not end the scan.
+#[must_use]
+pub(super) const fn ends_statement_scan(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::T_SEMI | SyntaxKind::T_DOT | SyntaxKind::T_RBRACE | SyntaxKind::T_IMPLIES
+    )
+}
+
+/// First index in `start..end` holding `wanted` at depth zero, before a
+/// statement boundary.
 #[must_use]
 pub(super) fn find_statement_separator(
     tokens: &[(SyntaxKind, crate::Span)],
@@ -111,8 +141,15 @@ pub(super) fn find_statement_separator(
     end: usize,
     wanted: SyntaxKind,
 ) -> Option<usize> {
-    let bounded_end = find_at_top_level(tokens, start, end, SyntaxKind::T_DOT).unwrap_or(end);
-    find_at_top_level(tokens, start, bounded_end, wanted)
+    scan_at_top_level(tokens, start, end, |_, kind| {
+        if kind == wanted {
+            ScanStep::Found
+        } else if ends_statement_scan(kind) {
+            ScanStep::Stop
+        } else {
+            ScanStep::Continue
+        }
+    })
 }
 
 /// First depth-zero `=` in `start..end`.
@@ -125,22 +162,47 @@ pub(super) fn find_assignment_eq(
     find_at_top_level(tokens, start, end, SyntaxKind::T_EQ)
 }
 
-/// First depth-zero token that ends an expression inside a statement.
+/// First token that ends an expression inside a statement.
 ///
-/// A `.` terminates the statement and a `;` separates block items. Neither
-/// belongs to the expression, so an expression slot is sliced before them;
-/// otherwise the Pratt parser would report the separator as a stray operator.
+/// A `;` separates block items, and a `.` terminates the statement unless it
+/// is a field or tuple-index access (`x.f`, `pair.0`). Neither belongs to the
+/// expression, so an expression slot is sliced before them; otherwise the
+/// Pratt parser would report the separator as a stray operator or swallow it.
 #[must_use]
 pub(super) fn find_expression_end(
     tokens: &[(SyntaxKind, crate::Span)],
+    src: &str,
     start: usize,
     end: usize,
 ) -> Option<usize> {
-    let dot = find_at_top_level(tokens, start, end, SyntaxKind::T_DOT);
-    let semi = find_at_top_level(tokens, start, end, SyntaxKind::T_SEMI);
-    match (dot, semi) {
-        (Some(dot_index), Some(semi_index)) => Some(dot_index.min(semi_index)),
-        (Some(index), None) | (None, Some(index)) => Some(index),
-        (None, None) => None,
+    scan_at_top_level(tokens, start, end, |index, kind| match kind {
+        SyntaxKind::T_SEMI => ScanStep::Found,
+        SyntaxKind::T_DOT if !is_access_dot(tokens, src, index) => ScanStep::Found,
+        _ => ScanStep::Continue,
+    })
+}
+
+/// Whether the `.` at `index` is a field or tuple-index access.
+///
+/// Access requires no gap between the dot and a lower-case identifier or a
+/// number, matching upstream's `field` and `tupField` lookahead. A dotted
+/// upper-case name is a module path, not an access.
+pub(super) fn is_access_dot(tokens: &[(SyntaxKind, crate::Span)], src: &str, index: usize) -> bool {
+    let Some((SyntaxKind::T_DOT, dot_span)) = tokens.get(index) else {
+        return false;
+    };
+    let Some((next_kind, next_span)) = tokens.get(index + 1) else {
+        return false;
+    };
+    if next_span.start != dot_span.end {
+        return false;
+    }
+    match next_kind {
+        SyntaxKind::T_NUMBER => true,
+        SyntaxKind::T_IDENT => src
+            .get(next_span.clone())
+            .and_then(|text| text.chars().next())
+            .is_some_and(|first| first.is_ascii_lowercase() || first == '_'),
+        _ => false,
     }
 }

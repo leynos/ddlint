@@ -40,6 +40,8 @@ pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
 pub const IF_TERM_EXPECTED_ERROR: &str = crate::parser::error_messages::IF_TERM_EXPECTED_ERROR;
 /// Diagnostic emitted when `else` does not directly follow an `if` branch.
 pub const DANGLING_ELSE_ERROR: &str = crate::parser::error_messages::DANGLING_ELSE_ERROR;
+/// Diagnostic emitted when a `for` body is not a term.
+pub const FOR_BODY_TERM_ERROR: &str = crate::parser::error_messages::FOR_BODY_TERM_ERROR;
 /// Diagnostic emitted when a postfix form applies to a `for` expression.
 pub const FOR_POSTFIX_ERROR: &str = crate::parser::error_messages::FOR_POSTFIX_ERROR;
 /// Diagnostic emitted when an expression `for` carries an `if` guard.

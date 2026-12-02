@@ -28,6 +28,24 @@ use crate::{
     },
 };
 
+/// The optional `@` location of an insert statement.
+enum InsertLocation {
+    /// No `@` follows the head.
+    Absent,
+    /// The `@` location expression.
+    Present(Expr),
+}
+
+impl InsertLocation {
+    /// Convert to the optional location the tree stores.
+    fn into_option(self) -> Option<Expr> {
+        match self {
+            Self::Absent => None,
+            Self::Present(expr) => Some(expr),
+        }
+    }
+}
+
 impl StatementParser<'_> {
     /// Parse `for (header) statement`.
     pub(super) fn parse_for_statement(&mut self, depth: usize) -> Option<Statement> {
@@ -173,6 +191,9 @@ impl StatementParser<'_> {
     pub(super) fn parse_expression_leading_statement(&mut self, depth: usize) -> Option<Statement> {
         match find_statement_separator(self.tokens, self.cursor, self.limit, SyntaxKind::K_IN) {
             Some(in_index) => self.parse_assignment_statement(in_index, depth),
+            None if self.peek_kind() == Some(SyntaxKind::T_LBRACE) => {
+                self.parse_block_statement(depth)
+            }
             None => self.parse_insert_statement(),
         }
     }
@@ -225,7 +246,7 @@ impl StatementParser<'_> {
             return None;
         };
         let head_span = self.span_of(start_cursor, self.cursor)?;
-        let location = self.try_parse_location();
+        let location = self.try_parse_location()?.into_option();
         Some(Statement::Insert {
             head: lower_by_ref_head(head),
             head_span,
@@ -241,7 +262,8 @@ impl StatementParser<'_> {
     /// non-atom shape returns `None` so the caller can try another form.
     fn try_parse_insert_atom(&mut self) -> Option<Expr> {
         let start_span = self.peek_span()?;
-        let end = find_expression_end(self.tokens, self.cursor, self.limit).unwrap_or(self.limit);
+        let end = find_expression_end(self.tokens, self.src, self.cursor, self.limit)
+            .unwrap_or(self.limit);
         let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt
@@ -264,20 +286,32 @@ impl StatementParser<'_> {
     /// The location is a full expression, so a following operator continues it
     /// exactly as upstream's `rulelhs` does. A parse failure reports its own
     /// diagnostics and abandons the location.
-    fn try_parse_location(&mut self) -> Option<Expr> {
-        if self.peek_kind() != Some(SyntaxKind::T_AT) {
-            return None;
-        }
+    fn try_parse_location(&mut self) -> Option<InsertLocation> {
+        let Some((_, marker_span)) = self
+            .tokens
+            .get(self.cursor)
+            .filter(|(kind, _)| *kind == SyntaxKind::T_AT)
+        else {
+            return Some(InsertLocation::Absent);
+        };
+        let mark_span = marker_span.clone();
         self.bump();
-        let end = find_expression_end(self.tokens, self.cursor, self.limit).unwrap_or(self.limit);
+        let end = find_expression_end(self.tokens, self.src, self.cursor, self.limit)
+            .unwrap_or(self.limit);
         let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt.parse_expr(0);
         let errors = pratt.ts.take_errors();
+        let reported = !errors.is_empty();
         self.diagnostics.extend(errors);
-        let expr = parsed?;
+        let Some(expr) = parsed else {
+            if !reported {
+                self.report(mark_span, "expected an expression after `@`");
+            }
+            return None;
+        };
         self.advance_past(pratt.last_consumed_end());
-        Some(expr)
+        Some(InsertLocation::Present(expr))
     }
 
     /// Advance the cursor past every token ending at or before `end`.
