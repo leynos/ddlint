@@ -199,9 +199,9 @@ another.
 
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
-at the final implementation head): the pull request reached 97 code files and
-5,076 net code lines, over both code triggers (75 files, 3,000 lines);
-documentation stayed within budget at 11 files and 775 net lines, and
+at the final implementation head): the pull request reached 100 code files and
+5,320 net code lines, over both code triggers (75 files, 3,000 lines);
+documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
 statement parser's seven modules, the four-module lowering property, its
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 97 code files and 5,076 net lines.
+  tolerance outcome was re-measured at 100 code files and 5,320 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -367,6 +367,17 @@ by commit.
   The specification now defines expression match arms and terminates its rule
   examples, and the user guide marks its new fences and states the
   `test-support` prerequisite.
+
+- [x] (2026-12-03T00:00Z) Final assessment round. `last_end` now advances
+  with the cursor when Pratt consumes a statement's tokens, and an insert
+  head's expression scan ends at a line-start `for`, so consecutive statements
+  do not rescan the remaining programme. The users' guide now carries a unique
+  marker on every fence; a shared loader in `tests/support/doc_examples.rs`
+  enforces the markers and returns the shipped bodies,
+  `tests/users_guide_examples.rs` parses the `ddlog` examples, and a
+  `cfg(doctest)` carrier runs the guide's Rust fences as doctests. The
+  specification records zero-or-more rule cardinality, and the rule-body `for`
+  example braces its call body.
 
 ## Surprises & discoveries
 

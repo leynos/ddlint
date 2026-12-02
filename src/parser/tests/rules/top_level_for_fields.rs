@@ -8,18 +8,21 @@
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
-use crate::parser::{
-    ast::{
-        Expr,
-        RuleAssignment,
-        SemanticBodyTerm,
-        SemanticLiteral,
-        SemanticRule,
-        SemanticRuleOrigin,
-        UnaryOp,
+use crate::{
+    SyntaxKind,
+    parser::{
+        ast::{
+            Expr,
+            RuleAssignment,
+            SemanticBodyTerm,
+            SemanticLiteral,
+            SemanticRule,
+            SemanticRuleOrigin,
+            UnaryOp,
+        },
+        pattern::parse_pattern,
+        tests::helpers::parse_ok,
     },
-    pattern::parse_pattern,
-    tests::helpers::parse_ok,
 };
 
 /// One body term a table row expects, as the values the lowering stores.
@@ -330,4 +333,35 @@ fn assert_rule_values(rule: &SemanticRule, case: &RuleFields) {
 fn expression(src: &str) -> Expr {
     crate::parser::expression::parse_expression(src)
         .expect("the table's expression source should parse")
+}
+
+#[test]
+fn statement_spans_cover_their_bodies() {
+    let src = "for (R(x)) Out(x)";
+    let tokens: Vec<_> = crate::tokenize_with_trivia(src)
+        .into_iter()
+        .filter(|(kind, _)| !matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT))
+        .collect();
+    let parsed =
+        crate::parser::expression::parse_top_level_statement(&tokens, src, 0, tokens.len());
+    let statement = parsed.tree.expect("a clean statement has a tree");
+    let crate::parser::expression::Statement::For { body, span, .. } = statement else {
+        panic!("expected a for statement");
+    };
+    assert_eq!(
+        src.get(span.clone()),
+        Some(src),
+        "the for span should cover its body"
+    );
+    let crate::parser::expression::Statement::Insert {
+        span: insert_span, ..
+    } = *body
+    else {
+        panic!("expected an insert body");
+    };
+    assert_eq!(
+        src.get(insert_span),
+        Some("Out(x)"),
+        "the insert span should cover its own tokens"
+    );
 }

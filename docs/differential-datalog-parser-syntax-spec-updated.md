@@ -486,7 +486,7 @@ Skip       ::= 'skip'
   `TOP_LEVEL_FOR_BINDER_ERROR`. An attribute before a top-level `for` is
   rejected, as upstream rejects it.
 
-**Top‑level `for`:** A top‑level `for` statement is **converted into one or
+**Top‑level `for`:** A top‑level `for` statement is **converted into zero or
 more rules** during parsing (desugaring). This affects scoping, and it governs
 where variables may appear. The statement tree is private and transient; the
 program exposes only the lowered rules.

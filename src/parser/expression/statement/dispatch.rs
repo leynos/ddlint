@@ -353,7 +353,9 @@ impl StatementParser<'_> {
             }
             self.cursor += 1;
             self.max_end = self.max_end.max(span.end);
+            self.last_end = self.last_end.max(span.end);
         }
         self.max_end = self.max_end.max(end);
+        self.last_end = self.last_end.max(end);
     }
 }

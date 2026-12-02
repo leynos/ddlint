@@ -190,9 +190,13 @@ fn is_line_start(view: TokenView<'_>, index: usize) -> bool {
         .is_some_and(|gap| gap.contains('\n'))
 }
 
-/// An expression ends at a `;` or at a statement-terminating `.`.
+/// An expression ends at a `;`, a statement-terminating `.`, or a line-start
+/// `for` that begins the next statement.
 fn expression_step(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanStep {
     if kind == SyntaxKind::T_SEMI {
+        return ScanStep::Found;
+    }
+    if kind == SyntaxKind::K_FOR && is_line_start(view, index) {
         return ScanStep::Found;
     }
     if kind == SyntaxKind::T_DOT && !is_access_dot(view.tokens, view.src, index) {

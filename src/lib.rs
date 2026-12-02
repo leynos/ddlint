@@ -39,3 +39,8 @@ pub use parser::{
 pub use rowan::{SyntaxNode, SyntaxToken};
 pub use syntax_utils::parse_parenthesized_list;
 pub use tokenizer::{Span, tokenize_with_trivia, tokenize_without_trivia};
+
+/// Executes the Rust examples in the user's guide as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/users-guide.md")]
+struct UsersGuideExamples;

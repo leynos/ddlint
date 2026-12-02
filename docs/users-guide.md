@@ -78,6 +78,7 @@ The planned file is `ddlint.toml`, with TOML as the only enabled format. Lint
 settings live under `[cmds.lint]`, the configuration namespace for the default
 `ddlint <FILES...>` invocation:
 
+<!-- tested-example: users-guide-config-lint -->
 ```toml
 [cmds.lint]
 format = "json"
@@ -96,6 +97,7 @@ ignore patterns, and rule severities can be supplied by the file and matching
 `DDLINT_*` environment variables; `--format` is the explicit command-line
 override. The precedence order is:
 
+<!-- tested-example: users-guide-config-precedence -->
 ```text
 defaults < files < environment < command line
 ```
@@ -130,6 +132,7 @@ leaves defaults in place; a missing selected file is an error.
 
 A configuration file may name one parent file with a top-level `extends` key:
 
+<!-- tested-example: users-guide-config-extends -->
 ```toml
 # ddlint.toml
 extends = "shared/base.toml"
@@ -157,6 +160,7 @@ These are planned interfaces, not current binary behaviour.
 `parse` performs tokenization, CST construction, top-level `for` rule
 extraction, and parser-level validation before returning `Parsed`.
 
+<!-- tested-example: users-guide-parse-relation -->
 ```rust
 use ddlint::parse;
 
@@ -178,6 +182,7 @@ handle parameter lists that contain nested parenthesized types: the scan tracks
 parenthesis depth, so the closing parenthesis of a nested type does not end the
 parameter list early.
 
+<!-- tested-example: users-guide-parse-function -->
 ```rust
 use ddlint::parse;
 
@@ -196,6 +201,7 @@ expression; they are not a collection literal and not a parenthesized group.
 Items are separated by `;`. The last item is the block's value unless it is
 followed by `;`, and `{}` is the empty block.
 
+<!-- tested-example: users-guide-block-expression -->
 ```rust
 use ddlint::parser::expression::parse_expression;
 
@@ -225,6 +231,7 @@ and `value` fields are public, and three helpers apply the block rules:
 - `BlockExpr::ends_with_semicolon()` reports whether a non-empty block ends
   with `;`, and therefore whether its value is unit.
 
+<!-- tested-example: users-guide-block-value -->
 ```rust
 use ddlint::parser::ast::Expr;
 use ddlint::parser::expression::parse_expression;
@@ -265,6 +272,7 @@ The linter flow is:
 2. Build a `Runner` with the source, parsed result, and rule config.
 3. Call `run` to obtain diagnostics.
 
+<!-- tested-example: users-guide-linter-runner -->
 ```rust
 use ddlint::{linter::{CstRuleStore, RuleConfig, Runner}, parse};
 
@@ -287,6 +295,7 @@ The `unused-variable` rule treats wrapper expressions as transparent when it
 resolves uses. A binding used only inside parentheses or under a unary operator
 still counts as used, so neither rule below reports `head_x`:
 
+<!-- tested-example: users-guide-unused-variable -->
 ```ddlog
 Output(head_x) :- Source((head_x)).
 Output(head_x) :- Source(-head_x).
@@ -301,9 +310,8 @@ a relational join. It declares nothing for the clauses that follow it: the
 pattern's names are visible only inside the loop body.
 
 <!-- tested-example: users-guide-rule-body-for -->
-
 ```ddlog
-Output(x) :- Source(x), for (y in Items(x)) Inner(y).
+Output(x) :- Source(x), for (y in Items(x)) { Inner(y) }.
 ```
 
 Consequences for the shipped rules:
@@ -324,7 +332,6 @@ operators. A trailing operator therefore applies to the whole control-flow
 expression.
 
 <!-- tested-example: users-guide-control-flow-expressions -->
-
 ```ddlog
 if (c) { a } else { b } ++ x      // (if (c) { a } else { b }) ++ x
 if c { a }                        // a bare term condition is legal
@@ -335,7 +342,6 @@ if (c) { f(x) } else { g(x) }     // a call needs a braced branch
 An expression `for` takes no `if` guard and takes no postfix form:
 
 <!-- tested-example: users-guide-expression-for -->
-
 ```ddlog
 for (x in xs) { f(x) }            // the body is a term
 for (x in xs if g) { f(x) }       // error: test the condition inside the body
@@ -358,7 +364,6 @@ the `test-support` feature, so its dependency needs
 `ddlint = { features = ["test-support"] }`.
 
 <!-- tested-example: users-guide-top-level-for-lowering -->
-
 ```rust
 use ddlint::{parse, test_util::render_semantic_rule};
 
@@ -411,6 +416,7 @@ guidance. The library never initializes host subscribers or recorders.
 
 Enable the supplied adapter in the application dependency:
 
+<!-- tested-example: users-guide-observability-dependency -->
 ```toml
 [dependencies]
 ddlint = { version = "0.1.0", features = ["observability"] }
@@ -419,6 +425,7 @@ ddlint = { version = "0.1.0", features = ["observability"] }
 Initialize the application's tracing subscriber and metrics recorder, then
 construct one `TelemetryObserver` and reuse it for parser calls:
 
+<!-- tested-example: users-guide-observability-runner -->
 ```rust,no_run
 use ddlint::{TelemetryObserver, parse_with_observer};
 
@@ -460,6 +467,7 @@ such as `import foo::bar as baz`.
 Relation declarations may combine an optional role, optional kind, optional
 reference marker, and one body form:
 
+<!-- tested-example: users-guide-relation-shapes -->
 ```ddlog
 R(id: u32)
 input relation User(id: u32) primary key (id)
@@ -469,6 +477,7 @@ multiset & Bag(item: Item)
 
 The accepted shape is:
 
+<!-- tested-example: users-guide-relation-grammar -->
 ```text
 Role? Kind? '&'? Name Body PrimaryKey?
 ```
@@ -485,6 +494,7 @@ bracketed element type, such as `[Event]`.
 Primary-key clauses are accepted only on `input` relations with record bodies.
 The parser preserves spec-form clauses such as:
 
+<!-- tested-example: users-guide-primary-key -->
 ```ddlog
 input relation Book(row: BookRow) primary key (row) (row.author, row.title)
 ```
