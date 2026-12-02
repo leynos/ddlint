@@ -25,21 +25,39 @@ fn parse_ok(source: &str) -> crate::Parsed {
     parsed
 }
 
-/// A name-and-kind predicate for filtering model items.
-struct NamedKind<'a, K> {
-    name: &'a str,
-    kind: K,
+/// A model item that carries a name and a category.
+trait NamedItem {
+    /// Category compared by [`named_in`].
+    type Kind: PartialEq;
+
+    /// Item name as written in the source.
+    fn item_name(&self) -> &str;
+
+    /// Item category.
+    fn item_kind(&self) -> Self::Kind;
 }
 
-fn filter_named_by_kind<'a, T, K: PartialEq>(
-    items: &'a [T],
-    query: &NamedKind<'_, K>,
-    name_fn: impl Fn(&T) -> &str,
-    kind_fn: impl Fn(&T) -> K,
-) -> Vec<&'a T> {
+impl NamedItem for super::UseSite {
+    type Kind = UseKind;
+
+    fn item_name(&self) -> &str { self.name() }
+
+    fn item_kind(&self) -> Self::Kind { self.kind() }
+}
+
+impl NamedItem for super::Symbol {
+    type Kind = DeclarationKind;
+
+    fn item_name(&self) -> &str { self.name() }
+
+    fn item_kind(&self) -> Self::Kind { self.kind() }
+}
+
+/// Items whose name and kind match the query.
+fn named_in<'a, T: NamedItem>(items: &'a [T], name: &str, kind: &T::Kind) -> Vec<&'a T> {
     items
         .iter()
-        .filter(|item| name_fn(item) == query.name && kind_fn(item) == query.kind)
+        .filter(|item| item.item_name() == name && item.item_kind() == *kind)
         .collect()
 }
 
@@ -48,12 +66,7 @@ pub(super) fn uses_named<'a>(
     name: &str,
     kind: UseKind,
 ) -> Vec<&'a super::UseSite> {
-    filter_named_by_kind(
-        model.uses(),
-        &NamedKind { name, kind },
-        |u| u.name(),
-        super::model::UseSite::kind,
-    )
+    named_in(model.uses(), name, &kind)
 }
 
 pub(super) fn symbols_named<'a>(
@@ -61,12 +74,7 @@ pub(super) fn symbols_named<'a>(
     name: &str,
     kind: DeclarationKind,
 ) -> Vec<&'a super::Symbol> {
-    filter_named_by_kind(
-        model.symbols(),
-        &NamedKind { name, kind },
-        |s| s.name(),
-        super::model::Symbol::kind,
-    )
+    named_in(model.symbols(), name, &kind)
 }
 
 fn relation_symbol_id(model: &super::SemanticModel, name: &str) -> Option<crate::sema::SymbolId> {

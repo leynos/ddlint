@@ -5,7 +5,7 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        ast::{Expr, infix_binding_power},
+        ast::{BinaryOp, Expr, infix_binding_power},
         error_messages::SEMICOLON_OUTSIDE_BLOCK_ERROR,
         reserved_tokens::rejection_for,
     },
@@ -21,6 +21,17 @@ fn is_stray_separator(error: &chumsky::error::Simple<SyntaxKind>) -> bool {
         chumsky::error::SimpleReason::Custom(message)
             if message == SEMICOLON_OUTSIDE_BLOCK_ERROR
     )
+}
+
+/// One infix operator application.
+#[derive(Clone, Copy)]
+struct InfixOperator {
+    /// Token that introduced the operator, which selects the type parse.
+    kind: SyntaxKind,
+    /// Operator variant folded into the tree.
+    op: BinaryOp,
+    /// Binding power for the right-hand operand.
+    r_bp: u8,
 }
 
 impl<I> Pratt<'_, I>
@@ -56,22 +67,35 @@ where
             if l_bp < min_bp {
                 break;
             }
-            let (_, op_span) = self.ts.next_tok()?;
-            let Some(rhs) = (match op_kind {
-                SyntaxKind::T_COLON | SyntaxKind::K_AS => self.parse_type(),
-                _ => self.parse_expr(r_bp),
-            }) else {
-                self.ts
-                    .push_error(op_span, "missing right-hand side for operator");
-                return None;
-            };
-            lhs = Expr::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            };
+            lhs = self.apply_infix_operator(
+                lhs,
+                InfixOperator {
+                    kind: op_kind,
+                    op,
+                    r_bp,
+                },
+            )?;
         }
         Some(lhs)
+    }
+
+    /// Consume one infix operator and fold it into `lhs`.
+    fn apply_infix_operator(&mut self, lhs: Expr, operator: InfixOperator) -> Option<Expr> {
+        let (_, op_span) = self.ts.next_tok()?;
+        let parsed = match operator.kind {
+            SyntaxKind::T_COLON | SyntaxKind::K_AS => self.parse_type(),
+            _ => self.parse_expr(operator.r_bp),
+        };
+        let Some(rhs) = parsed else {
+            self.ts
+                .push_error(op_span, "missing right-hand side for operator");
+            return None;
+        };
+        Some(Expr::Binary {
+            op: operator.op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        })
     }
 
     /// Consume a `;` outside a block item and recover past the item it starts.

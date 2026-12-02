@@ -8,6 +8,7 @@
 mod lint;
 
 use ddlint::linter::rules::correctness::{UnusedRelationRule, UnusedVariableRule};
+use rstest::rstest;
 
 /// Run the `unused-relation` rule on `source`.
 fn run_unused_relation_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
@@ -77,33 +78,25 @@ fn a_multi_rule_statement_reports_the_binder_once() {
     );
 }
 
-#[test]
-fn a_used_binder_is_not_reported() {
-    let source = concat!(
+#[rstest]
+#[case(
+    concat!(
         "input relation A(a: u32)\n",
         "output relation B(a: u32)\n",
         "for (r in A(r)) B(r)\n",
-    );
-    let diagnostics = run_unused_variable_rule(source);
-    assert_eq!(
-        messages(&diagnostics),
-        Vec::<&str>::new(),
-        "a binder used in the insert head should count as used"
-    );
-}
-
-#[test]
-fn a_binder_used_only_in_a_later_rule_of_the_statement_is_used() {
-    let source = concat!(
+    ),
+    "a binder used in the insert head should count as used",
+)]
+#[case(
+    concat!(
         "input relation A(a: u32)\n",
         "output relation B(a: u32)\n",
         "output relation C(a: u32)\n",
         "for (r in A(a)) { B(a); C(r) }\n",
-    );
+    ),
+    "a binder used by any rule of the statement should count as used",
+)]
+fn used_binders_are_not_reported(#[case] source: &str, #[case] expectation: &str) {
     let diagnostics = run_unused_variable_rule(source);
-    assert_eq!(
-        messages(&diagnostics),
-        Vec::<&str>::new(),
-        "a binder used by any rule of the statement should count as used"
-    );
+    assert_eq!(messages(&diagnostics), Vec::<&str>::new(), "{expectation}");
 }

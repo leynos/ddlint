@@ -73,12 +73,11 @@ impl SemanticModelBuilder {
         rule: &SemanticRule,
         statement: &StatementScope,
     ) {
-        let statement_scope = statement.scope;
         let rule_span = rule.source_span();
         let head_span = rule.head_span();
         let rule_scope = self.new_scope(ScopeSpec {
             kind: ScopeKind::Rule,
-            parent: Some(statement_scope),
+            parent: Some(statement.scope),
             origin: ScopeOrigin::SemanticRule {
                 index: rule_index,
                 origin: rule.origin(),
@@ -94,34 +93,55 @@ impl SemanticModelBuilder {
                 origin: SymbolOrigin::SemanticRuleHead,
             },
         );
-        // A head occurrence of a statement binder is a use, not a fresh
-        // declaration: the loop pattern already declared the name. Parse-time
-        // lowering keeps no CST handle for the head, so the remaining head
-        // bindings carry no precise identifier span.
-        let head_context = VariableUseContext::new(rule_scope, 0, &head_span, 0);
-        for binding_name in collect_head_binding_names(rule.head()) {
-            if statement.names.iter().any(|name| name == &binding_name) {
-                self.record_variable_use(&binding_name, head_context);
-                continue;
-            }
-            self.declare_symbol(SymbolSpec {
-                name: binding_name,
-                kind: DeclarationKind::RuleBinding,
-                origin: SymbolOrigin::SemanticRuleHead,
+        self.collect_statement_bound_head(
+            rule,
+            HeadBindingContext {
                 scope: rule_scope,
-                span: head_span.clone(),
-                name_span: None,
-                source_order: self.symbols.len(),
-                visible_from_rule_order: 0,
-            });
-        }
+                span: &head_span,
+                statement_names: &statement.names,
+            },
+        );
         if let Some(location) = rule.location() {
             self.walk_variable_uses(
                 location,
                 VariableUseContext::new(rule_scope, 0, &rule_span, 0),
             );
         }
+        self.collect_rule_terms(rule, rule_scope);
+    }
 
+    /// Declare the head's own bindings and record statement binders as uses.
+    ///
+    /// A head occurrence of a statement binder is a use, not a fresh
+    /// declaration: the loop pattern already declared the name. Parse-time
+    /// lowering keeps no CST handle for the head, so the remaining head
+    /// bindings carry no precise identifier span.
+    fn collect_statement_bound_head(&mut self, rule: &SemanticRule, head: HeadBindingContext<'_>) {
+        let context = VariableUseContext::new(head.scope, 0, head.span, 0);
+        for binding_name in collect_head_binding_names(rule.head()) {
+            if head
+                .statement_names
+                .iter()
+                .any(|name| name == &binding_name)
+            {
+                self.record_variable_use(&binding_name, context);
+                continue;
+            }
+            self.declare_symbol(SymbolSpec {
+                name: binding_name,
+                kind: DeclarationKind::RuleBinding,
+                origin: SymbolOrigin::SemanticRuleHead,
+                scope: head.scope,
+                span: head.span.clone(),
+                name_span: None,
+                source_order: self.symbols.len(),
+                visible_from_rule_order: 0,
+            });
+        }
+    }
+
+    /// Collect every body term of one lowered rule.
+    fn collect_rule_terms(&mut self, rule: &SemanticRule, rule_scope: ScopeId) {
         for (term_index, term) in rule.body().iter().enumerate() {
             let span = term.span();
             let context = VariableUseContext::new(rule_scope, term_index, &span, term_index);
@@ -164,6 +184,17 @@ impl SemanticModelBuilder {
             });
         }
     }
+}
+
+/// Inputs for declaring one rule head's bindings.
+#[derive(Clone, Copy)]
+struct HeadBindingContext<'a> {
+    /// Scope owning the rule's bindings.
+    scope: ScopeId,
+    /// Span covering the head atom.
+    span: &'a Span,
+    /// Names already declared by the statement.
+    statement_names: &'a [String],
 }
 
 /// A statement's scope and the binder names it declares.

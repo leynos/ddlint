@@ -50,43 +50,11 @@ impl StatementParser<'_> {
         let content_start = open + 1;
         let guard_index = find_at_top_level(self.tokens, content_start, close, SyntaxKind::K_IF);
         let binder_in = find_at_top_level(self.tokens, content_start, close, SyntaxKind::K_IN);
-
-        let (binder, atom_start) = match binder_in {
-            Some(in_index) if guard_index.is_none_or(|guard| in_index < guard) => {
-                let name = self.parse_binder(content_start, in_index)?;
-                (Some(name), in_index + 1)
-            }
-            _ => (None, content_start),
-        };
+        let (binder, atom_start) = self.header_binder(content_start, binder_in, guard_index)?;
         let atom_end = guard_index.unwrap_or(close);
-        let atom_span = self
-            .span_of(atom_start, atom_end)
-            .unwrap_or_else(|| self.span_of(open, close + 1).unwrap_or(0..0));
-        if self.header_atom_is_deferred(atom_start, atom_end) {
-            self.report(atom_span, TOP_LEVEL_FOR_ATOM_ERROR);
-            return None;
-        }
-        let before = self.diagnostics.len();
-        let parsed_atom = self.parse_atom_range(atom_start, atom_end);
-        let Some(atom) = parsed_atom.filter(is_atom) else {
-            if self.diagnostics.len() == before {
-                self.report(atom_span, TOP_LEVEL_FOR_ATOM_ERROR);
-            }
-            return None;
-        };
-        if self.diagnostics.len() > before {
-            return None;
-        }
-
-        let (guard, guard_span) = match guard_index {
-            Some(if_index) => {
-                let expr = self.parse_expr_range(if_index + 1, close)?;
-                let span = self.span_of(if_index + 1, close)?;
-                (Some(expr), Some(span))
-            }
-            None => (None, None),
-        };
-
+        let header_span = self.span_of(open, close + 1).unwrap_or(0..0);
+        let (atom, atom_span) = self.header_atom(atom_start, atom_end, header_span)?;
+        let (guard, guard_span) = self.header_guard(guard_index, close)?;
         self.cursor = close;
         self.bump();
         Some(Header {
@@ -96,6 +64,57 @@ impl StatementParser<'_> {
             guard,
             guard_span,
         })
+    }
+
+    /// Determine the binder and where the atom starts.
+    fn header_binder(
+        &mut self,
+        content_start: usize,
+        binder_in: Option<usize>,
+        guard_index: Option<usize>,
+    ) -> Option<(Option<String>, usize)> {
+        match binder_in {
+            Some(in_index) if guard_index.is_none_or(|guard| in_index < guard) => {
+                let name = self.parse_binder(content_start, in_index)?;
+                Some((Some(name), in_index + 1))
+            }
+            _ => Some((None, content_start)),
+        }
+    }
+
+    /// Parse and validate the header atom.
+    fn header_atom(&mut self, start: usize, end: usize, header_span: Span) -> Option<(Expr, Span)> {
+        let atom_span = self.span_of(start, end).unwrap_or(header_span);
+        if self.header_atom_is_deferred(start, end) {
+            self.report(atom_span, TOP_LEVEL_FOR_ATOM_ERROR);
+            return None;
+        }
+        let before = self.diagnostics.len();
+        let parsed_atom = self.parse_atom_range(start, end);
+        let Some(atom) = parsed_atom.filter(is_atom) else {
+            if self.diagnostics.len() == before {
+                self.report(atom_span, TOP_LEVEL_FOR_ATOM_ERROR);
+            }
+            return None;
+        };
+        if self.diagnostics.len() > before {
+            return None;
+        }
+        Some((atom, atom_span))
+    }
+
+    /// Parse the optional guard and its span.
+    fn header_guard(
+        &mut self,
+        guard_index: Option<usize>,
+        close: usize,
+    ) -> Option<(Option<Expr>, Option<Span>)> {
+        let Some(if_index) = guard_index else {
+            return Some((None, None));
+        };
+        let expr = self.parse_expr_range(if_index + 1, close)?;
+        let span = self.span_of(if_index + 1, close)?;
+        Some((Some(expr), Some(span)))
     }
 
     /// Parse and validate the binder tokens before `in`.
@@ -127,26 +146,33 @@ impl StatementParser<'_> {
 
     /// Whether the atom uses bracket-form arguments at its own level.
     fn has_bracket_form(&self, start: usize, end: usize) -> bool {
-        let mut depth = 0usize;
-        for index in start..end {
-            if self.kind_at(index) == Some(SyntaxKind::T_LBRACKET) && depth == 1 {
-                return true;
-            }
-            depth = updated_depth(self.kind_at(index), depth);
-        }
-        false
+        self.find_at_depth_one(start, end, |index| {
+            self.kind_at(index) == Some(SyntaxKind::T_LBRACKET)
+        })
+        .is_some()
     }
 
     /// Whether the atom's argument list holds a named argument.
     fn has_named_argument(&self, start: usize, end: usize) -> bool {
+        self.find_at_depth_one(start, end, |index| self.is_named_argument(index))
+            .is_some()
+    }
+
+    /// First index at depth one that satisfies `matches`.
+    fn find_at_depth_one(
+        &self,
+        start: usize,
+        end: usize,
+        matches: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         let mut depth = 0usize;
         for index in start..end {
-            if depth == 1 && self.is_named_argument(index) {
-                return true;
+            if depth == 1 && matches(index) {
+                return Some(index);
             }
             depth = updated_depth(self.kind_at(index), depth);
         }
-        false
+        None
     }
 
     /// Whether the tokens at `index` are `.name =`.

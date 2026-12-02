@@ -35,17 +35,27 @@ pub(super) fn matching_delimiter(
     end: usize,
 ) -> Option<usize> {
     let mut depth = 0usize;
-    for (index, (kind, _)) in tokens.iter().enumerate().take(end).skip(open) {
-        if opens_delimiter(*kind) {
-            depth += 1;
-        } else if closes_delimiter(*kind) {
-            depth = depth.checked_sub(1)?;
-            if depth == 0 {
-                return Some(index);
-            }
+    for index in open..end {
+        depth = step_depth(tokens, index, depth)?;
+        if depth == 0 {
+            return Some(index);
         }
     }
     None
+}
+
+/// Delimiter depth after the token at `index`, or `None` on an unmatched close.
+fn step_depth(tokens: &[(SyntaxKind, crate::Span)], index: usize, depth: usize) -> Option<usize> {
+    let Some((kind, _)) = tokens.get(index) else {
+        return Some(depth);
+    };
+    if opens_delimiter(*kind) {
+        return Some(depth + 1);
+    }
+    if closes_delimiter(*kind) {
+        return depth.checked_sub(1);
+    }
+    Some(depth)
 }
 
 /// First index in `start..end` holding `wanted` at delimiter depth zero.
@@ -59,33 +69,41 @@ pub(super) fn find_at_top_level(
     end: usize,
     wanted: SyntaxKind,
 ) -> Option<usize> {
+    scan_at_top_level(tokens, start, end, |kind| kind == wanted)
+}
+
+/// Scan `start..end` for a depth-zero token satisfying `matches`.
+fn scan_at_top_level(
+    tokens: &[(SyntaxKind, crate::Span)],
+    start: usize,
+    end: usize,
+    matches: impl Fn(SyntaxKind) -> bool,
+) -> Option<usize> {
     let mut depth = 0usize;
-    for (index, (kind, _)) in tokens.iter().enumerate().take(end).skip(start) {
-        if *kind == wanted && depth == 0 {
+    for index in start..end {
+        let Some((kind, _)) = tokens.get(index) else {
+            break;
+        };
+        if depth == 0 && matches(*kind) {
             return Some(index);
         }
-        if opens_delimiter(*kind) {
-            depth += 1;
+        depth = if opens_delimiter(*kind) {
+            depth + 1
         } else if closes_delimiter(*kind) {
-            depth = depth.saturating_sub(1);
-        }
+            depth.saturating_sub(1)
+        } else {
+            depth
+        };
     }
     None
 }
 
-/// Whether `kind` ends the search for an assignment's `in`.
+/// First index in `start..end` holding `wanted` at depth zero, before a `.`.
 ///
 /// Only a rule terminator moves the following tokens into another
 /// declaration. A `;` inside a statement's own block, a closing `}`, and a
 /// rule's `:-` all belong to the current statement, so the scan continues
-/// past them.
-#[must_use]
-pub(super) const fn ends_statement_scan(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::T_DOT)
-}
-
-/// First index in `start..end` holding `wanted` at depth zero, stopping at a
-/// statement boundary.
+/// past them; a depth-zero `.` bounds the search.
 #[must_use]
 pub(super) fn find_statement_separator(
     tokens: &[(SyntaxKind, crate::Span)],
@@ -93,21 +111,8 @@ pub(super) fn find_statement_separator(
     end: usize,
     wanted: SyntaxKind,
 ) -> Option<usize> {
-    let mut depth = 0usize;
-    for (index, (kind, _)) in tokens.iter().enumerate().take(end).skip(start) {
-        if *kind == wanted && depth == 0 {
-            return Some(index);
-        }
-        if depth == 0 && ends_statement_scan(*kind) {
-            return None;
-        }
-        if opens_delimiter(*kind) {
-            depth += 1;
-        } else if closes_delimiter(*kind) {
-            depth = depth.saturating_sub(1);
-        }
-    }
-    None
+    let bounded_end = find_at_top_level(tokens, start, end, SyntaxKind::T_DOT).unwrap_or(end);
+    find_at_top_level(tokens, start, bounded_end, wanted)
 }
 
 /// First depth-zero `=` in `start..end`.
