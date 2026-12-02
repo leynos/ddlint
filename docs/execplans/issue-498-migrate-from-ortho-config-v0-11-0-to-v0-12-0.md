@@ -688,7 +688,8 @@ set -euo pipefail
 # After changing cli/Cargo.toml to ortho_config = "0.12.0"
 cargo update -p ortho_config -p ortho_config_macros -p ortho_l10n
 cargo tree -p ddlint-cli --invert ortho_config
-if cargo tree -p ddlint 2>&1 | grep -q ortho; then
+root_tree=$(cargo tree -p ddlint)
+if printf '%s\n' "$root_tree" | grep -q ortho; then
   echo "root package unexpectedly depends on an ortho package" >&2
   exit 1
 fi
