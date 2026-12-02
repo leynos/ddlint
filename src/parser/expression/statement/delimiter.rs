@@ -86,6 +86,16 @@ pub(super) struct TokenView<'a> {
     pub(super) src: &'a str,
 }
 
+/// How one scan step finished.
+enum ScanOutcome {
+    /// The wanted token was found at this index.
+    Found(usize),
+    /// The scan reached a boundary without a result.
+    Stop,
+    /// Keep scanning.
+    Continue,
+}
+
 /// Scan `start..end` for a depth-zero token whose step is [`ScanStep::Found`].
 #[must_use]
 pub(super) fn scan_top_level(
@@ -94,28 +104,43 @@ pub(super) fn scan_top_level(
     end: usize,
     mode: ScanMode,
 ) -> Option<usize> {
-    let tokens = view.tokens;
     let mut depth = 0usize;
     for index in start..end {
-        let Some((kind, _)) = tokens.get(index) else {
-            break;
-        };
-        if depth == 0 {
-            match mode_step(mode, view, index, *kind) {
-                ScanStep::Found => return Some(index),
-                ScanStep::Stop => return None,
-                ScanStep::Continue => {}
+        match scan_one(view, index, depth, mode) {
+            ScanOutcome::Found(found) => return Some(found),
+            ScanOutcome::Stop => return None,
+            ScanOutcome::Continue => {
+                depth = updated_depth(view.tokens.get(index).map(|(kind, _)| *kind), depth);
             }
         }
-        depth = if opens_delimiter(*kind) {
-            depth + 1
-        } else if closes_delimiter(*kind) {
-            depth.saturating_sub(1)
-        } else {
-            depth
-        };
     }
     None
+}
+
+/// Process one token of a depth-zero scan.
+fn scan_one(view: TokenView<'_>, index: usize, depth: usize, mode: ScanMode) -> ScanOutcome {
+    if depth != 0 {
+        return ScanOutcome::Continue;
+    }
+    let Some((kind, _)) = view.tokens.get(index) else {
+        return ScanOutcome::Stop;
+    };
+    match mode_step(mode, view, index, *kind) {
+        ScanStep::Found => ScanOutcome::Found(index),
+        ScanStep::Stop => ScanOutcome::Stop,
+        ScanStep::Continue => ScanOutcome::Continue,
+    }
+}
+
+/// Bracket depth after `kind`.
+fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
+    if kind.is_some_and(opens_delimiter) {
+        return depth + 1;
+    }
+    if kind.is_some_and(closes_delimiter) {
+        return depth.saturating_sub(1);
+    }
+    depth
 }
 
 /// Classify one depth-zero token for `mode`.

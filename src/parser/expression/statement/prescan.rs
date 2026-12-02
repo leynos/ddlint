@@ -116,13 +116,7 @@ impl PreScan<'_> {
 
     /// Track bracket depth so a nested `for` is not a top-level statement.
     const fn track_depth(&mut self, kind: SyntaxKind) {
-        match kind {
-            SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET => self.depth += 1,
-            SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET => {
-                self.depth = self.depth.saturating_sub(1);
-            }
-            _ => {}
-        }
+        self.depth = depth_after(kind, self.depth);
     }
 }
 
@@ -135,34 +129,57 @@ const fn begins_statement(depth: usize, boundary: bool) -> bool { depth == 0 && 
 /// rule-body `for` on its own line is therefore not a top-level statement,
 /// even though it is at delimiter depth zero and at a line start.
 fn inside_open_rule(tokens: &[(SyntaxKind, Span)], index: usize) -> bool {
-    let mut depth = 0usize;
-    let mut open_rule = false;
+    let mut state = OpenRule::default();
     for cursor in 0..index {
-        let Some((kind, _)) = tokens.get(cursor) else {
-            break;
-        };
-        if depth == 0 {
-            if *kind == SyntaxKind::T_DOT {
-                open_rule = false;
-            } else if *kind == SyntaxKind::T_IMPLIES {
-                open_rule = true;
-            }
-        }
-        depth = if matches!(
-            kind,
-            SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET
-        ) {
-            depth + 1
-        } else if matches!(
-            kind,
-            SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET
-        ) {
-            depth.saturating_sub(1)
-        } else {
-            depth
-        };
+        state.observe(tokens.get(cursor));
     }
-    open_rule
+    state.open
+}
+
+/// Whether a rule is open, tracked while walking forwards.
+#[derive(Default)]
+struct OpenRule {
+    depth: usize,
+    open: bool,
+}
+
+impl OpenRule {
+    /// Update the state from one token.
+    fn observe(&mut self, token: Option<&(SyntaxKind, Span)>) {
+        let Some((kind, _)) = token else {
+            return;
+        };
+        if self.depth == 0 {
+            self.update(*kind);
+        }
+        self.depth = depth_after(*kind, self.depth);
+    }
+
+    /// Open on a rule's `:-` and close at its `.`.
+    fn update(&mut self, kind: SyntaxKind) {
+        if kind == SyntaxKind::T_IMPLIES {
+            self.open = true;
+        } else if kind == SyntaxKind::T_DOT {
+            self.open = false;
+        }
+    }
+}
+
+/// Bracket depth after `kind`.
+const fn depth_after(kind: SyntaxKind, depth: usize) -> usize {
+    if matches!(
+        kind,
+        SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET
+    ) {
+        return depth + 1;
+    }
+    if matches!(
+        kind,
+        SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET
+    ) {
+        return depth.saturating_sub(1);
+    }
+    depth
 }
 
 /// Significant (non-trivia) tokens, in source order.

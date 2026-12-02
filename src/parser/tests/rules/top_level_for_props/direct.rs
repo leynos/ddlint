@@ -133,14 +133,12 @@ fn to_match(stmt: &GenStmt) -> Statement {
 
 /// Parse a vocabulary atom, condition, value, or location into an expression.
 fn expr(source: &str) -> crate::parser::ast::Expr {
-    parse_expression(source)
-        .unwrap_or_else(|errors| panic!("vocabulary source {source:?} should parse: {errors:?}"))
+    parse_expression(source).expect("vocabulary source should parse")
 }
 
 /// Parse a vocabulary pattern.
 fn pattern(source: &str) -> Pattern {
-    parse_pattern(source)
-        .unwrap_or_else(|errors| panic!("vocabulary pattern {source:?} should parse: {errors:?}"))
+    parse_pattern(source).expect("vocabulary pattern should parse")
 }
 
 /// Lower a generated tree directly and render the rules.
