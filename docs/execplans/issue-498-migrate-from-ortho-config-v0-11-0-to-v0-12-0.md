@@ -674,6 +674,7 @@ Then import and verify the documentation. `sha256sum -c` exits non-zero on a
 mismatch, so byte preservation is enforced rather than merely printed:
 
 ```sh
+set -euo pipefail
 make fmt
 sha256sum -c - <<'EOF'
 cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf  docs/ortho-config-users-guide.md
