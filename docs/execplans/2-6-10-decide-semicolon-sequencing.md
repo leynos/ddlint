@@ -706,9 +706,11 @@ Lessons and deviations, recorded for the next reader:
 - After a dangling `else`, the rest of its branch is not re-reported, so the
   diagnostic count stays at one.
 
-Remaining work outside this plan: register item 23 (operator table, roadmap
-2.6.16) and item 24 (`group_by` extraction, roadmap 2.6.17) are scheduled; the
-double-declaration check for `for (a in A(a))` is roadmap item 4.1.5.
+Remaining work outside this plan: the recommended Verus proof of the four
+lowering lemmas is tracked as roadmap item 3.3.7, bridged through item 3.3.6;
+register item 23 (operator table, roadmap 2.6.16) and item 24 (`group_by`
+extraction, roadmap 2.6.17) are scheduled; the double-declaration check for
+`for (a in A(a))` is roadmap item 4.1.5.
 
 ## Context and orientation
 

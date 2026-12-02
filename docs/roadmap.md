@@ -432,6 +432,12 @@ implementations.
   specification, add the pinned Verus toolchain and the `make verus` proof
   lane, and bridge the proved and production kernel texts. Requires 3.3.5. See
   docs/execplans/2-6-8-decide-brace-group-extension-policy.md Appendix A.
+- [ ] 3.3.7. Prove the top-level `for` statement-lowering kernel (`L-LOWER`,
+  `L-COUNT`, `L-PREFIX`, and `L-EXCL`) in Verus against the declarative
+  path-enumeration specification, bridging through the lane added by 3.3.6 once
+  the lowering kernel is reshaped as an index arena. Requires 3.3.6. See
+  docs/ddlint-design.md §2.6 and
+  docs/execplans/2-6-10-decide-semicolon-sequencing.md.
 
 ## 4. Lint rule implementation
 
