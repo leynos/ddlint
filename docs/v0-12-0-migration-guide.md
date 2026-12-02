@@ -308,8 +308,8 @@ Rust code that builds metadata directly has these source changes:
 
 The [cargo-orthohelp API guide](cargo-orthohelp-api-guide.md) shows how to
 build agent context and run the structured-output rule. The
-[profile metadata example](ortho-config-users-guide.md#keep-profile-values-out-of-generated-documentation)
-shows how to attach a public list of profile names.
+[profile metadata example](ortho-config-users-guide.md#advertise-profile-support)
+shows how profile support is advertised in agent context.
 
 ## Update roff helper calls
 

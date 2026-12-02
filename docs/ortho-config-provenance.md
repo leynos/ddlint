@@ -39,8 +39,9 @@ the upstream repository before import.
 
 - `docs/v0-12-0-migration-guide.md` preserves the imported v0.12.0 migration
   sections and headings while pointing every user-guide reference at
-  `docs/ortho-config-users-guide.md`. Its SHA-256 checksum is
-  `ba4ae5ab7e1cb6d588e8698b15a232d7006aaaae3ae2a3cdb89b27bf30777623`. This is
+  `docs/ortho-config-users-guide.md`; the profile metadata example links to the
+  advertised profile-support section it describes. Its SHA-256 checksum is
+  `8c236087a860c466a8682d4ccb01683367d6387d1c690b89d466bd402976142c`. This is
   separate from the byte-preserved source checksum.
 - `docs/v0-10-0-migration-guide.md` preserves the imported v0.10.0 migration
   sections and headings while pointing every user-guide reference at the

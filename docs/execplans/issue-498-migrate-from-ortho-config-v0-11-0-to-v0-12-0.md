@@ -44,11 +44,12 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   environment usage is the established `Command::env_clear`/`Command::env`
   isolation in `cli/tests`.
 - Do not suppress lints, add blanket allowances, bypass `build-limits-rustc`,
-  merge the pull request, or publish a release. The maintainer owns merge and
-  release; the final task instruction authorises an equilibrium merge by this
-  session, and that instruction is recorded in the decision log.
-- Every file touched must remain below 400 lines and begin with a `//!` or
-  documentation-appropriate header; no file may gain a lint-silencing attribute.
+  or publish a release. The final task instruction authorizes an equilibrium
+  merge by this session, and that instruction is recorded in the decision log.
+- Every code file touched must remain below 400 lines and begin with a `//!`
+  or a documentation-appropriate header; no file may gain a lint-silencing
+  attribute. ExecPlan files and byte-preserved imported guides are exempt from
+  the code file-size limit, as stated in the change budgets.
 
 ## Tolerances (exception triggers)
 
@@ -143,6 +144,13 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   design, developer guidance, roadmap, and ADRs 0008/0009. `make fmt`,
   `make check-fmt`, `make markdownlint` (including spelling), and `make nixie`
   pass; all four imported checksums are unchanged after formatting.
+- [x] (2026-12-02 12:52Z) CodeRabbit reviewed commit `8991f507` and reported
+  nine minor findings. Eight are fixed in the follow-up documentation commit:
+  the ExecPlan's file-size and `pipefail` guidance, the contents wording and
+  ADR index entry, Oxford spelling, the ADR-0008 inheritance-limit exception,
+  the v0.12.0 wrapper's profile-metadata link, and the v0.11.0 bridge-cache
+  anchor. The ninth finding, that ADR-0009 describes v0.12.0 before the
+  manifest resolves it, is resolved by the dependency bump in EP-M2.
 - [ ] Bump the dependency, regenerate the lockfile, add migration regression
   tests, and make focused tests pass.
 - [ ] Run the full sequential gates, CodeRabbit review, push, create the draft
@@ -200,7 +208,7 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   not use them, and ADR 0008 records that profiles and localization are not
   offered. Section applicability is recorded in the matrix below.
 - Decision: treat the task instruction "merge the PR once it reaches
-  equilibrium" as explicit authorisation to merge this session's pull request
+  equilibrium" as explicit authorization to merge this session's pull request
   after deterministic gates, required reviews, and readiness checks pass. The
   maintainer remains responsible for release. Date/Author: 2026-12-02, this
   session.
@@ -567,6 +575,7 @@ From the repository root, first run the baseline gate with a branch-specific
 log:
 
 ```sh
+set -o pipefail
 make test 2>&1 | tee /tmp/test-$(basename "$PWD")-issue-498-baseline.out
 ```
 
@@ -596,6 +605,7 @@ cargo metadata --format-version 1 --locked \
 Run focused tests during development:
 
 ```sh
+set -o pipefail
 cargo test -p ddlint-cli --all-targets --all-features \
   2>&1 | tee /tmp/test-$(basename "$PWD")-issue-498-cli.out
 ```
@@ -661,3 +671,8 @@ targets, and the passing documentation gates. Added discoveries that the
 repository had not documented the earlier v0.11.0 requirement bump and that the
 imported v0.12.0 guides need no formatting edits. Remaining work is the
 dependency migration, focused regression tests, full gates, and delivery.
+
+Revision 3 (2026-12-02): recorded the first CodeRabbit review and the eight
+documentation fixes it prompted. The ninth finding is an expected
+documentation-ahead-of-manifest state that the EP-M2 dependency bump resolves;
+the reviewer will see the manifest change on the next pass.

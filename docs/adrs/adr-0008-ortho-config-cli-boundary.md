@@ -153,4 +153,6 @@ implemented.
   v0.10.0, through the intervening v0.11.0 requirement bump that did not update
   this record, to v0.12.0. The application/library boundary, namespaces,
   discovery policy, and user-visible configuration contract recorded above are
-  unchanged. See [ADR-0009](adr-0009-ortho-config-v0-12-0-migration.md).
+  unchanged, except that an `extends` chain naming more than 64 files is now
+  rejected instead of being walked without a bound. See
+  [ADR-0009](adr-0009-ortho-config-v0-12-0-migration.md).

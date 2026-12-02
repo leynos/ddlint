@@ -34,10 +34,11 @@
   Compatibility wrapper for the byte-preserved v0.12.0 migration guide.
 - [OrthoConfig v0.10.0 user's guide
   (historical)](./ortho-config-v0-10-0-users-guide.md): Retained byte-preserved
-  guide from the previous dependency release.
+  guide from the last fully documented release; the intervening v0.11.0
+  requirement bump did not update the guides.
 - [OrthoConfig v0.10.0 migration guide
   (historical)](./v0-10-0-migration-guide.md): Retained compatibility wrapper
-  from the previous dependency release.
+  from the last fully documented release.
 
 ## Parser and linter references
 
@@ -88,6 +89,9 @@
 - [Architectural decision record 0008: OrthoConfig CLI
   boundary][ortho-config-cli-adr]: Decision record for the application-owned
   configuration layer and library boundary.
+- [Architectural decision record 0009: OrthoConfig v0.12.0
+  migration](./adrs/adr-0009-ortho-config-v0-12-0-migration.md): Decision
+  record for the dependency migration and the preserved configuration contract.
 - [Architectural decision record 005: fixture expansion lint
   helper](./adrs/adr-0005-fixture-expansion-lint-helper.md): Decision record
   for the `fixture-lints` proc-macro boundary and its `unused_braces`
