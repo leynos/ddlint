@@ -44,6 +44,9 @@
   (byte-preserved)](./ortho-config-v0-12-0-migration-guide.md): Imported
   source; use the compatibility wrapper above for locally resolved user-guide
   links.
+- [OrthoConfig v0.12.0 import notes](./ortho-config-v0-12-0-import-notes.md):
+  Corrections and upstream routes for relative links and examples in the
+  byte-preserved guides.
 - [OrthoConfig v0.10.0 user's guide
   (historical)](./ortho-config-v0-10-0-users-guide.md): Retained byte-preserved
   guide from the last fully documented release; the intervening v0.11.0

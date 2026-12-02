@@ -72,6 +72,9 @@ upstream commit.
   resolve the remaining v0.10.0-era links. The v0.12.0 guide reuses the
   cargo-orthohelp pages and the `ortho_l10n` and example targets.
 
+Reader-facing corrections for imported relative links and examples are in
+[the v0.12.0 import notes](./ortho-config-v0-12-0-import-notes.md).
+
 ## Known relative-link collision
 
 The imported v0.12.0 user's guide links to
