@@ -670,13 +670,17 @@ set -o pipefail
 make test 2>&1 | tee /tmp/test-$(basename "$PWD")-issue-498-baseline.out
 ```
 
-Then import and verify the documentation:
+Then import and verify the documentation. `sha256sum -c` exits non-zero on a
+mismatch, so byte preservation is enforced rather than merely printed:
 
 ```sh
-sha256sum docs/ortho-config-users-guide.md \
-  docs/ortho-config-v0-12-0-migration-guide.md \
-  docs/ortho-config-v0-10-0-users-guide.md
 make fmt
+sha256sum -c - <<'EOF'
+cf9bfb6f8d1b51a6153cca43d1c3b11d1ce9078a62e1163e7d889772bd5e7eaf  docs/ortho-config-users-guide.md
+1df1d8a62835f0208af65ea88121fb4c6a8a2c174bfe1e8a679077a9d77447e1  docs/ortho-config-v0-12-0-migration-guide.md
+84d1c97b77024224dc9220a12d4b749205d9bb2db54849185da21c969dda5575  docs/ortho-config-v0-10-0-users-guide.md
+b5331aa6cfcc07b3dcd188c620db98d0a1a1f13b0c8ef96d88913d701bca25bf  docs/ortho-config-v0-10-0-migration-guide.md
+EOF
 make check-fmt
 make markdownlint
 make nixie
@@ -687,7 +691,9 @@ Then migrate dependencies with targeted updates:
 ```sh
 set -euo pipefail
 # After changing cli/Cargo.toml to ortho_config = "0.12.0"
-cargo update -p ortho_config -p ortho_config_macros -p ortho_l10n
+cargo update -p ortho_config --precise 0.12.0
+cargo update -p ortho_config_macros --precise 0.12.0
+cargo update -p ortho_l10n --precise 0.12.0
 cargo tree -p ddlint-cli --invert ortho_config
 root_tree=$(cargo tree -p ddlint)
 if printf '%s\n' "$root_tree" | grep -q ortho; then
@@ -695,8 +701,16 @@ if printf '%s\n' "$root_tree" | grep -q ortho; then
   exit 1
 fi
 echo "root package has no ortho package"
-cargo metadata --format-version 1 --locked \
-  | jq -r '.packages[] | select(.name|startswith("ortho")) | "\(.name) \(.version)"'
+metadata=$(cargo metadata --format-version 1 --locked)
+for crate in ortho_config ortho_config_macros ortho_l10n; do
+  version=$(printf '%s' "$metadata" \
+    | jq -r --arg name "$crate" \
+      '.packages[] | select(.name == $name) | .version')
+  if [ "$version" != "0.12.0" ]; then
+    echo "$crate resolved $version, expected 0.12.0" >&2
+    exit 1
+  fi
+done
 ```
 
 Run focused tests during development:

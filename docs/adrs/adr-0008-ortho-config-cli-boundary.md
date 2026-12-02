@@ -154,5 +154,6 @@ implemented.
   this record, to v0.12.0. The application/library boundary, namespaces,
   discovery policy, and user-visible configuration contract recorded above are
   unchanged, except that an `extends` chain naming more than 64 files is now
-  rejected instead of being walked without a bound. See
-  [ADR-0009](adr-0009-ortho-config-v0-12-0-migration.md).
+  rejected instead of being walked without a bound, and on Windows a
+  drive-relative `extends` value is rejected instead of being resolved against
+  process state. See [ADR-0009](adr-0009-ortho-config-v0-12-0-migration.md).
