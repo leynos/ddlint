@@ -130,6 +130,9 @@ pub(super) fn rule_statement(
             .boxed();
 
         let expr_token = choice((
+            // A scoped name such as `y.f` is one term; the generic token loop
+            // below stops at every dot, so consume the whole name first.
+            atom_stmt.clone(),
             balanced_block(SyntaxKind::T_LPAREN, SyntaxKind::T_RPAREN),
             balanced_block(SyntaxKind::T_LBRACE, SyntaxKind::T_RBRACE),
             balanced_block(SyntaxKind::T_LBRACKET, SyntaxKind::T_RBRACKET),

@@ -156,6 +156,46 @@ struct RuleFields {
     head_text: "C(a)",
     term_texts: &["A(a)"],
 })]
+#[case(RuleFields {
+    src: "for (A(a)) if (c(a)) B(a) else C(a)",
+    rule_index: 0,
+    statement_index: 0,
+    source_text: "for (A(a)) if (c(a)) B(a) else C(a)",
+    head_text: "B(a)",
+    term_texts: &["A(a)", "c(a)"],
+})]
+#[case(RuleFields {
+    src: "for (A(a)) if (c(a)) B(a) else C(a)",
+    rule_index: 1,
+    statement_index: 0,
+    source_text: "for (A(a)) if (c(a)) B(a) else C(a)",
+    head_text: "C(a)",
+    term_texts: &["A(a)", "c(a)"],
+})]
+#[case(RuleFields {
+    src: "for (A(a)) match (a) { 1 -> B(a), _ -> C(a) }",
+    rule_index: 0,
+    statement_index: 0,
+    source_text: "for (A(a)) match (a) { 1 -> B(a), _ -> C(a) }",
+    head_text: "B(a)",
+    term_texts: &["A(a)", "a"],
+})]
+#[case(RuleFields {
+    src: "for (A(a)) match (a) { 1 -> B(a), _ -> C(a) }",
+    rule_index: 1,
+    statement_index: 0,
+    source_text: "for (A(a)) match (a) { 1 -> B(a), _ -> C(a) }",
+    head_text: "C(a)",
+    term_texts: &["A(a)", "a"],
+})]
+#[case(RuleFields {
+    src: "for (A(a)) x = f(a) in B(x)",
+    rule_index: 0,
+    statement_index: 0,
+    source_text: "for (A(a)) x = f(a) in B(x)",
+    head_text: "B(x)",
+    term_texts: &["A(a)", "x = f(a)"],
+})]
 fn semantic_rule_fields_are_pinned(#[case] case: RuleFields) {
     let parsed = parse_ok(case.src);
     let span_text = |span: &crate::Span| {

@@ -192,21 +192,49 @@ fn a_rule_body_for_on_its_own_line_is_not_a_statement() {
     );
 }
 
-#[test]
-fn an_access_dot_does_not_close_a_rule_body() {
-    // The only depth-zero dot after the nested `for` is a field access, so the
-    // rule stays open and the `for` is part of its body rather than a
-    // statement.
-    let src = "R(x) :- S(xs),\nfor (y in xs) { y.f }.\n";
-    let parsed = parse_ok(src);
+/// Where an access dot sits relative to a rule-body `for`.
+#[derive(Clone, Copy)]
+enum AccessDot {
+    /// A dot inside the loop body, after the `for`.
+    InsideLoop,
+    /// A dot on a body term before the line-start `for`.
+    BeforeLoop,
+}
+
+impl AccessDot {
+    /// Source text exercising this position.
+    const fn source(self) -> &'static str {
+        match self {
+            Self::InsideLoop => "R(x) :- S(xs),\nfor (y in xs) { y.f }.\n",
+            Self::BeforeLoop => "R(x) :- S(xs), y.f,\nfor (y in xs) { y.g }.\n",
+        }
+    }
+
+    /// Description used in assertion messages.
+    const fn description(self) -> &'static str {
+        match self {
+            Self::InsideLoop => "a dot inside the loop body",
+            Self::BeforeLoop => "a dot before the loop",
+        }
+    }
+}
+
+#[rstest]
+#[case(AccessDot::InsideLoop)]
+#[case(AccessDot::BeforeLoop)]
+fn a_rule_body_for_survives_an_access_dot(#[case] case: AccessDot) {
+    // An access dot, in the loop body or on a body term before the loop, must
+    // not end the rule or turn the `for` into a top-level statement.
+    let parsed = parse_ok(case.source());
+    let context = case.description();
     assert_eq!(
         parsed.root().rules().len(),
         1,
-        "the statement should be part of the rule, not scanned around it"
+        "the statement should be part of the rule with {context}"
     );
     assert!(
         parsed.semantic_rules().is_empty(),
-        "a rule-body for must not lower as a top-level statement, got {:?}",
+        "a rule-body for must not lower as a top-level statement with {context}, got {:?}",
         parsed.semantic_rules()
     );
 }
