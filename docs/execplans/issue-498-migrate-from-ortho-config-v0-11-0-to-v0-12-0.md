@@ -8,13 +8,16 @@ Status: IN PROGRESS
 ## Purpose / big picture
 
 Upgrade the `ddlint-cli` application boundary from the published `ortho_config`
-v0.11.0 release to the published v0.12.0 release without changing what users
-observe: the configuration precedence, discovery, environment namespace, error
-diagnostics, and placeholder binary contract must remain intact. The migration
-imports the v0.12.0 user's guide and migration guide byte-for-byte, records
-their provenance, exercises every applicable breaking change against the
-application's real configuration loader, and leaves the reusable `ddlint`
-library free of OrthoConfig.
+v0.11.0 release to the published v0.12.0 release. The configuration precedence,
+discovery order, environment namespace, explicit-selector policy, error
+diagnostics, and placeholder binary contract are preserved. v0.12.0 adds two
+observable exceptions: an `extends` chain naming more than 64 files is rejected
+instead of being walked without a bound, and an environment parent set both as
+a scalar and as an object is rejected instead of being resolved by enumeration
+order. The migration imports the v0.12.0 user's guide and migration guide
+byte-for-byte, records their provenance, exercises every applicable breaking
+change against the application's real configuration loader, and leaves the
+reusable `ddlint` library free of OrthoConfig.
 
 Success is observable: `cargo tree` resolves exactly one OrthoConfig version at
 0.12.0 in the CLI package; focused migration tests cover nested environment
@@ -212,8 +215,10 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   already in the graph. Impact: no unrelated transitive churn enters the pull
   request.
 - Observation: all six new regression tests passed on their first run. Impact:
-  the used v0.12.0 behaviours match the imported guide; each test would reject
-  the v0.11.0-like implementation described in the verification plan.
+  the used v0.12.0 behaviours match the imported guide. The conflict, null,
+  invalid-selector, and sibling-merge tests reject the silent-merge or fallback
+  implementations described in the verification plan; the 64-file chain test is
+  a boundary control that also passed before the upgrade.
 
 ## Decision log
 

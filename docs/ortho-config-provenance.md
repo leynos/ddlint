@@ -71,3 +71,14 @@ upstream commit.
   `docs/cargo-orthohelp-design.md`, and `docs/cargo-orthohelp-api-guide.md`
   resolve the remaining v0.10.0-era links. The v0.12.0 guide reuses the
   cargo-orthohelp pages and the `ortho_l10n` and example targets.
+
+## Known relative-link collision
+
+The imported v0.12.0 user's guide links
+`developers-guide.md#development-build-standard` from its source-checkout
+prerequisites paragraph. In this repository that relative path resolves to the
+ddlint developer's guide, not OrthoConfig's guide, and no matching heading
+exists. The imported bytes remain unchanged, so the collision is recorded as a
+known provenance exception. OrthoConfig's source-checkout prerequisites are
+available at the immutable upstream target:
+<https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard>.
