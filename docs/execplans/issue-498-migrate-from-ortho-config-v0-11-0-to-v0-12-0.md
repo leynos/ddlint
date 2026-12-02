@@ -684,10 +684,15 @@ make nixie
 Then migrate dependencies with targeted updates:
 
 ```sh
+set -euo pipefail
 # After changing cli/Cargo.toml to ortho_config = "0.12.0"
 cargo update -p ortho_config -p ortho_config_macros -p ortho_l10n
 cargo tree -p ddlint-cli --invert ortho_config
-cargo tree -p ddlint | grep ortho_config && echo unexpected
+if cargo tree -p ddlint 2>&1 | grep -q ortho; then
+  echo "root package unexpectedly depends on an ortho package" >&2
+  exit 1
+fi
+echo "root package has no ortho package"
 cargo metadata --format-version 1 --locked \
   | jq -r '.packages[] | select(.name|startswith("ortho")) | "\(.name) \(.version)"'
 ```

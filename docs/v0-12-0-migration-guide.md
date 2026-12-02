@@ -284,8 +284,9 @@ because discovery reads the parsed argument unconditionally.
 A chain that names more than `MAX_EXTENDS_DEPTH` files fails with a message
 beginning `extends chain exceeds the maximum depth of 64 files:`.
 
-The prefix is followed by the admitted chain, rendered as absolute paths joined
-by ` -> `, ending at the file the loader refused to admit.
+The prefix is followed by the chain resolved so far, rendered as absolute paths
+joined by ` -> `, and then by the path the loader refused to admit. The refused
+path is therefore never part of the admitted chain.
 
 **Fix:** flatten the chain so that no single chain names more than 64 files. If
 the files form a loop rather than a long chain, break the loop; a repeat among

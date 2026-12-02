@@ -41,7 +41,7 @@ the upstream repository before import.
   sections and headings while pointing every user-guide reference at
   `docs/ortho-config-users-guide.md`; the profile metadata example links to the
   advertised profile-support section it describes. Its SHA-256 checksum is
-  `9328d8d2095e5272c0a619469da2a981a10f2f59bbfea6cef705bedd5bb1ef3c`. This is
+  `ff240c4789c9ec3f84c84598234c741e34f4fe1bf55bf4e407c65eccd6903644`. This is
   separate from the byte-preserved source checksum.
 - `docs/v0-10-0-migration-guide.md` preserves the imported v0.10.0 migration
   sections and headings while pointing every user-guide reference at the
@@ -74,14 +74,24 @@ upstream commit.
 
 ## Known relative-link collision
 
-The imported v0.12.0 user's guide links
-`developers-guide.md#development-build-standard` from its source-checkout
-prerequisites paragraph. In this repository that relative path resolves to the
-ddlint developer's guide, not OrthoConfig's guide, and no matching heading
-exists. The imported bytes remain unchanged, so the collision is recorded as a
-known provenance exception. OrthoConfig's source-checkout prerequisites are
-available at the immutable upstream target:
-<https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard>.
+The imported v0.12.0 user's guide links to
+`developers-guide.md#development-build-standard` and
+`developers-guide.md#the-manual-requirement-schema-contract`. In this
+repository that relative path resolves to the ddlint developer's guide, not
+OrthoConfig's guide, and neither heading exists here. The imported bytes remain
+unchanged, so the collisions are recorded as known provenance exceptions. The
+corresponding OrthoConfig sections are available at the immutable upstream
+targets:
+
+- <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard>
+- <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#the-manual-requirement-schema-contract>
+
+The guide also links `../CHANGELOG.md` and `../README.md`, which resolve to
+this repository's changelog and README. The upstream release notes and project
+README are available at the immutable targets:
+
+- <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/CHANGELOG.md>
+- <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/README.md>
 
 The byte-preserved v0.12.0 migration guide keeps upstream-relative
 `users-guide.md` links. Readers who open that file directly should use
