@@ -99,7 +99,8 @@ example, `DDLINT_CMDS__LINT__FORMAT=json` sets the lint format, while
 file. Sibling variables under one parent merge, so the format and rule
 variables can be supplied together. Setting a parent path both as a scalar and
 as a nested object is an error. An unset or empty `DDLINT_CONFIG_PATH` selects
-nothing and leaves automatic discovery in effect.
+nothing; automatic discovery remains in effect only when no `--config` or `-c`
+selector is supplied.
 
 The ignore-pattern setting is a list in TOML. Its environment value must be a
 JSON array of strings, for example

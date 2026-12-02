@@ -41,7 +41,7 @@ the upstream repository before import.
   sections and headings while pointing every user-guide reference at
   `docs/ortho-config-users-guide.md`; the profile metadata example links to the
   advertised profile-support section it describes. Its SHA-256 checksum is
-  `ff240c4789c9ec3f84c84598234c741e34f4fe1bf55bf4e407c65eccd6903644`. This is
+  `78b0a78593b6462cc625bb303eac418170771abe4cdd2c549bef2324cad58212`. This is
   separate from the byte-preserved source checksum.
 - `docs/v0-10-0-migration-guide.md` preserves the imported v0.10.0 migration
   sections and headings while pointing every user-guide reference at the
@@ -78,10 +78,11 @@ The imported v0.12.0 user's guide links to
 `developers-guide.md#development-build-standard` and
 `developers-guide.md#the-manual-requirement-schema-contract`. In this
 repository that relative path resolves to the ddlint developer's guide, not
-OrthoConfig's guide, and neither heading exists here. The imported bytes remain
-unchanged, so the collisions are recorded as known provenance exceptions. The
-corresponding OrthoConfig sections are available at the immutable upstream
-targets:
+OrthoConfig's guide. The imported bytes remain unchanged; this repository
+provides local routing sections at both anchors in `docs/developers-guide.md`
+that link to the upstream contracts. The collisions are recorded as known
+provenance exceptions, and the corresponding OrthoConfig sections are available
+at the immutable upstream targets:
 
 - <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard>
 - <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#the-manual-requirement-schema-contract>

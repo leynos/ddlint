@@ -17,7 +17,7 @@ before upgrading.
 | Wraps a typed subcommand loader in a generic helper              | Required if called | [Update subcommand bounds](#update-subcommand-bounds)                                        |
 | Selects a configuration file explicitly                          | Review if enabled  | [Check explicit configuration selectors](#check-explicit-configuration-selectors)            |
 | Pins a working directory or supplies Windows paths               | Review if enabled  | [Review Windows path shapes](#4-review-windows-path-shapes-on-an-injected-working-directory) |
-| Loads a deeply nested chain of configuration files               | Optional           | [Check the inheritance limit](#5-optionally-check-very-deep-extends-chains)                  |
+| Loads a deeply nested chain of configuration files               | Review if enabled  | [Check the inheritance limit](#5-optionally-check-very-deep-extends-chains)                  |
 | Declares options inside the nested `cli(...)` group              | Required if called | [Correct nested CLI keys](#6-correct-nested-cli-keys-and-review-cli-spellings)               |
 | Builds documentation or agent metadata with Rust struct literals | Required if called | [Update metadata construction](#update-metadata-construction)                                |
 | Calls the roff escaping helpers directly                         | Required if called | [Update roff helper calls](#update-roff-helper-calls)                                        |
@@ -25,6 +25,10 @@ before upgrading.
 | Wants more precise metadata or different localized output        | Optional           | [Adopt new capabilities](#adopt-new-capabilities)                                            |
 
 _Table 1: Upgrade checks by application behaviour._
+
+An application that already loads a chain longer than 64 files must shorten it;
+for that configuration the depth limit is a required change, not an optional
+check.
 
 ## Update dependencies
 

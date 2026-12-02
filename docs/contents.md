@@ -30,14 +30,14 @@
 
 - [OrthoConfig user's guide, v0.12.0](./ortho-config-users-guide.md): Imported
   application guide for the exact dependency version used by the planned CLI.
-  The byte-preserved guide's `developers-guide.md` links resolve to this
-  repository's developer's guide; OrthoConfig's source-checkout prerequisites
-  are at [the upstream guide][ortho-config-source-checkout-guide], and its
-  manual requirement-schema contract is at
-  [the upstream contract][ortho-config-requirement-schema-guide]. Links to
-  `../CHANGELOG.md` and `../README.md` resolve to this repository's files;
-  OrthoConfig's are at [the upstream changelog][ortho-config-changelog] and
-  [the upstream README][ortho-config-readme].
+  The byte-preserved guide's `developers-guide.md` links resolve to local
+  routing sections in this repository's developer's guide; those sections link
+  to OrthoConfig's
+  [source-checkout prerequisites][ortho-config-source-checkout-guide] and
+  [manual requirement-schema contract][ortho-config-requirement-schema-guide].
+  Links to `../CHANGELOG.md` and `../README.md` resolve to this repository's
+  files; OrthoConfig's are at [the upstream changelog][ortho-config-changelog]
+  and [the upstream README][ortho-config-readme].
 - [OrthoConfig v0.12.0 migration guide][ortho-config-migration-guide]:
   Compatibility wrapper for the byte-preserved v0.12.0 migration guide.
 - [OrthoConfig v0.12.0 migration guide

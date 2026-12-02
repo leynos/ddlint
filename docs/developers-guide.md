@@ -201,6 +201,15 @@ non-empty explicit selector fail closed even when an automatic candidate loads,
 and the application's declaration states that exclusive-and-required contract
 explicitly. Automatic discovery keeps the first-wins order.
 
+### The manual requirement-schema contract
+
+The imported OrthoConfig v0.12.0 user's guide links here when implementing
+`RequiredConfigSchema` by hand. This repository does not define that trait. The
+upstream contract is in OrthoConfig's developer's guide at the immutable
+[v0.12.0 requirement-schema contract][ortho-config-requirement-schema-contract].
+This local section exists so the byte-preserved guide's relative link resolves
+to a reader-facing route rather than to an unrelated section.
+
 ## Module layout
 
 A module with child files uses a directory entrypoint, such as
@@ -624,6 +633,14 @@ pass those values as explicit named arguments after the `concat!()` pieces.
 For the interaction between `fn_single_line` and `rstest` fixtures, see
 [Fixture expansion lint policy](#fixture-expansion-lint-policy).
 
+## Development build standard
+
+The imported OrthoConfig v0.12.0 user's guide links here for its
+source-checkout prerequisites. This repository's own build standard is
+described in [The build standard](#the-build-standard). OrthoConfig's
+source-checkout prerequisites are in its developer's guide at the immutable
+[v0.12.0 build standard][ortho-config-development-build-standard].
+
 ## The build standard
 
 The local tool-provisioning checks belong in
@@ -842,3 +859,8 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+[ortho-config-development-build-standard]:
+  https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard
+[ortho-config-requirement-schema-contract]:
+  https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#the-manual-requirement-schema-contract
