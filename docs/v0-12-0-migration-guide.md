@@ -116,6 +116,22 @@ a type that implements `OrthoConfig` by hand, derive or implement
 `RequiredConfigSchema` if that type uses the typed loaders. Deriving
 `OrthoConfig` already provides the schema.
 
+Before:
+
+```rust
+fn load_subcommand<T: OrthoConfig>() -> OrthoResult<T> {
+    T::load_and_merge_subcommand_for("command")
+}
+```
+
+After:
+
+```rust
+fn load_subcommand<T: OrthoConfig + RequiredConfigSchema>() -> OrthoResult<T> {
+    T::load_and_merge_subcommand_for("command")
+}
+```
+
 The
 [subcommand guide](ortho-config-users-guide.md#give-each-subcommand-its-own-settings)
 shows a derived type using the typed loaders.
@@ -310,6 +326,34 @@ Rust code that builds metadata directly has these source changes:
   `ProfilesDeclaration::supported(selection)` in place of a
   `ProfilesDeclaration` literal. For code that set it explicitly, the public
   `list_command` field remains available on the constructed value.
+
+Before:
+
+```rust
+let metadata = DocMetadata {
+    renderer: None,
+    profiles: None,
+    /* ... */
+};
+let field = FieldMetadata {
+    /* ... */
+};
+```
+
+After:
+
+```rust
+let metadata = DocMetadata {
+    renderer: None,
+    output: None,
+    profiles: None,
+    /* ... */
+};
+let field = FieldMetadata {
+    profile_field: None,
+    /* ... */
+};
+```
 
 The [cargo-orthohelp API guide](cargo-orthohelp-api-guide.md) shows how to
 build agent context and run the structured-output rule. The

@@ -41,7 +41,7 @@ the upstream repository before import.
   sections and headings while pointing every user-guide reference at
   `docs/ortho-config-users-guide.md`; the profile metadata example links to the
   advertised profile-support section it describes. Its SHA-256 checksum is
-  `78b0a78593b6462cc625bb303eac418170771abe4cdd2c549bef2324cad58212`. This is
+  `68274878150b1790daf4d619596f259e123222a132327f70f9c6b33d3e7fb4d2`. This is
   separate from the byte-preserved source checksum.
 - `docs/v0-10-0-migration-guide.md` preserves the imported v0.10.0 migration
   sections and headings while pointing every user-guide reference at the
@@ -100,4 +100,8 @@ README are available at the immutable targets:
 The byte-preserved v0.12.0 migration guide keeps upstream-relative
 `users-guide.md` links. Readers who open that file directly should use
 `docs/v0-12-0-migration-guide.md`, the compatibility wrapper, for locally
-resolved links. The contents index provides the same reader-facing routes.
+resolved links. The imported file is deliberately not edited to retarget those
+links; that is an accepted exception required by the byte-for-byte import rule.
+The contents index and
+[the import notes](./ortho-config-v0-12-0-import-notes.md) provide the
+reader-facing routes.

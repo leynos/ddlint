@@ -10,14 +10,15 @@ Status: IN PROGRESS
 Upgrade the `ddlint-cli` application boundary from the published `ortho_config`
 v0.11.0 release to the published v0.12.0 release. The configuration precedence,
 discovery order, environment namespace, explicit-selector policy, error
-diagnostics, and placeholder binary contract are preserved. v0.12.0 adds two
+diagnostics, and placeholder binary contract are preserved. v0.12.0 adds three
 observable exceptions: an `extends` chain naming more than 64 files is rejected
-instead of being walked without a bound, and an environment parent set both as
-a scalar and as an object is rejected instead of being resolved by enumeration
-order. The migration imports the v0.12.0 user's guide and migration guide
-byte-for-byte, records their provenance, exercises every applicable breaking
-change against the application's real configuration loader, and leaves the
-reusable `ddlint` library free of OrthoConfig.
+instead of being walked without a bound, an environment parent set both as a
+scalar and as an object is rejected instead of being resolved by enumeration
+order, and on Windows a drive-relative `extends` value is rejected rather than
+being anchored to process state. The migration imports the v0.12.0 user's guide
+and migration guide byte-for-byte, records their provenance, exercises every
+applicable breaking change against the application's real configuration loader,
+and leaves the reusable `ddlint` library free of OrthoConfig.
 
 Success is observable: `cargo tree` resolves exactly one OrthoConfig version at
 0.12.0 in the CLI package; focused migration tests cover nested environment
@@ -525,21 +526,21 @@ runs on this Linux host.
 
 ## Applicability matrix for the v0.12.0 migration guide
 
-| Guide section                          | Applies? | Evidence or reason                                                                                                                                                     |
-| -------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Update dependencies                    | Yes      | `cli/Cargo.toml` and all three locked OrthoConfig packages move to 0.12.0; default features are retained.                                                              |
-| Check nested environment keys          | Yes      | The app uses `DDLINT_CMDS__LINT__*` siblings. Existing sibling tests are extended; a scalar/object conflict test is added.                                             |
-| Review CLI and key precedence          | Yes      | The app applies explicit CLI values after loading. The existing explicit-equals-default test is retained and cited; no Serde aliases or append vectors exist.          |
-| Handle missing required values         | No       | The configuration has no required fields; every field has a default or container default. No error matching by variant is performed.                                   |
-| Update subcommand bounds               | No       | No typed subcommand loaders or `SubcmdConfigMerge` use exists.                                                                                                         |
-| Check explicit configuration selectors | Yes      | The app already opts into `required_exclusive`. Tests prove invalid selectors fail with a valid automatic candidate and empty selectors select nothing.                |
-| Review Windows path shapes             | No       | The host and CI are Linux; the app injects no working directory and has no Windows-specific path contract. The `is_absolute` rule does not change Unix behaviour.      |
-| Check very deep `extends` chains       | Yes      | The app supports `extends`. A generated chain at the limit loads and a chain beyond `MAX_EXTENDS_DEPTH` errors.                                                        |
-| Correct nested CLI keys and spellings  | No       | No nested `cli(...)` attributes or spelling opt-outs are declared; the top-level namespace keeps forwards-compatible discard.                                          |
-| Update metadata construction           | No       | No `DocMetadata`, `AgentCommand`, `FieldMetadata`, or `ProfilesDeclaration` literals exist.                                                                            |
-| Update roff helper calls               | No       | `cargo_orthohelp` is not a dependency and no roff helpers are called.                                                                                                  |
-| Review generated documentation         | No       | The application ships no generated man pages, agent context, schemas, or localized summaries.                                                                          |
-| Adopt new capabilities                 | No       | Profiles, stacked scopes, per-field environment parsers, structured-output metadata, Fluent isolation, and skill-manifest validation are not part of this application. |
+| Guide section                          | Applies?    | Evidence or reason                                                                                                                                                                                                       |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Update dependencies                    | Yes         | `cli/Cargo.toml` and all three locked OrthoConfig packages move to 0.12.0; default features are retained.                                                                                                                |
+| Check nested environment keys          | Yes         | The app uses `DDLINT_CMDS__LINT__*` siblings. Existing sibling tests are extended; a scalar/object conflict test is added.                                                                                               |
+| Review CLI and key precedence          | Yes         | The app applies explicit CLI values after loading. The existing explicit-equals-default test is retained and cited; no Serde aliases or append vectors exist.                                                            |
+| Handle missing required values         | No          | The configuration has no required fields; every field has a default or container default. No error matching by variant is performed.                                                                                     |
+| Update subcommand bounds               | No          | No typed subcommand loaders or `SubcmdConfigMerge` use exists.                                                                                                                                                           |
+| Check explicit configuration selectors | Yes         | The app already opts into `required_exclusive`. Tests prove invalid selectors fail with a valid automatic candidate and empty selectors select nothing.                                                                  |
+| Review Windows path shapes             | Conditional | Unix behaviour is unchanged and the host/CI are Linux. On Windows, a drive-relative `extends` value such as `C:base.toml` is now rejected; relative and absolute parents are unaffected. No test exercises Windows here. |
+| Check very deep `extends` chains       | Yes         | The app supports `extends`. A generated chain at the limit loads and a chain beyond `MAX_EXTENDS_DEPTH` errors.                                                                                                          |
+| Correct nested CLI keys and spellings  | No          | No nested `cli(...)` attributes or spelling opt-outs are declared; the top-level namespace keeps forwards-compatible discard.                                                                                            |
+| Update metadata construction           | No          | No `DocMetadata`, `AgentCommand`, `FieldMetadata`, or `ProfilesDeclaration` literals exist.                                                                                                                              |
+| Update roff helper calls               | No          | `cargo_orthohelp` is not a dependency and no roff helpers are called.                                                                                                                                                    |
+| Review generated documentation         | No          | The application ships no generated man pages, agent context, schemas, or localized summaries.                                                                                                                            |
+| Adopt new capabilities                 | No          | Profiles, stacked scopes, per-field environment parsers, structured-output metadata, Fluent isolation, and skill-manifest validation are not part of this application.                                                   |
 
 Serde aliases, append-vector ordering, null resets, missing-required-value
 matching, typed subcommand bounds, metadata literals, roff escaping, generated

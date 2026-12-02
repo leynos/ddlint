@@ -71,6 +71,8 @@ parsers, structured-output metadata, Fluent isolation, or
 - Explicit selector failures are stricter and covered by a regression test.
 - Chains deeper than 64 files fail with `ExtendsDepthExceeded` instead of
   walking without a bound.
+- On Windows, a drive-relative `extends` value is rejected instead of being
+  resolved against process state; relative and absolute parents are unchanged.
 - No user-visible CLI output or exit-status contract changes.
 
 ## Verification

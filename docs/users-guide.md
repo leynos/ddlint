@@ -132,9 +132,10 @@ Relative paths resolve from the file that declares them. The parent is merged
 beneath the child, so the child overrides only the keys it restates. A
 `[cmds.lint.rules]` entry that only the parent declares survives, while a child
 `ignore_patterns` array replaces the parent array instead of extending it. A
-single chain may name at most 64 files; a longer chain is an error. A missing
-parent is an error that names the parent's absolute path and the file that
-referenced it.
+single chain may name at most 64 files; a longer chain is an error. On Windows,
+a drive-relative parent such as `C:base.toml` is rejected; name the parent
+relative to the declaring file or as an absolute path. A missing parent is an
+error that names the parent's absolute path and the file that referenced it.
 
 `--no-ignore` and file operands remain command-line-only. Unknown configuration
 fields and unknown rule names are rejected. The `rules` and `explain` commands
