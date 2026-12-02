@@ -29,6 +29,8 @@ mod token_stream;
 pub use numeric::parse_numeric_literal;
 pub use pratt::parse_expression;
 pub(crate) use pratt::parse_rule_body_expression;
+#[cfg(test)]
+pub(crate) use statement::parse_top_level_statement;
 pub(crate) use statement::{
     MatchArmStatement,
     Statement,

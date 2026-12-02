@@ -556,13 +556,27 @@ ancestors, in source order. The following lemmas are recorded as the contract:
 Erasing every `SemanticBodyTerm::Assignment` to `Condition(p = v)` reproduces
 upstream's `RHSCondition` term for term. These lemmas are checked by
 `src/parser/tests/rules/top_level_for_props/` (a 2048-case generated comparison
-against an independent specification plus every parent/child pair) and by the
-equation table and snapshots. They are not proved: a Verus proof would only
-show two renderings of the same recursion agree over a mirror of the code, and
-the production kernel works over `Expr`, `String`, and `Box`, which Verus
-handles poorly. A proof is a deferred candidate if the lowering kernel is later
-reshaped as an index arena suitable for the bridge planned in roadmap item
-3.3.6.
+against an independent specification, a direct-lowering property with an
+explicit-stack oracle, and a deterministic 2,048-draw sample that asserts every
+form and every parent/child pair occurs at least ten times) and by the equation
+table and snapshots. They are not proved in this item.
+
+The design **recommends** a machine-checked proof of all four lemmas over the
+abstract statement model, tracked as roadmap item 3.3.7 and bridged through the
+proof lane added by roadmap item 3.3.6. The proof must establish the lowering
+recursion itself rather than restate the property. Plan decision `SF-D9`
+(accepted by the user) defers it because the production kernel works over
+`Expr`, `String`, and `Box`, which Verus handles poorly, and hosting `verus!`
+in production would add the `vstd` dependency the plan forbids; the proof
+should be written once the lowering kernel is reshaped as an index arena
+suitable for that bridge.
+
+Known limitation: the statement scope declares each binder once, by name, as
+`SF-D7` records. Two nested loops that bind the same name are therefore one
+symbol, and a rule can resolve a binder from a loop that is not on its own
+path. Upstream's full lexical-scope model, which distinguishes shadowed binders
+and path visibility, is roadmap item 3.3.5; this item keeps the simpler model
+so that one binder used by several lowered rules is reported once.
 
 ## 3. The rule ecosystem: definition, configuration, and management
 

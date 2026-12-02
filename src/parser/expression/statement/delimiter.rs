@@ -153,17 +153,22 @@ fn mode_step(mode: ScanMode, view: TokenView<'_>, index: usize, kind: SyntaxKind
                 ScanStep::Continue
             }
         }
-        ScanMode::StatementSeparator(wanted) => separator_step(wanted, kind),
+        ScanMode::StatementSeparator(wanted) => separator_step(view, index, wanted, kind),
         ScanMode::ExpressionEnd => expression_step(view, index, kind),
     }
 }
 
-/// A separator search stops at a statement terminator as well as finding `wanted`.
-fn separator_step(wanted: SyntaxKind, kind: SyntaxKind) -> ScanStep {
+/// A separator search stops at a statement boundary as well as finding `wanted`.
+fn separator_step(
+    view: TokenView<'_>,
+    index: usize,
+    wanted: SyntaxKind,
+    kind: SyntaxKind,
+) -> ScanStep {
     if kind == wanted {
         return ScanStep::Found;
     }
-    if ends_statement_scan(kind) {
+    if ends_statement_scan(view, index, kind) {
         return ScanStep::Stop;
     }
     ScanStep::Continue
@@ -180,17 +185,22 @@ fn expression_step(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanS
     ScanStep::Continue
 }
 
-/// Whether `kind` ends the search for an assignment's `in`.
+/// Whether the token at `index` ends the search for an assignment's `in`.
 ///
 /// A separator, a rule terminator, a block close, or a rule's `:-` means the
 /// following tokens belong to another statement, so an `in` beyond one of them
 /// is not this statement's separator. A `;` inside the statement's own nested
-/// braces is at a deeper delimiter level and does not end the scan.
+/// braces is at a deeper delimiter level and does not end the scan. A
+/// field-access dot is part of the expression, not a boundary, so `x.f in B(a)`
+/// still finds its separator.
 #[must_use]
-pub(super) const fn ends_statement_scan(kind: SyntaxKind) -> bool {
+fn ends_statement_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> bool {
+    if kind == SyntaxKind::T_DOT {
+        return !is_access_dot(view.tokens, view.src, index);
+    }
     matches!(
         kind,
-        SyntaxKind::T_SEMI | SyntaxKind::T_DOT | SyntaxKind::T_RBRACE | SyntaxKind::T_IMPLIES
+        SyntaxKind::T_SEMI | SyntaxKind::T_RBRACE | SyntaxKind::T_IMPLIES
     )
 }
 

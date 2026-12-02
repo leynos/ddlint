@@ -198,16 +198,17 @@ another.
   `Progress` timestamp.
 
 Tolerance outcome (2026-12-02, measured with
-`git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`):
-the pull request reached 93 code files and 3,435 net code lines, over both
-code triggers (75 files, 3,000 lines); documentation stayed within budget at 11
-files and 733 net lines, and configuration and dependencies are unchanged. The
-overage is concentrated in new test infrastructure the file-size and
-duplication gates force apart: the statement parser's seven modules, the
-four-module lowering property, its specification and generator, the BDD runner
-and feature, snapshots, and the extent and equation tables. No production
-module exceeds 400 lines; the splits raise the file count. This is recorded as
-the plan's only out-of-tolerance outcome.
+`git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
+at the final implementation head): the pull request reached 95 code files and
+4,641 net code lines, over both code triggers (75 files, 3,000 lines);
+documentation stayed within budget at 11 files and 757 net lines, and
+configuration and dependencies are unchanged. The overage is concentrated in
+new test infrastructure the file-size and duplication gates force apart: the
+statement parser's seven modules, the four-module lowering property, its
+specification and generator, the BDD runner and feature, snapshots, and the
+extent and equation tables. No production module exceeds 400 lines; the splits
+raise the file count. This is recorded as the plan's only out-of-tolerance
+outcome.
 
 The budget comes from the survey in `Context and orientation` and the review
 counts. Comparable plans repeatedly under-estimated: roadmap 3.3.1 budgeted 12
@@ -316,6 +317,16 @@ by commit.
   binder-identity limitation is documented as roadmap 3.3.5's scope. The
   planned direct-lowering property with an explicit-stack oracle was added, and
   the four remaining seeded faults were run and rejected.
+- [x] (2026-12-02T10:17Z) CodeRabbit follow-up round. The three remaining
+  scanner findings were verified and repaired: the assignment separator scan
+  now treats a field-access dot as part of the expression (`x.f in B(a)`), the
+  pre-scan tracks rule state incrementally so access dots do not close a rule
+  body, malformed regions are not replayed, and the scan is linear. The planned
+  round-trip property, the deterministic 2,048-draw pair-count sample, and the
+  semantic-rule field table (statement index, source span, head span, and
+  body-term spans) were added; the design records the proof recommendation
+  (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
+  tolerance outcome was re-measured at 95 code files and 4,641 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8

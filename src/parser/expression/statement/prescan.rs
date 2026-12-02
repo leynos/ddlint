@@ -24,6 +24,7 @@ pub(crate) fn parse_top_level_statements(
         index: 0,
         depth: 0,
         after_statement: false,
+        rule_state: OpenRule::default(),
     };
     scan.run();
     scan.statements
@@ -37,6 +38,8 @@ struct PreScan<'a> {
     index: usize,
     depth: usize,
     after_statement: bool,
+    /// Whether the tokens scanned so far are inside a rule body.
+    rule_state: OpenRule,
 }
 
 impl PreScan<'_> {
@@ -46,8 +49,10 @@ impl PreScan<'_> {
             let boundary = self.take_boundary();
             if self.is_statement_start(kind, boundary) {
                 self.read_statement(span);
+                self.rule_state = OpenRule::default();
                 continue;
             }
+            self.rule_state.observe(self.tokens, self.src, self.index);
             self.track_depth(kind);
             self.index += 1;
         }
@@ -59,8 +64,8 @@ impl PreScan<'_> {
     }
 
     /// Whether a `for` here is a top-level statement rather than a rule body.
-    fn starts_top_level(&self, boundary: bool) -> bool {
-        begins_statement(self.depth, boundary) && !inside_open_rule(self.tokens, self.index)
+    const fn starts_top_level(&self, boundary: bool) -> bool {
+        begins_statement(self.depth, boundary) && !self.rule_state.open
     }
 
     /// Consume this token's boundary status.
@@ -123,20 +128,10 @@ impl PreScan<'_> {
 /// Whether a `for` at this depth and boundary starts a top-level statement.
 const fn begins_statement(depth: usize, boundary: bool) -> bool { depth == 0 && boundary }
 
-/// Whether the token at `index` lies inside a rule body that has no `.` yet.
+/// Whether a rule is open, tracked while the pre-scan walks forwards.
 ///
-/// A rule start is a depth-zero `:-`; the next depth-zero `.` ends it. A
-/// rule-body `for` on its own line is therefore not a top-level statement,
-/// even though it is at delimiter depth zero and at a line start.
-fn inside_open_rule(tokens: &[(SyntaxKind, Span)], index: usize) -> bool {
-    let mut state = OpenRule::default();
-    for cursor in 0..index {
-        state.observe(tokens.get(cursor));
-    }
-    state.open
-}
-
-/// Whether a rule is open, tracked while walking forwards.
+/// A rule opens at a depth-zero `:-` and closes at the next depth-zero `.`
+/// that is a statement terminator, not a field or tuple-index access.
 #[derive(Default)]
 struct OpenRule {
     depth: usize,
@@ -144,22 +139,22 @@ struct OpenRule {
 }
 
 impl OpenRule {
-    /// Update the state from one token.
-    fn observe(&mut self, token: Option<&(SyntaxKind, Span)>) {
-        let Some((kind, _)) = token else {
+    /// Update the state from one significant token.
+    fn observe(&mut self, tokens: &[(SyntaxKind, Span)], src: &str, index: usize) {
+        let Some((kind, _)) = tokens.get(index) else {
             return;
         };
         if self.depth == 0 {
-            self.update(*kind);
+            self.update(*kind, is_access_dot(tokens, src, index));
         }
         self.depth = depth_after(*kind, self.depth);
     }
 
-    /// Open on a rule's `:-` and close at its `.`.
-    fn update(&mut self, kind: SyntaxKind) {
+    /// Open on a rule's `:-` and close at its terminating `.`.
+    fn update(&mut self, kind: SyntaxKind, access_dot: bool) {
         if kind == SyntaxKind::T_IMPLIES {
             self.open = true;
-        } else if kind == SyntaxKind::T_DOT {
+        } else if kind == SyntaxKind::T_DOT && !access_dot {
             self.open = false;
         }
     }

@@ -193,6 +193,67 @@ fn a_rule_body_for_on_its_own_line_is_not_a_statement() {
 }
 
 #[test]
+fn an_access_dot_does_not_close_a_rule_body() {
+    // The only depth-zero dot after the nested `for` is a field access, so the
+    // rule stays open and the `for` is part of its body rather than a
+    // statement.
+    let src = "R(x) :- S(xs),\nfor (y in xs) { y.f }.\n";
+    let parsed = parse_ok(src);
+    assert_eq!(
+        parsed.root().rules().len(),
+        1,
+        "the statement should be part of the rule, not scanned around it"
+    );
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "a rule-body for must not lower as a top-level statement, got {:?}",
+        parsed.semantic_rules()
+    );
+}
+
+#[test]
+fn a_malformed_statement_is_not_replayed() {
+    // A failed statement covers its malformed tail, so the scanner resumes at
+    // the declaration after it instead of re-reading the same tokens.
+    let src = "for (A(a)) for (B(b) C(c)\nR(x) :- A(x).";
+    let parsed = parse_err(src);
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "a malformed statement should lower no rules, got {:?}",
+        parsed.semantic_rules()
+    );
+    assert_eq!(
+        parsed.errors().len(),
+        1,
+        "the malformed region should be diagnosed once, got {:?}",
+        parsed.errors()
+    );
+    assert_eq!(
+        parsed.root().rules().len(),
+        1,
+        "the following declaration should still be scanned"
+    );
+}
+
+#[test]
+fn a_recovered_statement_does_not_open_a_rule() {
+    // The stray `:-` in the failed statement must not make the following
+    // statement look like part of a rule body.
+    let src = "for (A(a)) ) :- garbage\nfor (B(b)) C(b)";
+    let parsed = parse_err(src);
+    let rendered: Vec<String> = parsed
+        .semantic_rules()
+        .iter()
+        .map(render_semantic_rule)
+        .collect();
+    assert_eq!(
+        rendered,
+        ["(call C b) :- (call B b)"],
+        "only the valid statement should lower"
+    );
+}
+
+#[test]
 fn statement_nesting_through_blocks_is_capped() {
     for (blocks, parses) in [(254usize, true), (255, false)] {
         let mut src = String::from("for (A(a)) ");

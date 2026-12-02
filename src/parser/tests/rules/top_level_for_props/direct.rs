@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// Build the contract statement tree for a generated statement.
-fn to_statement(stmt: &GenStmt) -> Statement {
+pub(super) fn to_statement(stmt: &GenStmt) -> Statement {
     match stmt {
         GenStmt::For { .. } => to_for(stmt),
         GenStmt::If { .. } => to_if(stmt),
