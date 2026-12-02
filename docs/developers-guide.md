@@ -178,7 +178,7 @@ then applies only explicit CLI values. The root `ddlint` library remains free
 of OrthoConfig and CLI dependencies, and does not print or terminate on
 configuration errors.
 
-OrthoConfig v0.10.0 has a Rust 1.89 floor, which the pinned nightly exceeds; no
+OrthoConfig v0.12.0 has a Rust 1.89 floor, which the pinned nightly exceeds; no
 package declares a `rust-version`. Keep the Clap `--format` value optional with
 no parser default; the configuration model supplies `rich`, so a file or
 environment value is not masked. Tests use injected `_with_sources` loaders,
@@ -188,17 +188,18 @@ Validate settings before passing domain values such as
 binary's current output and exit status until the command-line roadmap items
 replace it.
 
-Environment values for `ignore_patterns` use a JSON string array because
-process environment variables carry scalar strings. The generated `config_path`
-selector is internal to the OrthoConfig merge and is excluded from user-facing
-configuration keys.
+Sibling nested environment variables such as `DDLINT_CMDS__LINT__FORMAT` and
+`DDLINT_CMDS__LINT__IGNORE_PATTERNS` merge under their shared object. v0.12.0
+rejects a path set as both a scalar and an object, so a regression test keeps
+that conflict an error rather than a silent winner. Environment values for
+`ignore_patterns` use a JSON string array because process environment variables
+carry scalar strings. The generated `config_path` selector is internal to the
+OrthoConfig merge and is excluded from user-facing configuration keys.
 
-The derive declares `explicit_mode = "required_exclusive"`. Without that key,
-OrthoConfig v0.10.0's legacy candidate walk treats `DDLINT_CONFIG_PATH` as an
-optional candidate and silently falls back to defaults when the named file is
-missing, contradicting the documented required-and-exclusive contract.
-Declaring the key switches discovery onto the selector policy while automatic
-discovery keeps the first-wins order.
+The derive declares `explicit_mode = "required_exclusive"`. v0.12.0 makes a
+non-empty explicit selector fail closed even when an automatic candidate loads,
+and the application's declaration states that exclusive-and-required contract
+explicitly. Automatic discovery keeps the first-wins order.
 
 ## Module layout
 

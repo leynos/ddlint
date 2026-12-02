@@ -23,14 +23,21 @@
 - [Roadmap](./roadmap.md): Phase-based delivery plan and task sequencing for
   parser foundations, linting, and editor integration.
 - [OrthoConfig documentation provenance](./ortho-config-provenance.md): Source
-  identity and checksums for the imported v0.10.0 guides.
+  identity and checksums for the imported v0.12.0 guides and retained v0.10.0
+  history.
 
 ## External tool references
 
-- [OrthoConfig user's guide, v0.10.0](./ortho-config-users-guide.md): Imported
+- [OrthoConfig user's guide, v0.12.0](./ortho-config-users-guide.md): Imported
   application guide for the exact dependency version used by the planned CLI.
-- [OrthoConfig v0.10.0 migration guide][ortho-config-migration-guide]:
-  Compatibility wrapper for the byte-preserved v0.10.0 migration guide.
+- [OrthoConfig v0.12.0 migration guide][ortho-config-migration-guide]:
+  Compatibility wrapper for the byte-preserved v0.12.0 migration guide.
+- [OrthoConfig v0.10.0 user's guide
+  (historical)](./ortho-config-v0-10-0-users-guide.md): Retained byte-preserved
+  guide from the previous dependency release.
+- [OrthoConfig v0.10.0 migration guide
+  (historical)](./v0-10-0-migration-guide.md): Retained compatibility wrapper
+  from the previous dependency release.
 
 ## Parser and linter references
 
@@ -120,6 +127,8 @@
 - [Issue 411 OrthoConfig CLI configuration
   spine][issue-411-ortho-config-plan]: Plan for the v0.10.0 configuration
   package, source-aware tests, and draft pull request (PR).
+- [Issue 498 OrthoConfig migration][issue-498-ortho-config-plan]: Plan for the
+  v0.12.0 dependency migration, regression tests, and delivery.
 - [3.1.1 core rule and CST rule traits](./execplans/3-1-1-core-rule-and-cst-rule-traits.md):
   Plan for lint rule trait foundations.
 - [3.1.2 rule context struct](./execplans/3-1-2-rule-context-struct.md):
@@ -158,7 +167,9 @@
 - [Parser documentation analysis](./archive/documentation-analysis-parser-design.md):
   Historical analysis of parser documentation structure.
 
-[ortho-config-migration-guide]: ./v0-10-0-migration-guide.md
+[ortho-config-migration-guide]: ./v0-12-0-migration-guide.md
 [ortho-config-cli-adr]: ./adrs/adr-0008-ortho-config-cli-boundary.md
 [issue-411-ortho-config-plan]:
   ./execplans/issue-411-adopt-ortho-config-v0-10-0-for-the-ddlint-cli.md
+[issue-498-ortho-config-plan]:
+  ./execplans/issue-498-migrate-from-ortho-config-v0-11-0-to-v0-12-0.md

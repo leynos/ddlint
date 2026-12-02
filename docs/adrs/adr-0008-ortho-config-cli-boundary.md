@@ -4,12 +4,14 @@ Renumbered from 0004 on 2026-11-23 (duplicate number).
 
 ## Status
 
+Amended by ADR-0009 (2026-12-02).
+
 Accepted on 26 October 2026. The planned CLI configuration spine uses
 OrthoConfig v0.10.0 in a separate application package.
 
 ## Date
 
-2026-10-26.
+2026-10-26; amended 2026-12-02.
 
 ## Context and problem statement
 
@@ -144,3 +146,11 @@ implemented.
    precedence, command namespace, and failure handling.
 3. Keep roadmap items 5.1.1–5.1.4 open until their command parsing and runtime
    behaviour are implemented against this configuration spine.
+
+## Amendments
+
+- 2026-12-02: ADR-0009 migrated the dependency requirement from OrthoConfig
+  v0.10.0, through the intervening v0.11.0 requirement bump that did not update
+  this record, to v0.12.0. The application/library boundary, namespaces,
+  discovery policy, and user-visible configuration contract recorded above are
+  unchanged. See [ADR-0009](adr-0009-ortho-config-v0-12-0-migration.md).
