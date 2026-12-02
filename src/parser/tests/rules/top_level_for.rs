@@ -46,40 +46,22 @@ fn assert_single_diagnostic(src: &str, message: &str) {
     );
 }
 
-#[test]
-fn a_missing_location_expression_is_reported() {
-    let src = "for (A(a)) B(a) @";
+#[rstest]
+#[case("for (A(a)) B(a) @", "expected an expression after `@`")]
+#[case("for (A(a) if (x; y)) B(a)", "separates items only inside a block")]
+fn malformed_statements_lower_no_rules(#[case] src: &str, #[case] needle: &str) {
     let parsed = parse_err(src);
     assert!(
         parsed.semantic_rules().is_empty(),
-        "a malformed location should lower no rules, got {:?}",
+        "a statement with diagnostics should lower no rules for {src:?}, got {:?}",
         parsed.semantic_rules()
     );
     assert!(
         parsed
             .errors()
             .iter()
-            .any(|error| format!("{error:?}").contains("expected an expression after `@`")),
-        "expected the missing-location diagnostic, got {:?}",
-        parsed.errors()
-    );
-}
-
-#[test]
-fn a_guard_with_a_stray_separator_lowers_no_rules() {
-    let src = "for (A(a) if (x; y)) B(a)";
-    let parsed = parse_err(src);
-    assert!(
-        parsed.semantic_rules().is_empty(),
-        "a statement with diagnostics should lower no rules, got {:?}",
-        parsed.semantic_rules()
-    );
-    assert!(
-        parsed
-            .errors()
-            .iter()
-            .any(|error| format!("{error:?}").contains("separates items only inside a block")),
-        "expected the stray-separator diagnostic, got {:?}",
+            .any(|error| format!("{error:?}").contains(needle)),
+        "expected a diagnostic containing {needle:?} for {src:?}, got {:?}",
         parsed.errors()
     );
 }

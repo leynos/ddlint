@@ -68,20 +68,40 @@ enum ScanStep {
     Continue,
 }
 
+/// What a depth-zero scan is looking for.
+#[derive(Clone, Copy)]
+pub(super) enum ScanMode {
+    /// A specific token kind.
+    Token(SyntaxKind),
+    /// A specific token kind, bounded by a statement terminator.
+    StatementSeparator(SyntaxKind),
+    /// The end of an expression inside a statement.
+    ExpressionEnd,
+}
+
+/// The token slice and source an access check needs.
+#[derive(Clone, Copy)]
+pub(super) struct TokenView<'a> {
+    pub(super) tokens: &'a [(SyntaxKind, crate::Span)],
+    pub(super) src: &'a str,
+}
+
 /// Scan `start..end` for a depth-zero token whose step is [`ScanStep::Found`].
-fn scan_at_top_level(
-    tokens: &[(SyntaxKind, crate::Span)],
+#[must_use]
+pub(super) fn scan_top_level(
+    view: TokenView<'_>,
     start: usize,
     end: usize,
-    classify: impl Fn(usize, SyntaxKind) -> ScanStep,
+    mode: ScanMode,
 ) -> Option<usize> {
+    let tokens = view.tokens;
     let mut depth = 0usize;
     for index in start..end {
         let Some((kind, _)) = tokens.get(index) else {
             break;
         };
         if depth == 0 {
-            match classify(index, *kind) {
+            match mode_step(mode, view, index, *kind) {
                 ScanStep::Found => return Some(index),
                 ScanStep::Stop => return None,
                 ScanStep::Continue => {}
@@ -98,24 +118,41 @@ fn scan_at_top_level(
     None
 }
 
-/// First index in `start..end` holding `wanted` at delimiter depth zero.
-///
-/// The scan starts at `start` with no delimiter open, so a token inside a
-/// nested group is never a separator candidate.
-#[must_use]
-pub(super) fn find_at_top_level(
-    tokens: &[(SyntaxKind, crate::Span)],
-    start: usize,
-    end: usize,
-    wanted: SyntaxKind,
-) -> Option<usize> {
-    scan_at_top_level(tokens, start, end, |_, kind| {
-        if kind == wanted {
-            ScanStep::Found
-        } else {
-            ScanStep::Continue
+/// Classify one depth-zero token for `mode`.
+fn mode_step(mode: ScanMode, view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanStep {
+    match mode {
+        ScanMode::Token(wanted) => {
+            if kind == wanted {
+                ScanStep::Found
+            } else {
+                ScanStep::Continue
+            }
         }
-    })
+        ScanMode::StatementSeparator(wanted) => separator_step(wanted, kind),
+        ScanMode::ExpressionEnd => expression_step(view, index, kind),
+    }
+}
+
+/// A separator search stops at a statement terminator as well as finding `wanted`.
+fn separator_step(wanted: SyntaxKind, kind: SyntaxKind) -> ScanStep {
+    if kind == wanted {
+        return ScanStep::Found;
+    }
+    if ends_statement_scan(kind) {
+        return ScanStep::Stop;
+    }
+    ScanStep::Continue
+}
+
+/// An expression ends at a `;` or at a statement-terminating `.`.
+fn expression_step(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanStep {
+    if kind == SyntaxKind::T_SEMI {
+        return ScanStep::Found;
+    }
+    if kind == SyntaxKind::T_DOT && !is_access_dot(view.tokens, view.src, index) {
+        return ScanStep::Found;
+    }
+    ScanStep::Continue
 }
 
 /// Whether `kind` ends the search for an assignment's `in`.
@@ -130,56 +167,6 @@ pub(super) const fn ends_statement_scan(kind: SyntaxKind) -> bool {
         kind,
         SyntaxKind::T_SEMI | SyntaxKind::T_DOT | SyntaxKind::T_RBRACE | SyntaxKind::T_IMPLIES
     )
-}
-
-/// First index in `start..end` holding `wanted` at depth zero, before a
-/// statement boundary.
-#[must_use]
-pub(super) fn find_statement_separator(
-    tokens: &[(SyntaxKind, crate::Span)],
-    start: usize,
-    end: usize,
-    wanted: SyntaxKind,
-) -> Option<usize> {
-    scan_at_top_level(tokens, start, end, |_, kind| {
-        if kind == wanted {
-            ScanStep::Found
-        } else if ends_statement_scan(kind) {
-            ScanStep::Stop
-        } else {
-            ScanStep::Continue
-        }
-    })
-}
-
-/// First depth-zero `=` in `start..end`.
-#[must_use]
-pub(super) fn find_assignment_eq(
-    tokens: &[(SyntaxKind, crate::Span)],
-    start: usize,
-    end: usize,
-) -> Option<usize> {
-    find_at_top_level(tokens, start, end, SyntaxKind::T_EQ)
-}
-
-/// First token that ends an expression inside a statement.
-///
-/// A `;` separates block items, and a `.` terminates the statement unless it
-/// is a field or tuple-index access (`x.f`, `pair.0`). Neither belongs to the
-/// expression, so an expression slot is sliced before them; otherwise the
-/// Pratt parser would report the separator as a stray operator or swallow it.
-#[must_use]
-pub(super) fn find_expression_end(
-    tokens: &[(SyntaxKind, crate::Span)],
-    src: &str,
-    start: usize,
-    end: usize,
-) -> Option<usize> {
-    scan_at_top_level(tokens, start, end, |index, kind| match kind {
-        SyntaxKind::T_SEMI => ScanStep::Found,
-        SyntaxKind::T_DOT if !is_access_dot(tokens, src, index) => ScanStep::Found,
-        _ => ScanStep::Continue,
-    })
 }
 
 /// Whether the `.` at `index` is a field or tuple-index access.

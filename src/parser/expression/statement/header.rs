@@ -7,7 +7,7 @@
 
 use super::{
     StatementParser,
-    delimiter::{find_at_top_level, matching_delimiter},
+    delimiter::{ScanMode, TokenView, matching_delimiter, scan_top_level},
 };
 use crate::{
     Span,
@@ -48,8 +48,24 @@ impl StatementParser<'_> {
             return None;
         };
         let content_start = open + 1;
-        let guard_index = find_at_top_level(self.tokens, content_start, close, SyntaxKind::K_IF);
-        let binder_in = find_at_top_level(self.tokens, content_start, close, SyntaxKind::K_IN);
+        let guard_index = scan_top_level(
+            TokenView {
+                tokens: self.tokens,
+                src: self.src,
+            },
+            content_start,
+            close,
+            ScanMode::Token(SyntaxKind::K_IF),
+        );
+        let binder_in = scan_top_level(
+            TokenView {
+                tokens: self.tokens,
+                src: self.src,
+            },
+            content_start,
+            close,
+            ScanMode::Token(SyntaxKind::K_IN),
+        );
         let (binder, atom_start) = self.header_binder(content_start, binder_in, guard_index)?;
         let atom_end = guard_index.unwrap_or(close);
         let header_span = self.span_of(open, close + 1).unwrap_or(0..0);
@@ -141,50 +157,28 @@ impl StatementParser<'_> {
     /// 2.6.11). Both report the atom diagnostic rather than a raw token error
     /// so the deferred claim stays visible.
     fn header_atom_is_deferred(&self, start: usize, end: usize) -> bool {
-        self.has_bracket_form(start, end) || self.has_named_argument(start, end)
-    }
-
-    /// Whether the atom uses bracket-form arguments at its own level.
-    fn has_bracket_form(&self, start: usize, end: usize) -> bool {
-        self.find_at_depth(
-            start,
-            end,
-            &DepthProbe {
-                depth: 0,
-                matches: |index| self.kind_at(index) == Some(SyntaxKind::T_LBRACKET),
-            },
-        )
-        .is_some()
-    }
-
-    /// Whether the atom's argument list holds a named argument.
-    fn has_named_argument(&self, start: usize, end: usize) -> bool {
-        self.find_at_depth(
-            start,
-            end,
-            &DepthProbe {
-                depth: 1,
-                matches: |index| self.is_named_argument(index),
-            },
-        )
-        .is_some()
-    }
-
-    /// First index at `wanted_depth` that satisfies `matches`.
-    fn find_at_depth(
-        &self,
-        start: usize,
-        end: usize,
-        probe: &DepthProbe<impl Fn(usize) -> bool>,
-    ) -> Option<usize> {
         let mut depth = 0usize;
         for index in start..end {
-            if depth == probe.depth && (probe.matches)(index) {
-                return Some(index);
+            if self.is_deferred_at(index, depth) {
+                return true;
             }
             depth = updated_depth(self.kind_at(index), depth);
         }
-        None
+        false
+    }
+
+    /// Whether this index and depth hold a deferred form.
+    ///
+    /// A bracket-form atom is at the atom's own level; a named argument is
+    /// inside its argument list.
+    fn is_deferred_at(&self, index: usize, depth: usize) -> bool {
+        if depth == 0 {
+            return self.kind_at(index) == Some(SyntaxKind::T_LBRACKET);
+        }
+        if depth == 1 {
+            return self.is_named_argument(index);
+        }
+        false
     }
 
     /// Whether the tokens at `index` are `.name =`.
@@ -197,14 +191,6 @@ impl StatementParser<'_> {
         }
         self.kind_at(index + 2) == Some(SyntaxKind::T_EQ)
     }
-}
-
-/// A depth and predicate for [`StatementParser::find_at_depth`].
-struct DepthProbe<F> {
-    /// Depth at which the predicate is consulted.
-    depth: usize,
-    /// Whether the token at this index is the wanted one.
-    matches: F,
 }
 
 /// Bracket depth after `kind`.

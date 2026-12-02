@@ -27,47 +27,10 @@ use crate::{
 
 /// Build the contract statement tree for a generated statement.
 fn to_statement(stmt: &GenStmt) -> Statement {
-    let span = 0..0;
     match stmt {
-        GenStmt::For {
-            binder,
-            atom,
-            guard,
-            body,
-        } => Statement::For {
-            binder: binder.map(str::to_owned),
-            atom: expr(atom),
-            atom_span: span.clone(),
-            guard: guard.map(|condition| expr(condition)),
-            guard_span: guard.map(|_| span.clone()),
-            body: Box::new(to_statement(body)),
-            span,
-        },
-        GenStmt::If {
-            cond,
-            then_branch,
-            else_branch,
-        } => Statement::If {
-            condition: expr(cond),
-            condition_span: span.clone(),
-            then_branch: Box::new(to_statement(then_branch)),
-            else_branch: else_branch
-                .as_ref()
-                .map(|branch| Box::new(to_statement(branch))),
-            span,
-        },
-        GenStmt::Match { scrutinee, arms } => Statement::Match {
-            scrutinee: expr(scrutinee),
-            scrutinee_span: span.clone(),
-            arms: arms
-                .iter()
-                .map(|(source, body)| MatchArmStatement {
-                    pattern: pattern(source),
-                    body: to_statement(body),
-                })
-                .collect(),
-            span,
-        },
+        GenStmt::For { .. } => to_for(stmt),
+        GenStmt::If { .. } => to_if(stmt),
+        GenStmt::Match { .. } => to_match(stmt),
         GenStmt::Assign {
             pattern: source,
             value,
@@ -76,10 +39,10 @@ fn to_statement(stmt: &GenStmt) -> Statement {
             term: StatementTerm::Assignment {
                 pattern: pattern(source),
                 value: expr(value),
-                span: span.clone(),
+                span: 0..0,
             },
             body: Box::new(to_statement(body)),
-            span,
+            span: 0..0,
         },
         GenStmt::CondAssign {
             expr: condition,
@@ -87,22 +50,84 @@ fn to_statement(stmt: &GenStmt) -> Statement {
         } => Statement::Assign {
             term: StatementTerm::Condition {
                 expr: expr(condition),
-                span: span.clone(),
+                span: 0..0,
             },
             body: Box::new(to_statement(body)),
-            span,
+            span: 0..0,
         },
         GenStmt::Insert { head, location } => Statement::Insert {
             head: expr(head),
-            head_span: span.clone(),
-            location: location.map(|target| expr(target)),
-            span,
+            head_span: 0..0,
+            location: location.map(expr),
+            span: 0..0,
         },
         GenStmt::Block(children) => Statement::Block {
             statements: children.iter().map(to_statement).collect(),
-            span,
+            span: 0..0,
         },
-        GenStmt::Skip => Statement::Skip { span },
+        GenStmt::Skip => Statement::Skip { span: 0..0 },
+    }
+}
+
+/// Build a `for` statement.
+fn to_for(stmt: &GenStmt) -> Statement {
+    let GenStmt::For {
+        binder,
+        atom,
+        guard,
+        body,
+    } = stmt
+    else {
+        return Statement::Skip { span: 0..0 };
+    };
+    Statement::For {
+        binder: binder.map(str::to_owned),
+        atom: expr(atom),
+        atom_span: 0..0,
+        guard: guard.map(expr),
+        guard_span: guard.map(|_| 0..0),
+        body: Box::new(to_statement(body)),
+        span: 0..0,
+    }
+}
+
+/// Build an `if` statement.
+fn to_if(stmt: &GenStmt) -> Statement {
+    let GenStmt::If {
+        cond,
+        then_branch,
+        else_branch,
+    } = stmt
+    else {
+        return Statement::Skip { span: 0..0 };
+    };
+    Statement::If {
+        condition: expr(cond),
+        condition_span: 0..0,
+        then_branch: Box::new(to_statement(then_branch)),
+        else_branch: else_branch
+            .as_ref()
+            .map(|branch| Box::new(to_statement(branch))),
+        span: 0..0,
+    }
+}
+
+/// Build a `match` statement.
+fn to_match(stmt: &GenStmt) -> Statement {
+    let GenStmt::Match { scrutinee, arms } = stmt else {
+        return Statement::Skip { span: 0..0 };
+    };
+    Statement::Match {
+        scrutinee: expr(scrutinee),
+        scrutinee_span: 0..0,
+        arms: arms
+            .iter()
+            .map(|(source, body)| MatchArmStatement {
+                pattern: pattern(source),
+                body: to_statement(body),
+            })
+            .collect(),
+        span: 0..0,
     }
 }
 
@@ -141,89 +166,139 @@ fn spec_rules_explicit(stmt: &GenStmt) -> Vec<String> {
     let mut rules = Vec::new();
     let mut stack: Vec<(&GenStmt, Vec<String>)> = vec![(stmt, Vec::new())];
     while let Some((node, terms)) = stack.pop() {
-        match node {
-            GenStmt::For {
-                binder,
-                atom,
-                guard,
-                body,
-            } => {
-                let mut next = terms;
-                let base = sexpr(ATOMS, atom);
-                next.push(
-                    binder.map_or_else(|| base.to_owned(), |name| format!("{name} in {base}")),
-                );
-                if let Some(condition) = guard {
-                    next.push(sexpr(CONDITIONS, condition).to_owned());
-                }
-                stack.push((body, next));
-            }
-            GenStmt::If {
-                cond,
-                then_branch,
-                else_branch,
-            } => {
-                let condition = sexpr(CONDITIONS, cond).to_owned();
-                if let Some(branch) = else_branch {
-                    let mut else_terms = terms.clone();
-                    else_terms.push(format!("not ({condition})"));
-                    stack.push((branch, else_terms));
-                }
-                let mut then_terms = terms;
-                then_terms.push(condition);
-                stack.push((then_branch, then_terms));
-            }
-            GenStmt::Match { scrutinee, arms } => {
-                for (selected, (_, body)) in arms.iter().enumerate().rev() {
-                    let filters = arms
-                        .iter()
-                        .enumerate()
-                        .map(|(index, (source, _))| format!("(arm {source} {})", index == selected))
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    let mut next = terms.clone();
-                    next.push(format!("(match {scrutinee} {filters})"));
-                    stack.push((body, next));
-                }
-            }
-            GenStmt::Assign {
-                pattern: source,
-                value,
-                body,
-            } => {
-                let mut next = terms;
-                next.push(format!("{source} = {}", sexpr(VALUES, value)));
-                stack.push((body, next));
-            }
-            GenStmt::CondAssign {
-                expr: condition,
-                body,
-            } => {
-                let mut next = terms;
-                next.push(sexpr(CONDITIONS, condition).to_owned());
-                stack.push((body, next));
-            }
-            GenStmt::Insert { head, location } => {
-                let mut rule = sexpr(ATOMS, head).to_owned();
-                if let Some(target) = location {
-                    rule.push_str(" @ ");
-                    rule.push_str(sexpr(LOCATIONS, target));
-                }
-                if !terms.is_empty() {
-                    rule.push_str(" :- ");
-                    rule.push_str(&terms.join(", "));
-                }
-                rules.push(rule);
-            }
-            GenStmt::Block(children) => {
-                for child in children.iter().rev() {
-                    stack.push((child, terms.clone()));
-                }
-            }
-            GenStmt::Skip => {}
-        }
+        push_node(node, terms, &mut stack, &mut rules);
     }
     rules
+}
+
+/// Push `node`'s children, or render its rule when it is an insert.
+fn push_node<'a>(
+    node: &'a GenStmt,
+    terms: Vec<String>,
+    stack: &mut Vec<(&'a GenStmt, Vec<String>)>,
+    rules: &mut Vec<String>,
+) {
+    match node {
+        GenStmt::For { .. } => push_for(node, terms, stack),
+        GenStmt::If { .. } => push_if(node, terms, stack),
+        GenStmt::Match { .. } => push_match(node, &terms, stack),
+        GenStmt::Assign { pattern, value, .. } => {
+            let mut next = terms;
+            next.push(format!("{pattern} = {}", sexpr(VALUES, value)));
+            push_body(node, next, stack);
+        }
+        GenStmt::CondAssign {
+            expr: condition, ..
+        } => {
+            let mut next = terms;
+            next.push(sexpr(CONDITIONS, condition).to_owned());
+            push_body(node, next, stack);
+        }
+        GenStmt::Insert { head, location } => {
+            rules.push(render_insert(head, *location, &terms));
+        }
+        GenStmt::Block(children) => {
+            for child in children.iter().rev() {
+                stack.push((child, terms.clone()));
+            }
+        }
+        GenStmt::Skip => {}
+    }
+}
+
+/// Push a `for` statement's body with its literal and guard terms.
+fn push_for<'a>(
+    node: &'a GenStmt,
+    terms: Vec<String>,
+    stack: &mut Vec<(&'a GenStmt, Vec<String>)>,
+) {
+    let GenStmt::For {
+        binder,
+        atom,
+        guard,
+        body,
+    } = node
+    else {
+        return;
+    };
+    let mut next = terms;
+    let base = sexpr(ATOMS, atom);
+    next.push(binder.map_or_else(|| base.to_owned(), |name| format!("{name} in {base}")));
+    if let Some(condition) = guard {
+        next.push(sexpr(CONDITIONS, condition).to_owned());
+    }
+    stack.push((body, next));
+}
+
+/// Push an `if` statement's branches with their condition terms.
+fn push_if<'a>(node: &'a GenStmt, terms: Vec<String>, stack: &mut Vec<(&'a GenStmt, Vec<String>)>) {
+    let GenStmt::If {
+        cond,
+        then_branch,
+        else_branch,
+    } = node
+    else {
+        return;
+    };
+    let condition = sexpr(CONDITIONS, cond).to_owned();
+    if let Some(branch) = else_branch {
+        let mut else_terms = terms.clone();
+        else_terms.push(format!("not ({condition})"));
+        stack.push((branch, else_terms));
+    }
+    let mut then_terms = terms;
+    then_terms.push(condition);
+    stack.push((then_branch, then_terms));
+}
+
+/// Push a `match` statement's arms with their filters.
+fn push_match<'a>(
+    node: &'a GenStmt,
+    terms: &[String],
+    stack: &mut Vec<(&'a GenStmt, Vec<String>)>,
+) {
+    let GenStmt::Match { scrutinee, arms } = node else {
+        return;
+    };
+    for (selected, (_, body)) in arms.iter().enumerate().rev() {
+        let filters = arms
+            .iter()
+            .enumerate()
+            .map(|(index, (source, _))| format!("(arm {source} {})", index == selected))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut next = terms.to_vec();
+        next.push(format!("(match {scrutinee} {filters})"));
+        stack.push((body, next));
+    }
+}
+
+/// Push an assignment statement's body.
+fn push_body<'a>(
+    node: &'a GenStmt,
+    terms: Vec<String>,
+    stack: &mut Vec<(&'a GenStmt, Vec<String>)>,
+) {
+    match node {
+        GenStmt::Assign { body, .. } | GenStmt::CondAssign { body, .. } => {
+            stack.push((body, terms));
+        }
+        _ => {}
+    }
+}
+
+/// Render an insert rule.
+fn render_insert(head: &str, location: Option<&str>, terms: &[String]) -> String {
+    let mut rule = sexpr(ATOMS, head).to_owned();
+    if let Some(target) = location {
+        rule.push_str(" @ ");
+        rule.push_str(sexpr(LOCATIONS, target));
+    }
+    if !terms.is_empty() {
+        rule.push_str(" :- ");
+        rule.push_str(&terms.join(", "));
+    }
+    rule
 }
 
 proptest! {

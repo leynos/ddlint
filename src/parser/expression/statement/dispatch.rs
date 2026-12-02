@@ -11,13 +11,7 @@ use super::{
     Statement,
     StatementParser,
     StatementTerm,
-    delimiter::{
-        find_assignment_eq,
-        find_at_top_level,
-        find_expression_end,
-        find_statement_separator,
-        matching_delimiter,
-    },
+    delimiter::{ScanMode, TokenView, matching_delimiter, scan_top_level},
     header::is_atom,
 };
 use crate::{
@@ -27,6 +21,22 @@ use crate::{
         error_messages::{STATEMENT_EXPECTED_ERROR, STATEMENT_IF_PAREN_ERROR},
     },
 };
+
+/// First token ending an expression, or `limit` when none does.
+fn expression_end(
+    tokens: &[(SyntaxKind, crate::Span)],
+    src: &str,
+    start: usize,
+    limit: usize,
+) -> usize {
+    scan_top_level(
+        TokenView { tokens, src },
+        start,
+        limit,
+        ScanMode::ExpressionEnd,
+    )
+    .unwrap_or(limit)
+}
 
 /// The optional `@` location of an insert statement.
 enum InsertLocation {
@@ -154,9 +164,15 @@ impl StatementParser<'_> {
             return None;
         }
         loop {
-            let Some(arrow) =
-                find_at_top_level(self.tokens, self.cursor, brace_close, SyntaxKind::T_ARROW)
-            else {
+            let Some(arrow) = scan_top_level(
+                TokenView {
+                    tokens: self.tokens,
+                    src: self.src,
+                },
+                self.cursor,
+                brace_close,
+                ScanMode::Token(SyntaxKind::T_ARROW),
+            ) else {
                 self.report_at_cursor("expected '->' in match arm");
                 return None;
             };
@@ -189,7 +205,16 @@ impl StatementParser<'_> {
 
     /// Parse an expression-leading statement: an assignment, else an insert.
     pub(super) fn parse_expression_leading_statement(&mut self, depth: usize) -> Option<Statement> {
-        match find_statement_separator(self.tokens, self.cursor, self.limit, SyntaxKind::K_IN) {
+        let separator = scan_top_level(
+            TokenView {
+                tokens: self.tokens,
+                src: self.src,
+            },
+            self.cursor,
+            self.limit,
+            ScanMode::StatementSeparator(SyntaxKind::K_IN),
+        );
+        match separator {
             Some(in_index) => self.parse_assignment_statement(in_index, depth),
             None if self.peek_kind() == Some(SyntaxKind::T_LBRACE) => {
                 self.parse_block_statement(depth)
@@ -205,7 +230,15 @@ impl StatementParser<'_> {
     /// to an insert.
     fn parse_assignment_statement(&mut self, in_index: usize, depth: usize) -> Option<Statement> {
         let start = self.peek_span()?.start;
-        let eq_index = find_assignment_eq(self.tokens, self.cursor, in_index);
+        let eq_index = scan_top_level(
+            TokenView {
+                tokens: self.tokens,
+                src: self.src,
+            },
+            self.cursor,
+            in_index,
+            ScanMode::Token(SyntaxKind::T_EQ),
+        );
         let term = if let Some(eq) = eq_index {
             let pattern = self.parse_pattern_range(self.cursor, eq)?;
             let value = self.parse_expr_range(eq + 1, in_index)?;
@@ -262,8 +295,7 @@ impl StatementParser<'_> {
     /// non-atom shape returns `None` so the caller can try another form.
     fn try_parse_insert_atom(&mut self) -> Option<Expr> {
         let start_span = self.peek_span()?;
-        let end = find_expression_end(self.tokens, self.src, self.cursor, self.limit)
-            .unwrap_or(self.limit);
+        let end = expression_end(self.tokens, self.src, self.cursor, self.limit);
         let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt
@@ -296,8 +328,7 @@ impl StatementParser<'_> {
         };
         let mark_span = marker_span.clone();
         self.bump();
-        let end = find_expression_end(self.tokens, self.src, self.cursor, self.limit)
-            .unwrap_or(self.limit);
+        let end = expression_end(self.tokens, self.src, self.cursor, self.limit);
         let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt.parse_expr(0);

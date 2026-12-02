@@ -44,16 +44,23 @@ impl PreScan<'_> {
     fn run(&mut self) {
         while let Some((kind, span)) = self.tokens.get(self.index).cloned() {
             let boundary = self.take_boundary();
-            if kind == SyntaxKind::K_FOR
-                && begins_statement(self.depth, boundary)
-                && !inside_open_rule(self.tokens, self.index)
-            {
+            if self.is_statement_start(kind, boundary) {
                 self.read_statement(span);
                 continue;
             }
             self.track_depth(kind);
             self.index += 1;
         }
+    }
+
+    /// Whether this token starts a top-level statement.
+    fn is_statement_start(&self, kind: SyntaxKind, boundary: bool) -> bool {
+        kind == SyntaxKind::K_FOR && self.starts_top_level(boundary)
+    }
+
+    /// Whether a `for` here is a top-level statement rather than a rule body.
+    fn starts_top_level(&self, boundary: bool) -> bool {
+        begins_statement(self.depth, boundary) && !inside_open_rule(self.tokens, self.index)
     }
 
     /// Consume this token's boundary status.
