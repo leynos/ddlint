@@ -235,6 +235,7 @@ struct RejectionCase {
 #[case(RejectionCase { source: "if (c) f(x) else g(x)", message: DANGLING_ELSE_ERROR, span: (12, 16) })]
 #[case(RejectionCase { source: "if (c) -1 else 1", message: IF_TERM_EXPECTED_ERROR, span: (7, 8) })]
 #[case(RejectionCase { source: "for (x in xs if g) { a }", message: FOR_GUARD_ERROR, span: (13, 15) })]
+#[case(RejectionCase { source: "for (x in xs) -x", message: FOR_BODY_TERM_ERROR, span: (14, 15) })]
 #[case(RejectionCase { source: "for (x in xs) f(x)", message: FOR_POSTFIX_ERROR, span: (15, 16) })]
 #[case(RejectionCase { source: "for (x in xs) -1", message: FOR_BODY_TERM_ERROR, span: (14, 15) })]
 #[case(RejectionCase { source: "(for (x in xs) x).f", message: FOR_POSTFIX_ERROR, span: (17, 18) })]

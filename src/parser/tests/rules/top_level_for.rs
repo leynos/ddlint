@@ -77,6 +77,11 @@ fn assert_single_diagnostic(case: &DiagnosticCase) {
         "(call A x) :- (call R x), (match x (arm 0 true) (arm _ false))",
         "(call B x) :- (call R x), (match x (arm 0 false) (arm _ true)), true",
     ] })]
+#[case(RenderCase { src: "for (A(a)) { B(a); x = f(a) in C(x) }", expected: &[
+        "(call B a) :- (call A a)",
+        "(call C x) :- (call A a), x = (call f a)",
+    ] })]
+#[case(RenderCase { src: "for (R([1])) Out(1)", expected: &["(call Out 1) :- (call R (vec 1))"] })]
 #[case(RenderCase { src: "for (R(x)) if (c(x)) A(x) else true in B(x)", expected: &[
         "(call A x) :- (call R x), (call c x)",
         "(call B x) :- (call R x), not ((call c x)), true",
