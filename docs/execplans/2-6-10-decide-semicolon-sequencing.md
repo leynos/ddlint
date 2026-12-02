@@ -200,7 +200,7 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 95 code files and
-4,712 net code lines, over both code triggers (75 files, 3,000 lines);
+4,721 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 757 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 95 code files and 4,712 net lines.
+  tolerance outcome was re-measured at 95 code files and 4,721 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -339,8 +339,8 @@ by commit.
   grammar defect: the flat expression loop stopped at every dot, so a scoped
   name such as `y.f` ended the rule early. The rule-body scanner now consumes a
   scoped name as one term, the regression parses as a single rule, and the
-  equation table gained `if`, `match`, and assignment rows that pin each body
-  term's span.
+  equation table gained `if`, `match`, and assignment rows that pin exact span
+  offsets and rendered values for every semantic-rule field.
 
 ## Surprises & discoveries
 
