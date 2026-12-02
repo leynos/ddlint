@@ -96,6 +96,14 @@ fn malformed_statements_lower_no_rules(#[case] case: DiagnosticCase) {
 #[case(RenderCase { src: "for (A(a)) { { a } in B(a) }", expected: &["(call B a) :- (call A a), (block (value a))"] })]
 #[case(RenderCase { src: "for (A(a)) B(a) @ x.f", expected: &["(call B a) @ (field x f) :- (call A a)"] })]
 #[case(RenderCase { src: "for (A(a)) x.f in B(a)", expected: &["(call B a) :- (call A a), (field x f)"] })]
+#[case(RenderCase { src: "for (R(x)) match (x) { 0 -> A(x), _ -> true in B(x) }", expected: &[
+        "(call A x) :- (call R x), (match x (arm 0 true) (arm _ false))",
+        "(call B x) :- (call R x), (match x (arm 0 false) (arm _ true)), true",
+    ] })]
+#[case(RenderCase { src: "for (R(x)) if (c(x)) A(x) else true in B(x)", expected: &[
+        "(call A x) :- (call R x), (call c x)",
+        "(call B x) :- (call R x), not ((call c x)), true",
+    ] })]
 #[case(RenderCase { src: "for (A(a)) { B(a); true in C(a) }", expected: &[
         "(call B a) :- (call A a)",
         "(call C a) :- (call A a), true",
@@ -120,6 +128,14 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
 #[case(DiagnosticCase { src: "for (A(a)) B(a).", expected: crate::parser::error_messages::TOP_LEVEL_FOR_TERMINATOR_ERROR })]
 #[case(DiagnosticCase { src: "for (A(a)) { B(a); }", expected: crate::parser::error_messages::STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR })]
 #[case(DiagnosticCase { src: "for (A(a)) B(a) @", expected: "expected an expression after `@`" })]
+#[case(DiagnosticCase {
+    src: "for (R(x)) { for (S(x)) }",
+    expected: "expected a statement",
+})]
+#[case(DiagnosticCase {
+    src: "for (R(x)) if (c(x)) typedef",
+    expected: crate::parser::reserved_tokens::RESERVED_TYPEDEF_ERROR,
+})]
 fn malformed_statements_report_one_targeted_diagnostic(#[case] case: DiagnosticCase) {
     assert_single_diagnostic(&case);
 }

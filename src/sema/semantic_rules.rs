@@ -216,9 +216,10 @@ struct StatementBinders {
 /// Collect each statement's binders in first-rule order.
 fn statement_binders(semantic_rules: &[SemanticRule]) -> Vec<(usize, StatementBinders)> {
     let mut statements: Vec<(usize, StatementBinders)> = Vec::new();
+    let mut positions: HashMap<usize, usize> = HashMap::new();
     for rule in semantic_rules {
         let index = rule.statement_index();
-        if !statements.iter().any(|(seen, _)| *seen == index) {
+        let position = positions.get(&index).copied().unwrap_or_else(|| {
             statements.push((
                 index,
                 StatementBinders {
@@ -226,8 +227,11 @@ fn statement_binders(semantic_rules: &[SemanticRule]) -> Vec<(usize, StatementBi
                     names: Vec::new(),
                 },
             ));
-        }
-        if let Some((_, binders)) = statements.iter_mut().find(|(seen, _)| *seen == index) {
+            let position = statements.len() - 1;
+            positions.insert(index, position);
+            position
+        });
+        if let Some((_, binders)) = statements.get_mut(position) {
             collect_binders(rule, &mut binders.names);
         }
     }

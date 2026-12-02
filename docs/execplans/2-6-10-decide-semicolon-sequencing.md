@@ -199,8 +199,8 @@ another.
 
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
-at the final implementation head): the pull request reached 96 code files and
-4,888 net code lines, over both code triggers (75 files, 3,000 lines);
+at the final implementation head): the pull request reached 97 code files and
+4,963 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 757 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 96 code files and 4,888 net lines.
+  tolerance outcome was re-measured at 97 code files and 4,963 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -342,6 +342,17 @@ by commit.
   equation table gained `if`, `match`, and assignment rows that pin exact span
   offsets and structural values for every semantic-rule field, including a
   nested-`for` row.
+
+- [x] (2026-12-02T20:58Z) Formal review round. CodeRabbit's first formal
+  review of the candidate raised seven in-scope findings. The assignment scan
+  now ends at a match-arm comma, an `else`, or a line-start `for`, so valid
+  arms and branches are not read as the previous assignment. A missing
+  statement at a statement limit is reported, so a malformed nested `for`
+  produces a diagnostic instead of silently losing the statement. A reserved
+  token in an `if` branch emits its policy message directly, without a second
+  generic error. Statement groups are indexed by statement index in semantic
+  collection, and the ExecPlan's assignment-boundary and statement-discovery
+  decisions now describe the pre-scan owner and the full boundary set.
 
 ## Surprises & discoveries
 
@@ -434,10 +445,15 @@ by commit.
   The pre-scan recognizes a candidate `for` at delimiter depth zero and at a
   line start, which excludes one inside a function body or attribute.
 - Assignment scan boundary. Decision: an assignment's search for a depth-zero
-  `in` stops only at a depth-zero `.`, not at `;`, `}`, or `:-`. Rationale: a
-  `;` or `}` inside the statement's own block belongs to the statement, and a
-  rule's `:-` can only follow the statement; stopping early made a block whose
-  first child is a `for` scan past into a later sibling.
+  `in` ends at a depth-zero statement boundary: a non-access `.`, `;`, `,`,
+  `}`, a rule's `:-`, an `else`, or a line-start `for`. A field-access dot is
+  part of the expression, so `x.f in B(a)` still finds its separator.
+  Rationale: at depth zero those tokens separate block items, match arms,
+  branches, or statements, so an `in` beyond them belongs to another statement;
+  separators inside the statement's own nested braces sit at a deeper depth and
+  do not end the scan. A match arm's comma and an `else` keyword bound the
+  search to the current branch, and a line-start `for` bounds it to the current
+  statement.
 - Rendered rules use s-expressions. Deviation: the plan's BDD tables show
   source-like rules (`B(a) :- A(a)`), but the AST has no source printer, so
   `test_util::render_semantic_rule` renders s-expressions
@@ -565,15 +581,17 @@ by commit.
   A `.` directly after a statement reports `TOP_LEVEL_FOR_TERMINATOR_ERROR` and
   is consumed for recovery. Statement nesting is capped at
   `MAX_STATEMENT_DEPTH` (256, matching `MAX_EXPR_DEPTH`) with
-  `STATEMENT_DEPTH_ERROR`. The statement parser is called once, from the
-  `K_FOR` arm of `collect_rule_spans` in `src/parser/span_scanners/rules.rs`,
-  which already knows whether a `for` sits inside a rule body; it returns the
-  extent (the end of the last consumed token), the tree, and diagnostics. The
-  end of a statement is a line-start boundary, so a declaration on the same
-  line after it is scanned normally. The parse never crosses the start of the
-  next span claimed by an earlier scanner. Recovery from a malformed statement
-  resynchronizes at the first column-0 token that can start a declaration,
-  ignoring delimiter depth, and never past the next claimed span. This replaces
+  `STATEMENT_DEPTH_ERROR`. The statement parser is called by
+  `parse_top_level_statements` in `src/parser/expression/statement/prescan.rs`
+  before the other span scanners run. The pre-scan tracks whether a rule body
+  is open, so a rule-body `for` is not claimed, and it returns each statement's
+  extent (the end of the last consumed token), tree, and diagnostics; the rules
+  scanner skips the recorded statement spans. The end of a statement is a
+  line-start boundary, so a declaration on the same line after it is scanned
+  normally. The parse never crosses the start of the next span claimed by an
+  earlier scanner. Recovery from a malformed statement resynchronizes at the
+  first column-0 token that can start a declaration, ignoring delimiter depth,
+  and never past the next claimed span. This replaces
   `skip_top_level_for_statement`, `collect_desugared_top_level_for_rules`,
   `top_level_for_exclusions`, and the quadratic longest-prefix search.
   Rationale: faithful to `statement` (`Parse.hs` lines 370-397), with a single

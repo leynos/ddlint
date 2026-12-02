@@ -253,6 +253,10 @@ impl<'a> StatementParser<'a> {
             self.report_at_cursor(STATEMENT_DEPTH_ERROR);
             return None;
         }
+        if self.cursor >= self.limit {
+            self.report_at_cursor("expected a statement");
+            return None;
+        }
         let Some(kind) = self.peek_kind() else {
             self.report_at_cursor("expected a statement");
             return None;

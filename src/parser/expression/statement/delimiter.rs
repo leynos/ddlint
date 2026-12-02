@@ -174,6 +174,24 @@ fn separator_step(
     ScanStep::Continue
 }
 
+/// Whether the token at `index` begins a new logical line.
+///
+/// Statement tokens carry no trivia, so a newline is the text gap between the
+/// previous token's end and this token's start.
+fn is_line_start(view: TokenView<'_>, index: usize) -> bool {
+    if index == 0 {
+        return true;
+    }
+    let (Some((_, previous)), Some((_, span))) =
+        (view.tokens.get(index - 1), view.tokens.get(index))
+    else {
+        return true;
+    };
+    view.src
+        .get(previous.end..span.start)
+        .is_some_and(|gap| gap.contains('\n'))
+}
+
 /// An expression ends at a `;` or at a statement-terminating `.`.
 fn expression_step(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanStep {
     if kind == SyntaxKind::T_SEMI {
@@ -187,20 +205,28 @@ fn expression_step(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanS
 
 /// Whether the token at `index` ends the search for an assignment's `in`.
 ///
-/// A separator, a rule terminator, a block close, or a rule's `:-` means the
-/// following tokens belong to another statement, so an `in` beyond one of them
-/// is not this statement's separator. A `;` inside the statement's own nested
-/// braces is at a deeper delimiter level and does not end the scan. A
-/// field-access dot is part of the expression, not a boundary, so `x.f in B(a)`
-/// still finds its separator.
+/// A separator, a rule terminator, a block close, a rule's `:-`, a match-arm
+/// comma, or an `else` means the following tokens belong to another statement
+/// or branch, so an `in` beyond one of them is not this statement's separator.
+/// A line-start `for` starts the next statement. Separators inside the
+/// statement's own nested braces sit at a deeper delimiter level and do not end
+/// the scan. A field-access dot is part of the expression, not a boundary, so
+/// `x.f in B(a)` still finds its separator.
 #[must_use]
 fn ends_statement_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> bool {
     if kind == SyntaxKind::T_DOT {
         return !is_access_dot(view.tokens, view.src, index);
     }
+    if kind == SyntaxKind::K_FOR {
+        return is_line_start(view, index);
+    }
     matches!(
         kind,
-        SyntaxKind::T_SEMI | SyntaxKind::T_RBRACE | SyntaxKind::T_IMPLIES
+        SyntaxKind::T_SEMI
+            | SyntaxKind::T_COMMA
+            | SyntaxKind::T_RBRACE
+            | SyntaxKind::T_IMPLIES
+            | SyntaxKind::K_ELSE
     )
 }
 

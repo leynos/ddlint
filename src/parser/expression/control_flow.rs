@@ -63,6 +63,17 @@ where
             return None;
         }
         if let Some(found) = kind
+            && let Some(message) = rejection_for(found)
+        {
+            let span = self
+                .ts
+                .peek_span()
+                .or(fallback)
+                .unwrap_or_else(|| self.ts.eof_span());
+            self.ts.push_reserved_error(span, message);
+            return None;
+        }
+        if let Some(found) = kind
             && rejects_as_non_term(found)
         {
             let span = self
