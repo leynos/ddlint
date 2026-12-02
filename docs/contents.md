@@ -30,8 +30,15 @@
 
 - [OrthoConfig user's guide, v0.12.0](./ortho-config-users-guide.md): Imported
   application guide for the exact dependency version used by the planned CLI.
+  The byte-preserved guide's `developers-guide.md` link resolves to this
+  repository's developer's guide; OrthoConfig's source-checkout prerequisites
+  are at [the upstream guide][ortho-config-source-checkout-guide].
 - [OrthoConfig v0.12.0 migration guide][ortho-config-migration-guide]:
   Compatibility wrapper for the byte-preserved v0.12.0 migration guide.
+- [OrthoConfig v0.12.0 migration guide
+  (byte-preserved)](./ortho-config-v0-12-0-migration-guide.md): Imported
+  source; use the compatibility wrapper above for locally resolved user-guide
+  links.
 - [OrthoConfig v0.10.0 user's guide
   (historical)](./ortho-config-v0-10-0-users-guide.md): Retained byte-preserved
   guide from the last fully documented release; the intervening v0.11.0
@@ -172,6 +179,8 @@
   Historical analysis of parser documentation structure.
 
 [ortho-config-migration-guide]: ./v0-12-0-migration-guide.md
+[ortho-config-source-checkout-guide]:
+  https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard
 [ortho-config-cli-adr]: ./adrs/adr-0008-ortho-config-cli-boundary.md
 [issue-411-ortho-config-plan]:
   ./execplans/issue-411-adopt-ortho-config-v0-10-0-for-the-ddlint-cli.md

@@ -9,20 +9,20 @@ uses nested environment variables, long inheritance chains, custom CLI
 attributes, Windows paths, or generated documentation, check the relevant row
 before upgrading.
 
-| If the application…                                              | Review this change                                                                           |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Uses nested environment variables                                | [Check nested environment keys](#check-nested-environment-keys)                              |
-| Relies on CLI defaults or uses renamed configuration fields      | [Review CLI and key precedence](#review-cli-and-key-precedence)                              |
-| Matches a deserialization error to detect missing settings       | [Handle missing required values](#handle-missing-required-values)                            |
-| Wraps a typed subcommand loader in a generic helper              | [Update subcommand bounds](#update-subcommand-bounds)                                        |
-| Selects a configuration file explicitly                          | [Check explicit configuration selectors](#check-explicit-configuration-selectors)            |
-| Pins a working directory or supplies Windows paths               | [Review Windows path shapes](#4-review-windows-path-shapes-on-an-injected-working-directory) |
-| Loads a deeply nested chain of configuration files               | [Check the inheritance limit](#5-optionally-check-very-deep-extends-chains)                  |
-| Declares options inside the nested `cli(...)` group              | [Correct nested CLI keys](#6-correct-nested-cli-keys-and-review-cli-spellings)               |
-| Builds documentation or agent metadata with Rust struct literals | [Update metadata construction](#update-metadata-construction)                                |
-| Calls the roff escaping helpers directly                         | [Update roff helper calls](#update-roff-helper-calls)                                        |
-| Generates command documentation or snapshots agent context       | [Review generated documentation](#review-generated-documentation)                            |
-| Wants more precise metadata or different localized output        | [Adopt new capabilities](#adopt-new-capabilities)                                            |
+| If the application…                                              | Obligation         | Review this change                                                                           |
+| ---------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
+| Uses nested environment variables                                | Required if called | [Check nested environment keys](#check-nested-environment-keys)                              |
+| Relies on CLI defaults or uses renamed configuration fields      | Review if enabled  | [Review CLI and key precedence](#review-cli-and-key-precedence)                              |
+| Matches a deserialization error to detect missing settings       | Required if called | [Handle missing required values](#handle-missing-required-values)                            |
+| Wraps a typed subcommand loader in a generic helper              | Required if called | [Update subcommand bounds](#update-subcommand-bounds)                                        |
+| Selects a configuration file explicitly                          | Review if enabled  | [Check explicit configuration selectors](#check-explicit-configuration-selectors)            |
+| Pins a working directory or supplies Windows paths               | Review if enabled  | [Review Windows path shapes](#4-review-windows-path-shapes-on-an-injected-working-directory) |
+| Loads a deeply nested chain of configuration files               | Optional           | [Check the inheritance limit](#5-optionally-check-very-deep-extends-chains)                  |
+| Declares options inside the nested `cli(...)` group              | Required if called | [Correct nested CLI keys](#6-correct-nested-cli-keys-and-review-cli-spellings)               |
+| Builds documentation or agent metadata with Rust struct literals | Required if called | [Update metadata construction](#update-metadata-construction)                                |
+| Calls the roff escaping helpers directly                         | Required if called | [Update roff helper calls](#update-roff-helper-calls)                                        |
+| Generates command documentation or snapshots agent context       | Review if enabled  | [Review generated documentation](#review-generated-documentation)                            |
+| Wants more precise metadata or different localized output        | Optional           | [Adopt new capabilities](#adopt-new-capabilities)                                            |
 
 _Table 1: Upgrade checks by application behaviour._
 
@@ -315,10 +315,24 @@ shows how profile support is advertised in agent context.
 
 In `cargo_orthohelp::roff::escape`, rename `escape_macro_arg` calls to
 `escape_quoted_arg`. Use `escape_unquoted_arg` for a bare token in a macro
-argument list. The encoders, `bold` and `italic` now accept
-`impl Into<RawText<'_>>`. Existing `&str` and `&String` callers can pass the
-same values. Call `.as_ref()` to pass a string slice from a `Box<str>`,
-`Arc<str>` or `Cow<'_, str>` whose reference previously coerced to `&str`.
+argument list.
+
+Before:
+
+```rust
+escape_macro_arg(value);
+```
+
+After:
+
+```rust
+escape_quoted_arg(value);
+```
+
+The encoders, `bold` and `italic` now accept `impl Into<RawText<'_>>`. Existing
+`&str` and `&String` callers can pass the same values. Call `.as_ref()` to pass
+a string slice from a `Box<str>`, `Arc<str>` or `Cow<'_, str>` whose reference
+previously coerced to `&str`.
 
 ## Review generated documentation
 

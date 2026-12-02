@@ -703,6 +703,7 @@ cargo test -p ddlint-cli --all-targets --all-features \
 Finally run the full gates sequentially, each once, capturing each log:
 
 ```sh
+set -euo pipefail
 make fmt
 make check-fmt
 make lint

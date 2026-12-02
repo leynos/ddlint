@@ -41,7 +41,7 @@ the upstream repository before import.
   sections and headings while pointing every user-guide reference at
   `docs/ortho-config-users-guide.md`; the profile metadata example links to the
   advertised profile-support section it describes. Its SHA-256 checksum is
-  `8c236087a860c466a8682d4ccb01683367d6387d1c690b89d466bd402976142c`. This is
+  `9328d8d2095e5272c0a619469da2a981a10f2f59bbfea6cef705bedd5bb1ef3c`. This is
   separate from the byte-preserved source checksum.
 - `docs/v0-10-0-migration-guide.md` preserves the imported v0.10.0 migration
   sections and headings while pointing every user-guide reference at the
@@ -82,3 +82,8 @@ exists. The imported bytes remain unchanged, so the collision is recorded as a
 known provenance exception. OrthoConfig's source-checkout prerequisites are
 available at the immutable upstream target:
 <https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/docs/developers-guide.md#development-build-standard>.
+
+The byte-preserved v0.12.0 migration guide keeps upstream-relative
+`users-guide.md` links. Readers who open that file directly should use
+`docs/v0-12-0-migration-guide.md`, the compatibility wrapper, for locally
+resolved links. The contents index provides the same reader-facing routes.
