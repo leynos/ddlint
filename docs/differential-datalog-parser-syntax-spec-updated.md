@@ -536,9 +536,15 @@ ExprIf  ::= 'if' Term Term ('else' Term)?
 ExprFor ::= 'for' '(' LoopPattern 'in' Expr ')' Term
 Term    ::= Literal | Variable | UcName StructBody? | 'var'? LcName
           | '(' Expr (',' Expr)* ','? ')' | Block | VecLit | MapLit
-          | 'match' '(' Expr ')' '{' MatchArm (',' MatchArm)* ','? '}'
+          | 'match' '(' Expr ')' '{' MatchExprArm (',' MatchExprArm)* ','? '}'
           | ExprIf | ExprFor | 'break' | 'continue' | 'return' Expr?
           | Closure | 'i' StringLit
+```
+
+Match expression arms hold full expressions:
+
+```ebnf
+MatchExprArm ::= Pattern '->' Expr
 ```
 
 The `if` condition, both `if` branches, and the `for` body parse as **terms**
@@ -639,8 +645,8 @@ for (r in A(a) if a > 0) if (ok(r)) B(a) else C(a)
 becomes
 
 ```ddlog
-B(a) :- r in A(a), a > 0, ok(r)
-C(a) :- r in A(a), a > 0, not ok(r)
+B(a) :- r in A(a), a > 0, ok(r).
+C(a) :- r in A(a), a > 0, not ok(r).
 ```
 
 Rules are emitted in the source order of their insert statements. A `&` head

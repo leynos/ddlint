@@ -32,14 +32,34 @@ fn body_expressions_parse_control_flow() {
         .expect("rule missing");
 
     let exprs = rule.body_expressions().expect("expressions should parse");
-    assert_eq!(exprs.len(), 2);
-    assert!(matches!(exprs.first(), Some(Expr::ForLoop { .. })));
-    assert!(matches!(exprs.get(1), Some(Expr::IfElse { .. })));
+    assert_eq!(
+        exprs.len(),
+        2,
+        "expected two body expressions, got {exprs:?}"
+    );
+    assert!(
+        matches!(exprs.first(), Some(Expr::ForLoop { .. })),
+        "first body expression should be a for loop, got {:?}",
+        exprs.first()
+    );
+    assert!(
+        matches!(exprs.get(1), Some(Expr::IfElse { .. })),
+        "second body expression should be an if expression, got {:?}",
+        exprs.get(1)
+    );
 
     let terms = rule.body_terms().expect("terms should parse");
-    assert_eq!(terms.len(), 2);
-    assert!(matches!(terms.first(), Some(RuleBodyTerm::Expression(_))));
-    assert!(matches!(terms.get(1), Some(RuleBodyTerm::Expression(_))));
+    assert_eq!(terms.len(), 2, "expected two body terms, got {terms:?}");
+    assert!(
+        matches!(terms.first(), Some(RuleBodyTerm::Expression(_))),
+        "first body term should be an expression, got {:?}",
+        terms.first()
+    );
+    assert!(
+        matches!(terms.get(1), Some(RuleBodyTerm::Expression(_))),
+        "second body term should be an expression, got {:?}",
+        terms.get(1)
+    );
 }
 
 #[test]

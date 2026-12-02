@@ -62,29 +62,6 @@ fn assert_single_diagnostic(case: &DiagnosticCase) {
 }
 
 #[rstest]
-#[case(DiagnosticCase { src: "for (A(a)) B(a) @", expected: "expected an expression after `@`" })]
-#[case(DiagnosticCase { src: "for (A(a) if (x; y)) B(a)", expected: "separates items only inside a block" })]
-fn malformed_statements_lower_no_rules(#[case] case: DiagnosticCase) {
-    let parsed = parse_err(case.src);
-    assert!(
-        parsed.semantic_rules().is_empty(),
-        "a statement with diagnostics should lower no rules for {:?}, got {:?}",
-        case.src,
-        parsed.semantic_rules()
-    );
-    assert!(
-        parsed
-            .errors()
-            .iter()
-            .any(|error| format!("{error:?}").contains(case.expected)),
-        "expected a diagnostic containing {:?} for {:?}, got {:?}",
-        case.expected,
-        case.src,
-        parsed.errors()
-    );
-}
-
-#[rstest]
 #[case(RenderCase { src: "for (A(a)) B(a)", expected: &["(call B a) :- (call A a)"] })]
 #[case(RenderCase { src: "for (r in A(a)) B(a)", expected: &["(call B a) :- r in (call A a)"] })]
 #[case(RenderCase { src: "for (r in A(a) if a > 0) B(a)", expected: &["(call B a) :- r in (call A a), (> a 0)"] })]
@@ -113,6 +90,23 @@ fn lowers_statement_forms_to_rules(#[case] case: RenderCase) {
 }
 
 #[test]
+fn an_empty_guard_reports_at_the_delimiter() {
+    let parsed = parse_err("for (R if ) Out(1)");
+    assert_eq!(
+        parsed.errors().len(),
+        1,
+        "the empty guard should report once, got {:?}",
+        parsed.errors()
+    );
+    let error = parsed.errors().first().expect("one diagnostic");
+    assert_eq!(
+        error.span(),
+        10..10,
+        "the empty guard should point at the closing delimiter"
+    );
+}
+
+#[test]
 fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
     let src = "R(x) :- A(x). for (B(b)) C(b)";
     let parsed = parse_ok(src);
@@ -135,6 +129,18 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
 #[case(DiagnosticCase {
     src: "for (R(x)) if (c(x)) typedef",
     expected: crate::parser::reserved_tokens::RESERVED_TYPEDEF_ERROR,
+})]
+#[case(DiagnosticCase {
+    src: "for (A(a) if (x; y)) B(a)",
+    expected: "separates items only inside a block",
+})]
+#[case(DiagnosticCase {
+    src: "for (R(x)) { skip )",
+    expected: "expected `}` to close the statement block",
+})]
+#[case(DiagnosticCase {
+    src: "for (R if ) Out(1)",
+    expected: "expected an expression in the statement",
 })]
 fn malformed_statements_report_one_targeted_diagnostic(#[case] case: DiagnosticCase) {
     assert_single_diagnostic(&case);

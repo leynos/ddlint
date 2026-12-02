@@ -30,35 +30,40 @@ proptest! {
 
 /// One statement of each form, used to prove the generator's coverage.
 fn every_form() -> Vec<GenStmt> {
+    let leaf = || GenStmt::Insert {
+        head: "B(b)",
+        location: None,
+    };
     vec![
         GenStmt::For {
             binder: Some("r"),
             atom: "A(a)",
             guard: Some("c(a)"),
-            body: Box::new(GenStmt::Skip),
+            body: Box::new(leaf()),
         },
         GenStmt::If {
             cond: "c(a)",
-            then_branch: Box::new(GenStmt::Skip),
-            else_branch: Some(Box::new(GenStmt::Skip)),
+            then_branch: Box::new(leaf()),
+            else_branch: Some(Box::new(leaf())),
         },
         GenStmt::Match {
             scrutinee: "a",
-            arms: vec![("0", GenStmt::Skip), ("_", GenStmt::Skip)],
+            arms: vec![("0", leaf()), ("_", leaf())],
         },
         GenStmt::Assign {
             pattern: "x",
             value: "f(a)",
-            body: Box::new(GenStmt::Skip),
+            body: Box::new(leaf()),
         },
         GenStmt::CondAssign {
             expr: "c(a)",
-            body: Box::new(GenStmt::Skip),
+            body: Box::new(leaf()),
         },
         GenStmt::Insert {
             head: "A(a)",
             location: None,
         },
+        GenStmt::Block(vec![leaf()]),
         GenStmt::Block(Vec::new()),
         GenStmt::Skip,
     ]

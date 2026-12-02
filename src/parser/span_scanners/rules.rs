@@ -312,6 +312,26 @@ pub(crate) struct RuleScan {
     pub(crate) errors: Vec<Simple<SyntaxKind>>,
 }
 
+/// The recorded statement that starts at `start`, if any.
+///
+/// Statements are recorded in source order, so the lookup is a binary search.
+fn recorded_statement(
+    statements: &[TopLevelStatement],
+    start: usize,
+) -> Option<&TopLevelStatement> {
+    debug_assert!(
+        statements.windows(2).all(|window| match window {
+            [first, second] => first.span.start <= second.span.start,
+            _ => true,
+        }),
+        "statements must be sorted by start offset"
+    );
+    statements
+        .binary_search_by_key(&start, |statement| statement.span.start)
+        .ok()
+        .and_then(|position| statements.get(position))
+}
+
 /// Collect rule spans, skipping the extents of already parsed statements.
 ///
 /// `statements` were parsed before the other scanners ran so their ends could
@@ -332,8 +352,6 @@ pub(crate) fn collect_rule_spans(
     );
     let mut st = State::new(tokens, src, Vec::new());
     let mut expr_spans = Vec::new();
-    let mut statement_starts: Vec<usize> = statements.iter().map(|s| s.span.start).collect();
-    statement_starts.sort_unstable();
     let mut statement_boundary_pending = false;
 
     let mut exclude_idx = 0usize;
@@ -346,13 +364,9 @@ pub(crate) fn collect_rule_spans(
             continue;
         }
 
-        if statement_starts.binary_search(&span.start).is_ok() {
-            let statement = statements
-                .iter()
-                .find(|candidate| candidate.span.start == span.start);
-            let end = statement.map_or(span.end, |found| found.span.end);
-            st.stream.skip_until(end.max(span.end));
-            statement_boundary_pending = statement.is_some_and(|found| found.tree.is_some());
+        if let Some(statement) = recorded_statement(statements, span.start) {
+            st.stream.skip_until(statement.span.end.max(span.end));
+            statement_boundary_pending = statement.tree.is_some();
             continue;
         }
 

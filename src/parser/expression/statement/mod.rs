@@ -168,6 +168,9 @@ impl<'a> StatementParser<'a> {
 
     /// Span covering the token range `start..end`, if it is non-empty.
     pub(super) fn span_of(&self, start: usize, end: usize) -> Option<Span> {
+        if start >= end {
+            return None;
+        }
         let first = self.tokens.get(start)?;
         let last = self.tokens.get(end.checked_sub(1)?)?;
         Some(first.1.start..last.1.end)
@@ -200,7 +203,10 @@ impl<'a> StatementParser<'a> {
     /// Parse a complete expression over the exact token range `start..end`.
     pub(super) fn parse_expr_range(&mut self, start: usize, end: usize) -> Option<Expr> {
         if start >= end {
-            let span = self.span_of(start, end).unwrap_or_else(|| self.eof_span());
+            let span = self
+                .tokens
+                .get(start)
+                .map_or_else(|| self.eof_span(), |(_, span)| span.start..span.start);
             self.diagnostics.push(Simple::custom(
                 span,
                 "expected an expression in the statement",

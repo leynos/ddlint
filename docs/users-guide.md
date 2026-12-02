@@ -300,6 +300,8 @@ A `for` in a rule body is an ordinary expression clause over a collection, not
 a relational join. It declares nothing for the clauses that follow it: the
 pattern's names are visible only inside the loop body.
 
+<!-- tested-example: users-guide-rule-body-for -->
+
 ```ddlog
 Output(x) :- Source(x), for (y in Items(x)) Inner(y).
 ```
@@ -321,6 +323,8 @@ primary expression without unary operators, calls, field access, or infix
 operators. A trailing operator therefore applies to the whole control-flow
 expression.
 
+<!-- tested-example: users-guide-control-flow-expressions -->
+
 ```ddlog
 if (c) { a } else { b } ++ x      // (if (c) { a } else { b }) ++ x
 if c { a }                        // a bare term condition is legal
@@ -329,6 +333,8 @@ if (c) { f(x) } else { g(x) }     // a call needs a braced branch
 ```
 
 An expression `for` takes no `if` guard and takes no postfix form:
+
+<!-- tested-example: users-guide-expression-for -->
 
 ```ddlog
 for (x in xs) { f(x) }            // the body is a term
@@ -346,6 +352,12 @@ parsing, following upstream's `convertStatement`. Its header is a relation atom
 with an optional `v in` binder and an optional `if` guard, and its body is one
 statement: `for`, `skip`, `if`, `match`, an assignment, an insert, or a block.
 No terminating `.` is written.
+
+The example uses `test_util`, which is compiled only under `cfg(test)` or with
+the `test-support` feature, so its dependency needs
+`ddlint = { features = ["test-support"] }`.
+
+<!-- tested-example: users-guide-top-level-for-lowering -->
 
 ```rust
 use ddlint::{parse, test_util::render_semantic_rule};

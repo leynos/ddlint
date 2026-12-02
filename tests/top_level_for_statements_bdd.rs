@@ -62,6 +62,9 @@ fn semantic_rules_are(
     datatable: Vec<Vec<String>>,
 ) -> StepResult<(), String> {
     let parsed = world.parsed()?;
+    if !parsed.errors().is_empty() {
+        return Err(format!("expected a clean parse, got {:?}", parsed.errors()));
+    }
     let actual: Vec<String> = parsed
         .semantic_rules()
         .iter()

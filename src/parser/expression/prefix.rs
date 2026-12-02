@@ -38,6 +38,18 @@ pub(super) const fn starts_term(kind: SyntaxKind) -> bool {
     )
 }
 
+/// Outcome of the speculative `elhs` probe.
+enum ElhsProbe {
+    /// The token cannot start an lvalue; parse it as an ordinary prefix.
+    NotStarted,
+    /// An lvalue followed by `=` was found.
+    Lvalue(Expr),
+    /// The prefix parsed, but no `=` followed.
+    Term(Expr),
+    /// The prefix could not parse; its diagnostics are already recorded.
+    Failed,
+}
+
 impl<I> Pratt<'_, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
@@ -59,10 +71,11 @@ where
         if !starts_term(kind) {
             return None;
         }
-        if let Some(lvalue) = self.try_parse_elhs() {
-            return Some(lvalue);
+        match self.probe_elhs() {
+            ElhsProbe::Lvalue(expr) | ElhsProbe::Term(expr) => Some(expr),
+            ElhsProbe::Failed => None,
+            ElhsProbe::NotStarted => self.parse_prefix(),
         }
-        self.parse_prefix()
     }
 
     /// Parse upstream's `elhs`: an lvalue followed by `=`, if one is present.
@@ -71,24 +84,26 @@ where
     /// so `for (x in xs) acc.f = x` reads the lvalue as the term and leaves
     /// `= x` to the enclosing expression. A speculative parse is rewound when
     /// no `=` follows, so the ordinary term parse sees the same tokens.
-    fn try_parse_elhs(&mut self) -> Option<Expr> {
+    fn probe_elhs(&mut self) -> ElhsProbe {
         let starts_lvalue = matches!(
             self.ts.peek_kind(),
             Some(SyntaxKind::T_IDENT | SyntaxKind::K_UNDERSCORE | SyntaxKind::T_LPAREN)
         );
         if !starts_lvalue {
-            return None;
+            return ElhsProbe::NotStarted;
         }
-        let checkpoint = self.ts.checkpoint();
-        let prefix = self.parse_prefix();
-        let lvalue = prefix.map(|prefix_expr| self.extend_lvalue_fields(prefix_expr));
-        if let Some(expression) = lvalue
-            && self.ts.peek_kind() == Some(SyntaxKind::T_EQ)
-        {
-            return Some(expression);
+        let Some(prefix) = self.parse_prefix() else {
+            return ElhsProbe::Failed;
+        };
+        let after_prefix = self.ts.checkpoint();
+        let lvalue = self.extend_lvalue_fields(prefix.clone());
+        if self.ts.peek_kind() == Some(SyntaxKind::T_EQ) {
+            return ElhsProbe::Lvalue(lvalue);
         }
-        self.ts.rewind(checkpoint);
-        None
+        // Undo only the speculative field chain; the prefix already parsed as
+        // the ordinary term, so reuse it instead of parsing the group again.
+        self.ts.rewind(after_prefix);
+        ElhsProbe::Term(prefix)
     }
 
     /// Extend an lvalue with its field chain, as upstream's `fexpr` does.

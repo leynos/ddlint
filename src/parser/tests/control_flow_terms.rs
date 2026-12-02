@@ -161,6 +161,43 @@ fn head_sweep_failure(head: &str, op: BinaryOp, side: Side) -> Option<String> {
     None
 }
 
+/// A postfix field access attaches to the whole control-flow head.
+#[rstest]
+#[case("if (c) { a }.field")]
+#[case("if c { a } else { b }.field")]
+fn a_postfix_field_applies_to_the_whole_head(#[case] source: &str) {
+    let expr = parse_expression(source)
+        .unwrap_or_else(|errs| panic!("source {source:?} should parse: {errs:?}"));
+    let Expr::FieldAccess { expr: inner, field } = expr else {
+        panic!("source {source:?} should parse as a field access, got {expr:?}");
+    };
+    assert!(
+        matches!(*inner, Expr::IfElse { .. }),
+        "source {source:?} should apply {field:?} to the whole head, got {inner:?}"
+    );
+}
+
+/// A postfix call attaches to the whole control-flow head.
+#[rstest]
+#[case("if (c) { a }(x)")]
+#[case("if c { a } else { b }(x)")]
+fn a_postfix_call_applies_to_the_whole_head(#[case] source: &str) {
+    let expr = parse_expression(source)
+        .unwrap_or_else(|errs| panic!("source {source:?} should parse: {errs:?}"));
+    let Expr::Apply { callee, args } = expr else {
+        panic!("source {source:?} should parse as an application, got {expr:?}");
+    };
+    assert!(
+        matches!(*callee, Expr::IfElse { .. }),
+        "source {source:?} should call the whole head, got {callee:?}"
+    );
+    assert_eq!(
+        args.len(),
+        1,
+        "source {source:?} should keep its single argument, got {args:?}"
+    );
+}
+
 #[rstest]
 #[case("if (c) { a } else { b } ++ x")]
 #[case("if (c) { a } as u32")]

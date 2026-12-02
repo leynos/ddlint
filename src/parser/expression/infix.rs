@@ -105,8 +105,10 @@ where
     /// separator inside that item is an independent defect and keeps its
     /// diagnostic.
     fn recover_stray_separator(&mut self, lhs: Expr, min_bp: u8) -> Option<Expr> {
-        let (_, semi_span) = self.ts.next_tok()?;
-        self.ts.push_error(semi_span, SEMICOLON_OUTSIDE_BLOCK_ERROR);
+        while self.ts.peek_kind() == Some(SyntaxKind::T_SEMI) {
+            let (_, semi_span) = self.ts.next_tok()?;
+            self.ts.push_error(semi_span, SEMICOLON_OUTSIDE_BLOCK_ERROR);
+        }
         let reported = self.ts.error_count();
         self.parse_expr(min_bp);
         self.ts.retain_errors_from(reported, is_stray_separator);

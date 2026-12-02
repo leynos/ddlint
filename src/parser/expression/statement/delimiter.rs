@@ -25,37 +25,35 @@ const fn closes_delimiter(kind: SyntaxKind) -> bool {
 
 /// Index of the token closing the delimiter opened at `open`.
 ///
-/// Returns `None` when the delimiter is unclosed before `end`. Different
-/// bracket kinds are counted together, so a `)` inside a `{ … }` cannot close
-/// an outer `(`.
+/// Returns `None` when the delimiter is unclosed before `end`, or when a close
+/// of another kind appears first, so `{ skip )` cannot close the brace.
 #[must_use]
 pub(super) fn matching_delimiter(
     tokens: &[(SyntaxKind, crate::Span)],
     open: usize,
     end: usize,
 ) -> Option<usize> {
-    let mut depth = 0usize;
+    let mut expected: Vec<SyntaxKind> = Vec::new();
     for index in open..end {
-        depth = step_depth(tokens, index, depth)?;
-        if depth == 0 {
-            return Some(index);
+        let Some((kind, _)) = tokens.get(index) else {
+            break;
+        };
+        match kind {
+            SyntaxKind::T_LPAREN => expected.push(SyntaxKind::T_RPAREN),
+            SyntaxKind::T_LBRACE => expected.push(SyntaxKind::T_RBRACE),
+            SyntaxKind::T_LBRACKET => expected.push(SyntaxKind::T_RBRACKET),
+            SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET => {
+                if expected.pop()? != *kind {
+                    return None;
+                }
+                if expected.is_empty() {
+                    return Some(index);
+                }
+            }
+            _ => {}
         }
     }
     None
-}
-
-/// Delimiter depth after the token at `index`, or `None` on an unmatched close.
-fn step_depth(tokens: &[(SyntaxKind, crate::Span)], index: usize, depth: usize) -> Option<usize> {
-    let Some((kind, _)) = tokens.get(index) else {
-        return Some(depth);
-    };
-    if opens_delimiter(*kind) {
-        return Some(depth + 1);
-    }
-    if closes_delimiter(*kind) {
-        return depth.checked_sub(1);
-    }
-    Some(depth)
 }
 
 /// What a depth-zero scan should do with a token.

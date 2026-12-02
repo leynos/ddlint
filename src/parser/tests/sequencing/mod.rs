@@ -48,6 +48,7 @@ fn assert_stray_separators(src: &str, spans: &[(usize, usize)]) {
 #[case::trailing("x ;", &[(2, 3)])]
 #[case::top_level("a; b", &[(1, 2)])]
 #[case::two_separators("(a; b; c)", &[(2, 3), (5, 6)])]
+#[case::adjacent_separators("a;;b", &[(1, 2), (2, 3)])]
 fn a_stray_semicolon_is_reported_once_per_separator(
     #[case] src: &str,
     #[case] spans: &[(usize, usize)],

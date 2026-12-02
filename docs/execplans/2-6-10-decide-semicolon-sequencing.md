@@ -200,8 +200,8 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 97 code files and
-4,963 net code lines, over both code triggers (75 files, 3,000 lines);
-documentation stayed within budget at 11 files and 757 net lines, and
+5,070 net code lines, over both code triggers (75 files, 3,000 lines);
+documentation stayed within budget at 11 files and 775 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
 statement parser's seven modules, the four-module lowering property, its
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 97 code files and 4,963 net lines.
+  tolerance outcome was re-measured at 97 code files and 5,070 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -353,6 +353,20 @@ by commit.
   generic error. Statement groups are indexed by statement index in semantic
   collection, and the ExecPlan's assignment-boundary and statement-discovery
   decisions now describe the pre-scan owner and the full boundary set.
+
+- [x] (2026-12-02T21:21Z) Earlier-review sweep. The remaining open threads
+  from the first formal review were re-checked against the current tree. Newly
+  repaired: adjacent stray `;` separators each report their own diagnostic;
+  `matching_delimiter` tracks delimiter kinds so a `)` cannot close a block
+  brace; an empty expression slot reports a zero-width span at its delimiter;
+  the rule scanner binary-searches the recorded statements instead of scanning
+  them again; and the speculative `elhs` probe reuses its parsed prefix rather
+  than re-parsing a group. Test gaps were closed for postfix `if`/`for`
+  attachment, generated child statements with insert descendants, diagnostic
+  cardinality, assertion diagnostics, and clean parses in the BDD rule table.
+  The specification now defines expression match arms and terminates its rule
+  examples, and the user guide marks its new fences and states the
+  `test-support` prerequisite.
 
 ## Surprises & discoveries
 
