@@ -726,12 +726,12 @@ Finally run the full gates sequentially, each once, capturing each log:
 
 ```sh
 set -euo pipefail
-make fmt
-make check-fmt
-make lint
-make test
-make markdownlint
-make nixie
+make fmt          2>&1 | tee /tmp/fmt-ddlint-issue-498.out
+make check-fmt    2>&1 | tee /tmp/check-fmt-ddlint-issue-498.out
+make lint         2>&1 | tee /tmp/lint-ddlint-issue-498.out
+make test         2>&1 | tee /tmp/test-ddlint-issue-498.out
+make markdownlint 2>&1 | tee /tmp/markdownlint-ddlint-issue-498.out
+make nixie        2>&1 | tee /tmp/nixie-ddlint-issue-498.out
 ```
 
 ## Validation and acceptance
