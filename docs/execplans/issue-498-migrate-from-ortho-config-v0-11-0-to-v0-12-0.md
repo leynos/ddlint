@@ -171,8 +171,20 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   explicit selectors, and the `extends` depth limit. The focused CLI suite
   reports 30 passed across six suites, and the CLI doctests report 1 passed and
   1 ignored. No production code change was required.
-- [ ] Run the full sequential gates, CodeRabbit review, push, create the draft
-  pull request, and babysit it to equilibrium and merge.
+- [x] (2026-12-02 17:51Z) Ran the full sequential gates on the code candidate
+  `e3ad6dcf`: `check-fmt` pass (3s), `typecheck` pass (517s), `lint` pass
+  (1679s), `test` pass (1080s, 56 result lines, 1,587 passed, 0 failed, 32
+  ignored), `markdownlint` pass, `nixie` pass, and `test-workflow-contracts`
+  pass (110 tests). CodeScene `cs check` reports 10.00 for each touched test
+  file and `cs delta 445ca85ac0 HEAD` reports no issues. Later commits are
+  documentation-only and re-ran the Markdown gates.
+- [x] (2026-12-02 17:51Z) CodeRabbit local review rounds fixed documentation
+  findings in commits `bf5bd973`, `6c0c2d4c`, `298e38a3`, `da0ebea6`,
+  `3b8f1130`, `3519fdf1`, `2ceee341`, `8eb0bdca`, `c8277295`, and `e79de125`.
+  The next request hit the ten-included-review limit; a 66-minute randomized
+  cooldown was selected before the confirmation pass.
+- [ ] Push, create the draft pull request, and babysit it to equilibrium and
+  merge.
 
 ## Surprises & discoveries
 
@@ -257,8 +269,19 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
 
 ## Outcomes & retrospective
 
-Pending. To be completed after the dependency migration, focused tests, full
-gates, review, pull request, and merge.
+The migration is complete locally. The locked graph resolves exactly one
+version of each OrthoConfig package at 0.12.0, owned by `ddlint-cli`, and the
+root `ddlint` library remains free of OrthoConfig. The migrated inventory is
+1,587 passed, 0 failed, and 32 ignored, six tests more than the 1,581-passed
+baseline; the ignored doctests are unchanged. Full deterministic gates and
+CodeScene pass. The only production change is the manifest and lockfile; six
+regression tests cover the v0.12.0 behaviours the application uses, and the
+documentation records provenance, historical guides, compatibility targets, a
+Windows `extends` exception, and reader-facing corrections for the
+byte-preserved guides.
+
+Remaining work is delivery: push, create the draft pull request, obtain hosted
+checks and the required assessments and review, and merge at equilibrium.
 
 ## Conformance basis
 
@@ -795,3 +818,9 @@ inventory, the targeted 0.12.0 lock update, the inverse dependency graph, the
 six new regression tests, the 30-test focused result, and the finding that no
 production code change was required. Remaining work is the full gate run,
 CodeRabbit review, pull request, and merge.
+
+Revision 5 (2026-12-02): recorded the full gate results, the CodeScene clean
+result, and the eight documentation review rounds. The final review could not
+start because CodeRabbit reached its ten-included-review limit; a 66-minute
+cooldown is in progress before the confirmation pass. Delivery remains the only
+outstanding milestone.
