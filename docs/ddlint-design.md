@@ -957,10 +957,13 @@ domain values, such as `ddlint::linter::RuleLevel`, to library operations.
 The environment prefix is `DDLINT_`. Nested keys use OrthoConfig's `__`
 separator, so `DDLINT_CMDS__LINT__FORMAT=json` overrides the `format` setting
 from a file. The `ignore_patterns` environment value uses a JSON array of
-strings, for example `DDLINT_CMDS__LINT__IGNORE_PATTERNS='["target/"]'`. There
-are no legacy environment names or configuration files to preserve. `extends`
-files use OrthoConfig's v0.12.0 single-parent TOML inheritance. A chain may
-name at most 64 files (`MAX_EXTENDS_DEPTH`); a deeper chain is an error.
+strings, for example `DDLINT_CMDS__LINT__IGNORE_PATTERNS='["target/"]'`.
+Sibling variables under one parent deep-merge, including entries beneath
+`[cmds.lint.rules]`; a parent path set both as a scalar and as an object is an
+error rather than a silent winner. There are no legacy environment names or
+configuration files to preserve. `extends` files use OrthoConfig's v0.12.0
+single-parent TOML inheritance. A chain may name at most 64 files
+(`MAX_EXTENDS_DEPTH`); a deeper chain is an error.
 
 Automatic discovery uses OrthoConfig's first-wins policy in this order:
 

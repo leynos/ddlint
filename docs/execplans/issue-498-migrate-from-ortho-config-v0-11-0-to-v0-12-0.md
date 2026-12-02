@@ -135,8 +135,6 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   `fallback recovery action`, and `cache recovery idle` reporting automatic
   recovery in about 284 seconds. Reported the full output to the user and
   continued with documentation work; no recovery command was run.
-- [ ] Record the baseline test inventory with the repository gate and fill in
-  the counts below.
 - [x] (2026-12-02 12:40Z) Imported both v0.12.0 guides byte-for-byte, preserved
   the historical v0.10.0 user's guide, added the v0.11.0 and ADR-0029
   compatibility targets, rewrote the v0.12.0 wrapper links, repointed the
@@ -151,8 +149,24 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   the v0.12.0 wrapper's profile-metadata link, and the v0.11.0 bridge-cache
   anchor. The ninth finding, that ADR-0009 describes v0.12.0 before the
   manifest resolves it, is resolved by the dependency bump in EP-M2.
-- [ ] Bump the dependency, regenerate the lockfile, add migration regression
-  tests, and make focused tests pass.
+- [x] (2026-12-02 14:20Z) Ran the baseline `make test` gate to completion with
+  exit 0. The log records 56 test-result lines, 1,581 passed, 0 failed, and 32
+  ignored; the ignored cases are doctests marked `ignore`. The three trybuild
+  suites also ran in the warm-up invocation, so the full-run section alone
+  reports 53 suites and 1,578 passed. The counts match the GitHub Actions
+  cross-check exactly. The managed sccache server was intermittently not
+  serving compilations; builds continued uncached as documented.
+- [x] (2026-12-02 14:53Z) Set `ortho_config = "0.12.0"` and ran targeted
+  updates for `ortho_config`, `ortho_config_macros`, and `ortho_l10n`. The
+  lockfile diff is exactly the three version and checksum changes. Inverse
+  trees show `ddlint-cli` as the sole owner of each package, the root `ddlint`
+  package has no OrthoConfig dependency, and metadata reports 0.12.0 with
+  `rust-version = 1.89.0` for all three.
+- [x] (2026-12-02 14:53Z) Added regression tests for nested environment
+  siblings, scalar/object conflicts, null collection values, invalid and empty
+  explicit selectors, and the `extends` depth limit. The focused CLI suite
+  reports 30 passed across six suites, and the CLI doctests report 1 passed and
+  1 ignored. No production code change was required.
 - [ ] Run the full sequential gates, CodeRabbit review, push, create the draft
   pull request, and babysit it to equilibrium and merge.
 
@@ -188,6 +202,18 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   listed only authored files, and the four imported SHA-256 values were
   unchanged after `make fmt`. Impact: no upstream bytes need editing and the
   formatting gate remains compatible with byte-preserved imports.
+- Observation: the v0.12.0 bump required no production code change. Evidence:
+  the existing six-suite, 24-test CLI gate passed on the first run against the
+  new locked graph. Impact: the migration is a dependency, documentation, and
+  regression-test change; the application boundary already matched v0.12.0.
+- Observation: the targeted update changed only the three OrthoConfig packages.
+  Evidence: the lockfile diff contains six changed lines (version and checksum
+  for each package) and no dependency-edge changes, because `toml` 1.2.2 was
+  already in the graph. Impact: no unrelated transitive churn enters the pull
+  request.
+- Observation: all six new regression tests passed on their first run. Impact:
+  the used v0.12.0 behaviours match the imported guide; each test would reject
+  the v0.11.0-like implementation described in the verification plan.
 
 ## Decision log
 
@@ -212,6 +238,16 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   after deterministic gates, required reviews, and readiness checks pass. The
   maintainer remains responsible for release. Date/Author: 2026-12-02, this
   session.
+- Decision: keep `explicit_mode = "required_exclusive"` after the bump even
+  though v0.12.0 makes non-empty explicit selectors fail closed by default.
+  Rationale: the declaration documents the application's contract, keeps the
+  selector policy independent of a future default change, and is the policy the
+  tests assert. Date/Author: 2026-12-02, this session.
+- Decision: add the regression tests at the public application boundary rather
+  than asserting third-party internals. Rationale: the boundary is
+  `load_lint_settings_with_sources`, and the tests must reject an
+  application-level fallback or silent merge even if OrthoConfig's own tests
+  change. Date/Author: 2026-12-02, this session.
 
 ## Outcomes & retrospective
 
@@ -278,6 +314,9 @@ Artefact: `cli/tests/config_layers.rs`,
 Evidence:
 `cargo test -p ddlint-cli --test config_layers --test
 config_precedence_property`.
+Result: five layer tests and the 64-case property pass;
+`explicit_cli_values_override_lower_layers` supplies `rich`, the configured
+default, and still wins.
 
 Non-vacuity: each layer supplies a distinct value; the property generates
 absent and present fields and asserts the highest present source wins. The
@@ -296,8 +335,9 @@ Artefact: `cli/tests/config_layers.rs`.
 
 Evidence:
 `cargo test -p ddlint-cli --test config_layers
-file_and_environment_layers_resolve_under_cmds_lint`
-and the conflict test.
+file_and_environment_layers_resolve_under_cmds_lint`,
+`scalar_and_object_environment_paths_conflict` in `config_errors`, and
+`null_environment_collection_value_is_an_error`. All pass.
 
 Non-vacuity: both siblings must appear in the resolved map, and the conflict
 must return an error naming the overlapping paths rather than silently picking
@@ -315,7 +355,10 @@ platform discovery variables, plus explicit file fixtures.
 
 Artefact: `cli/tests/config_discovery.rs`.
 
-Evidence: `cargo test -p ddlint-cli --test config_discovery`.
+Evidence: `cargo test -p ddlint-cli --test config_discovery` reports ten
+passed, including
+`invalid_environment_selector_fails_with_a_valid_project_file` and
+`empty_environment_selector_defers_to_automatic_discovery`.
 
 Non-vacuity: the invalid-selector case also writes a valid `ddlint.toml` in the
 child working directory, so success would prove the selector was ignored; the
@@ -331,8 +374,9 @@ directory.
 
 Artefact: `cli/tests/config_discovery.rs`.
 
-Evidence: focused test names and the documented error prefix
-`extends chain exceeds the maximum depth of 64 files:`.
+Evidence: `extends_chain_at_the_depth_limit_loads` and
+`extends_chain_beyond_the_depth_limit_is_an_error` pass; the latter asserts the
+documented prefix `extends chain exceeds the maximum depth of 64 files:`.
 
 Non-vacuity: the over-limit chain contains exactly one file more than
 `ortho_config::MAX_EXTENDS_DEPTH`; each file is readable, so the only failure
@@ -349,7 +393,7 @@ environment.
 
 Artefact: `cli/tests/config_errors.rs`.
 
-Evidence: `cargo test -p ddlint-cli --test config_errors`.
+Evidence: `cargo test -p ddlint-cli --test config_errors` reports twelve passed.
 
 Non-vacuity: each fixture contains the trigger and the test asserts an error;
 the defaults control is separately asserted through the isolated discovery test.
@@ -382,8 +426,10 @@ Method: manifest inspection, `cargo metadata`, and
 
 Artefact: `cli/Cargo.toml`, `Cargo.lock`, and gate evidence.
 
-Evidence: `cargo tree -p ddlint` has no `ortho_config`; the inverse tree shows
-`ddlint-cli` as the only owner; resolved versions are 0.12.0.
+Evidence: `cargo tree -p ddlint` has no `ortho_config`; the inverse trees show
+`ddlint-cli` as the sole owner of `ortho_config` 0.12.0, which owns
+`ortho_config_macros` 0.12.0 and `ortho_l10n` 0.12.0; metadata reports
+`rust-version = 1.89.0` for all three.
 
 Non-vacuity: query both packages separately and print the resolved versions.
 
@@ -404,6 +450,15 @@ Evidence: `sha256sum` against the recorded values; `make check-fmt`,
 
 Non-vacuity: a one-byte change to an imported guide changes its checksum and
 fails the provenance check.
+
+### Current focused evidence
+
+On 2026-12-02 the migrated candidate was exercised with
+`cargo test -p ddlint-cli --all-targets --all-features`, which reported 30
+passed across six suites, and `cargo test -p ddlint-cli --doc --all-features`,
+which reported 1 passed and 1 ignored. The six new tests are the additional
+cases over the 24-test baseline CLI inventory. Full workspace evidence is
+recorded under EP-M3.
 
 ### External axioms
 
@@ -442,12 +497,18 @@ compiler is `rustc 1.102.0-nightly (5b7b37aef 2026-11-08)`; Cargo is
 nightly. `Cargo.lock` resolves `ortho_config 0.11.0`,
 `ortho_config_macros 0.11.0`, and `ortho_l10n 0.11.0`.
 
-The baseline test inventory is recorded below once the repository `make test`
-gate completes. Feature combinations are the workspace defaults plus
-`--all-features` as used by `make test`: the root package's `observability` and
-`test-support` features are enabled, and the CLI has no features. Expected
-skips are platform-gated tests (the `#![cfg(unix)]` stdout-failure test runs on
-this Linux host; no test is expected to be ignored).
+The local baseline `make test` gate exited 0. Its log contains 56 test-result
+lines with 1,581 passed, 0 failed, and 32 ignored. The 32 ignored cases are
+doctests marked `ignore`, not skipped runtime tests; no test carries
+`#[ignore]`. The gate first runs the three trybuild suites once as a warm-up,
+so the full `cargo test --all-targets --all-features` section alone reports 53
+suites and 1,578 passed. GitHub Actions run 46083658624 for `main` at
+`a6352231be` (one commit before this baseline, differing only in the `rstest`
+dependency bump) reported the same 56/1,581/0/32 inventory. Feature
+combinations are the workspace defaults plus `--all-features` as used by
+`make test`: the root package's `observability` and `test-support` features are
+enabled, and the CLI has no features. The `#![cfg(unix)]` stdout-failure test
+runs on this Linux host.
 
 | Surface                | Baseline behaviour or contract                                                                                                                   |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -480,6 +541,30 @@ matching, typed subcommand bounds, metadata literals, roff escaping, generated
 documentation, and localization therefore have no application code path in this
 repository. The migration record states that explicitly rather than adding
 unused capability.
+
+The per-section disposition is:
+
+- Serde aliases and append-vector ordering: no root field is renamed or
+  aliased, and no collection uses an append merge strategy. `ignore_patterns`
+  replaces, as the property test asserts. A `null` environment value cannot
+  reset a vector because the application-owned deserializer accepts only a JSON
+  string array; a negative test records that rejection.
+- Missing required values: the configuration declares no required fields.
+  Every field has a default or a defaulted container, so the
+  `MissingRequiredValues` report and its ordered path list cannot arise.
+- Typed subcommand wrappers and `RequiredConfigSchema`: no typed subcommand
+  loader is used. The application loads one complete document with the general
+  derive entry point.
+- Nested `cli(...)` keys and spelling opt-outs: no such attribute exists. The
+  top-level attribute namespace keeps its forwards-compatible discard.
+- Metadata literals, roff escaping, root type paths, localized summaries,
+  generated schemas, and snapshots: the application does not depend on
+  `cargo-orthohelp`, build documentation metadata, or generate man pages.
+- Per-field environment parsers, structured-output declarations, and Fluent
+  isolation: none is used. `ortho_l10n` is transitive only, and the CLI is not
+  localized.
+- Windows path anchoring: the host and CI are Linux; the application injects
+  no working directory and defines no Windows-specific path contract.
 
 ## Plan of work
 
@@ -676,3 +761,9 @@ Revision 3 (2026-12-02): recorded the first CodeRabbit review and the eight
 documentation fixes it prompted. The ninth finding is an expected
 documentation-ahead-of-manifest state that the EP-M2 dependency bump resolves;
 the reviewer will see the manifest change on the next pass.
+
+Revision 4 (2026-12-02): completed EP-M2. Recorded the local baseline
+inventory, the targeted 0.12.0 lock update, the inverse dependency graph, the
+six new regression tests, the 30-test focused result, and the finding that no
+production code change was required. Remaining work is the full gate run,
+CodeRabbit review, pull request, and merge.
