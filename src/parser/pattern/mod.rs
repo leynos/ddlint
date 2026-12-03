@@ -12,64 +12,14 @@ use crate::{
     parser::{
         ast::{Pattern, PatternLiteral, StringLiteral},
         expression::parse_numeric_literal,
-        token_stream::TokenStream,
+        parse_token_stream::ParseTokenStream,
     },
 };
 
 mod type_expr;
 
-#[derive(Debug)]
-struct PatternTokenStream<'a> {
-    stream: TokenStream<'a>,
-    errors: Vec<Simple<SyntaxKind>>,
-}
-
-impl<'a> PatternTokenStream<'a> {
-    const fn new(tokens: &'a [(SyntaxKind, Span)], src: &'a str) -> Self {
-        Self {
-            stream: TokenStream::new(tokens, src),
-            errors: Vec::new(),
-        }
-    }
-
-    fn peek_kind(&self) -> Option<SyntaxKind> { self.stream.peek().map(|(k, _)| *k) }
-
-    fn peek_span(&self) -> Option<Span> { self.stream.peek().map(|(_, sp)| sp.clone()) }
-
-    fn next_tok(&mut self) -> Option<(SyntaxKind, Span)> {
-        self.stream
-            .peek()
-            .cloned()
-            .inspect(|_| self.stream.advance())
-    }
-
-    fn expect(&mut self, kind: SyntaxKind, msg: &'static str) -> bool {
-        if self.peek_kind() == Some(kind) {
-            self.next_tok();
-            true
-        } else {
-            let span = self.peek_span().unwrap_or_else(|| self.eof_span());
-            self.push_error(span, msg);
-            false
-        }
-    }
-
-    fn push_error(&mut self, span: Span, msg: impl Into<String>) {
-        self.errors.push(Simple::custom(span, msg.into()));
-    }
-
-    const fn eof_span(&self) -> Span { self.stream.src().len()..self.stream.src().len() }
-
-    fn slice(&self, span: &Span) -> String {
-        debug_assert!(
-            span.end <= self.stream.src().len(),
-            "invalid span for pattern source slice"
-        );
-        self.stream.src().get(span.clone()).unwrap_or("").to_owned()
-    }
-
-    fn take_errors(self) -> Vec<Simple<SyntaxKind>> { self.errors }
-}
+type PatternTokenStream<'a> =
+    ParseTokenStream<'a, std::iter::Cloned<std::slice::Iter<'a, (SyntaxKind, Span)>>>;
 
 /// Parse a pattern from a standalone string.
 ///
@@ -92,9 +42,9 @@ pub fn parse_pattern_tokens(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
 ) -> Result<Pattern, Vec<Simple<SyntaxKind>>> {
-    let mut ts = PatternTokenStream::new(tokens, src);
+    let mut ts = PatternTokenStream::new(tokens.iter().cloned(), src);
     let Some(pattern) = parse_pattern_inner(&mut ts) else {
-        if ts.errors.is_empty() {
+        if !ts.has_errors() {
             ts.push_error(ts.eof_span(), "expected pattern");
         }
         return Err(ts.take_errors());
@@ -253,7 +203,7 @@ fn parse_tuple_pattern(ts: &mut PatternTokenStream<'_>) -> Option<Pattern> {
         items.push(parse_pattern_inner(ts)?);
     }
 
-    if !ts.expect(SyntaxKind::T_RPAREN, "expected ')' to close tuple pattern") {
+    if !ts.expect_with_message(SyntaxKind::T_RPAREN, "expected ')' to close tuple pattern") {
         return None;
     }
 
@@ -276,7 +226,7 @@ fn parse_struct_pattern(ts: &mut PatternTokenStream<'_>, name: String) -> Option
         }
     }
 
-    if !ts.expect(SyntaxKind::T_RBRACE, "expected '}' to close struct pattern") {
+    if !ts.expect_with_message(SyntaxKind::T_RBRACE, "expected '}' to close struct pattern") {
         return None;
     }
 
@@ -302,7 +252,7 @@ fn parse_struct_field(ts: &mut PatternTokenStream<'_>) -> Option<(String, Patter
         return None;
     }
 
-    if !ts.expect(SyntaxKind::T_COLON, "expected ':' after field name") {
+    if !ts.expect_with_message(SyntaxKind::T_COLON, "expected ':' after field name") {
         return None;
     }
 
