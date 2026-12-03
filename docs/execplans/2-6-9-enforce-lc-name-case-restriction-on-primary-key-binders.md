@@ -5,8 +5,7 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: READY (D5, D9, D10, and D11 approved 2026-11-30; D7 awaiting
-confirmation)
+Status: APPROVED (D5, D9, D10, and D11 on 2026-11-30; D7 on 2026-12-03)
 
 Branch: `2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders`
 
@@ -122,7 +121,8 @@ Times come from git commits (UTC) or, without a commit, the date.
       `Artefacts and notes`.
 - [x] (2026-11-30) User approved `D5`, `D9`, `D10`, and `D11`. `D10` was
   approved on condition it matches upstream; it does.
-- [ ] `D7` confirmed by the user.
+- [x] (2026-12-03) User approved `D7`; the plan is approved for
+  implementation.
 - [ ] `EP-M1` recovery, clause contract, accessor, and migration.
 - [ ] `EP-M2` property, enumeration, and seeded-fault evidence.
 - [ ] `EP-M3` imports.
@@ -193,7 +193,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 - D6. Import aliases follow upstream `modname`: any case, optionally scoped.
   The whole import must be consumed; trailing `::`, a bare `as`, and a keyword
   alias are errors.
-- D7 (awaiting confirmation). Use no Verus or Kani; see
+- D7 (approved 2026-12-03). Use no Verus or Kani; see
   `Formal verification decision`.
 - D8. One crate-private module, `src/parser/ident_case.rs`, owns `is_lc_name`
   and `is_uc_name`.
@@ -446,7 +446,7 @@ An unbalanced group keeps its existing `unclosed ')'` error.
 
 ### Formal verification decision
 
-Pending the user's confirmation (`D7`): use neither Verus nor Kani.
+Approved by the user on 2026-12-03 (`D7`): use neither Verus nor Kani.
 
 - `Binder` and `Expr` are fixed-size decisions, so a theorem about either would
   only restate its definition.
@@ -699,3 +699,4 @@ No new dependencies.
   exact token set and `D11` exact resume points; added the migration inventory,
   the uncompiled-test discovery (`D12`), and recovery-first ordering; and
   raised the budgets.
+- 2026-12-03: recorded the user's approval of `D7`; status set to `APPROVED`.
