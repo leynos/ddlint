@@ -11,6 +11,7 @@ mod spans;
 mod tree;
 
 pub use self::spans::ParsedSpans;
+pub(super) use self::spans::ParsedSpansBuilder;
 pub(crate) use self::tree::build_green_tree;
 
 /// Result of a parse operation.
