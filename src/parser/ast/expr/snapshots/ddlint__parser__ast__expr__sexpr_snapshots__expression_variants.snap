@@ -1,0 +1,31 @@
+---
+source: src/parser/ast/expr/sexpr_snapshots.rs
+expression: "rendered.join(\"\\n\")"
+---
+number: 42
+string: "hi"
+boolean: true
+variable: item
+apply: (call project item)
+call: (call std::project item)
+method: (method item project 1)
+field: (field item name)
+tuple index: (tuple-index pair 1)
+bit slice: (bitslice item 7 0)
+struct: (struct Point (x 1) (y 2))
+tuple: (tuple x y)
+closure: (closure (x y) (+ x y))
+if: (if condition (block (value left)) (block (value right)))
+unary: (- item)
+diff: (diff (call Items x))
+delay: (delay 5 (call Items x))
+binary: (+ left right)
+group: (group item)
+block: (block (stmts first) (value last))
+for: (for item items (block (value (call visit item))))
+match: (match item (arm Point { x: v } v) (arm _ 0))
+break: (break)
+continue: (continue)
+return: (return item)
+vector: (vec first second)
+map: (map (entry key value) (entry other 0))
