@@ -1,9 +1,6 @@
 //! Parsing of control-flow expressions (`if`, `match`, `for`).
 
-use super::{
-    pattern_collection::{DelimiterState, PatternContext, TerminationHandler},
-    pratt::Pratt,
-};
+use super::pratt::Pratt;
 use crate::{
     Span,
     SyntaxKind,
@@ -198,88 +195,6 @@ where
                 None
             }
         }
-    }
-
-    pub(super) fn should_terminate_at_arrow(
-        &self,
-        kind: SyntaxKind,
-        state: &DelimiterState,
-    ) -> bool {
-        // Retain `self`, allowing this helper to be passed as a method
-        // reference, for example via `Self::should_terminate_at_arrow` in
-        // pattern collection closures.
-        let _ = self;
-        kind == SyntaxKind::T_ARROW && state.is_at_top_level()
-    }
-
-    pub(super) fn check_for_invalid_pattern_terminator(
-        &mut self,
-        kind: SyntaxKind,
-        state: &DelimiterState,
-    ) -> Option<()> {
-        if state.is_at_top_level() && matches!(kind, SyntaxKind::T_RBRACE | SyntaxKind::T_COMMA) {
-            let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
-            self.ts.push_error(span, "expected '->' in match arm");
-            return None;
-        }
-        Some(())
-    }
-
-    pub(super) fn handle_eof_in_pattern_collection(
-        &mut self,
-        state: &DelimiterState,
-        last_span: Option<&Span>,
-        context: &PatternContext,
-    ) -> Option<Span> {
-        if context.validate_on_eof()
-            && !self.validate_delimiter_balance(
-                (state.paren_depth, state.brace_depth, state.bracket_depth),
-                last_span,
-            )
-        {
-            return None;
-        }
-
-        self.ts.push_error(
-            self.ts.eof_span(),
-            context.missing_terminator_msg().to_owned(),
-        );
-        None
-    }
-
-    pub(super) fn handle_pattern_termination<Finalise>(
-        &mut self,
-        handler: TerminationHandler<Finalise>,
-        state: DelimiterState,
-        last_span: Option<&Span>,
-    ) -> Option<Span>
-    where
-        Finalise: FnOnce(&mut Self, DelimiterState, Span) -> Option<Span>,
-    {
-        let TerminationHandler {
-            kind,
-            consume_terminator,
-            finalise,
-        } = handler;
-
-        if !self.validate_delimiter_balance(
-            (state.paren_depth, state.brace_depth, state.bracket_depth),
-            last_span,
-        ) {
-            return None;
-        }
-
-        let terminator_span = if consume_terminator {
-            let (_, span) = self
-                .ts
-                .next_tok()
-                .unwrap_or_else(|| (kind, self.ts.eof_span()));
-            span
-        } else {
-            self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span())
-        };
-
-        (finalise)(self, state, terminator_span)
     }
 
     pub(super) fn parse_for_expression(&mut self) -> Option<Expr> {
