@@ -32,9 +32,10 @@ field described there.
 ## README documentation-generator link
 
 The imported user's guide links
-`../README.md#install-the-documentation-generator`. That relative link resolves
-to ddlint's README, which has a routing section of the same name. OrthoConfig's
-installation instructions are at the immutable
+`../README.md#install-the-documentation-generator`. That relative link does not
+resolve to the intended content in this repository; ddlint's README is not
+OrthoConfig's and has no matching section. OrthoConfig's installation
+instructions are at the immutable
 [upstream README](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/README.md#install-the-documentation-generator).
 
 ## cargo-orthohelp API and design links

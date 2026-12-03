@@ -495,7 +495,7 @@ Artefact: `docs/ortho-config-users-guide.md`,
 
 Evidence: `sha256sum -c` against the recorded values; `make check-fmt`,
 `make markdownlint`, and `make nixie`; the local routing sections in
-`docs/developers-guide.md` and `README.md`; and
+`docs/developers-guide.md`; and
 [the import notes](../ortho-config-v0-12-0-import-notes.md), which enumerate
 every upstream-relative link that does not resolve to the intended content.
 
