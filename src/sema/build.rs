@@ -44,6 +44,22 @@ pub fn build(parsed: &Parsed) -> SemanticModel {
 pub fn build_from_root(root: &ast::Root) -> SemanticModel { build_from_parts(root, &[]) }
 
 /// Build a semantic model from an AST root and parse-time semantic rules.
+///
+/// Use this entry point when a caller stores the root and the lowered rules
+/// separately. Use [`build`] when the full parse result is available.
+///
+/// # Examples
+///
+/// ```rust
+/// use ddlint::{parse, sema};
+///
+/// let parsed = parse("for (x in Source(x)) Output(x).");
+/// let model = sema::build_from_parts(parsed.root(), parsed.semantic_rules());
+/// assert!(
+///     !model.uses().is_empty(),
+///     "lowered rules should contribute use sites"
+/// );
+/// ```
 #[must_use]
 pub fn build_from_parts(root: &ast::Root, semantic_rules: &[SemanticRule]) -> SemanticModel {
     let mut builder = SemanticModelBuilder::new(root.syntax());

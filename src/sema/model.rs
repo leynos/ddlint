@@ -224,6 +224,38 @@ impl UseSite {
 }
 
 /// Immutable semantic-analysis result for one parsed `DDlog` program.
+///
+/// Use scope and symbol identifiers with the model that produced them. The
+/// slice accessors iterate in build order, and the indexed accessors resolve
+/// individual identifiers within that model.
+///
+/// # Examples
+///
+/// ```rust
+/// use ddlint::{parse, sema};
+///
+/// let parsed = parse("input relation Source(x: u32)\nOutput(x) :- Source(x).");
+/// let model = sema::build(&parsed);
+/// assert!(
+///     model.scope(model.program_scope()).is_some(),
+///     "the program scope should exist"
+/// );
+/// for (id, symbol) in model.relation_symbols() {
+///     let indexed = model.symbol(id).expect("the relation id should be indexed");
+///     assert_eq!(
+///         indexed.name(),
+///         symbol.name(),
+///         "the symbol lookup should agree"
+///     );
+/// }
+/// assert!(
+///     model
+///         .uses()
+///         .iter()
+///         .any(|site| model.resolved_symbol(site).is_some()),
+///     "the rule should contain a resolved use",
+/// );
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SemanticModel {
     pub(crate) program_scope: ScopeId,
