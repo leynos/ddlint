@@ -94,6 +94,9 @@ These case classes describe the intended naming categories. The current parser
 uses the generic `T_IDENT` token for identifiers and does not enforce the
 initial-case distinction in every context.
 
+A call takes a comma-separated list of expressions. A non-empty list may end
+with a trailing comma. The same rule applies to arguments in method notation.
+
 ### 2.3 Reserved words and symbols
 
 The following **keywords** and **reserved operators** cannot be used as

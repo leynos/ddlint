@@ -179,6 +179,11 @@ assert_eq!(function.return_type().as_deref(), Some("u32"));
 assert_eq!(function.parameters().len(), 1);
 ```
 
+### Call arguments
+
+A function or method call may have a comma after its final argument. `f(x,)` and
+`f(x)` parse to the same expression. An empty argument list is written `f()`.
+
 ## Block expressions and collection literals
 
 Outside a struct literal such as `Name { field: 1 }`, braces form a block
