@@ -228,48 +228,31 @@ fn for_binding_complete(
         .ignored()
 }
 
-fn parse_rule_at_line_start(st: &mut State<'_>, span: Span, exprs: &mut Vec<Span>) {
-    if !is_at_line_start(st, &span) {
-        st.stream.advance();
-        return;
-    }
-
-    let start_idx = st.stream.cursor();
-    let parser = rule_decl();
-    let (maybe_rule_span, parse_errors) = st.parse_span(parser, span.start);
-
-    let Some(rule_span) = maybe_rule_span else {
-        st.extra.extend(parse_errors);
-        let end = st.stream.line_end(st.stream.cursor());
-        st.stream.skip_until(end);
-        return;
-    };
-
-    let end = rule_span.end;
-    st.spans.push(rule_span.clone());
-
+/// Validate the rule head and each body literal after its span is known.
+fn collect_rule_expression_spans(
+    st: &mut State<'_>,
+    rule_span: &Span,
+    start_idx: usize,
+    exprs: &mut Vec<Span>,
+) {
     if let Some(text) = st.stream.src().get(rule_span.clone())
-        && let Err(errs) = parse_rule_heads(text, rule_span.start)
+        && let Err(errors) = parse_rule_heads(text, rule_span.start)
     {
-        st.extra.extend(errs);
+        st.extra.extend(errors);
     }
 
-    for literal_span in rule_body_literal_spans(st.stream.tokens(), start_idx, end) {
-        if let Err(err) = validate_expression(st.stream.src(), literal_span.clone()) {
-            match err {
-                ExpressionError::Parse(errs) => {
-                    st.extra.extend(errs);
-                }
-                ExpressionError::OutOfBounds { span: sp } => {
+    for literal_span in rule_body_literal_spans(st.stream.tokens(), start_idx, rule_span.end) {
+        if let Err(error) = validate_expression(st.stream.src(), literal_span.clone()) {
+            match error {
+                ExpressionError::Parse(errors) => st.extra.extend(errors),
+                ExpressionError::OutOfBounds { span } => {
                     st.extra
-                        .push(Simple::custom(sp, "expression span out of bounds"));
+                        .push(Simple::custom(span, "expression span out of bounds"));
                 }
             }
         }
         exprs.push(literal_span);
     }
-
-    st.stream.skip_until(end);
 }
 
 /// Skip a top-level `for` statement span so multiline bodies do not leak into
@@ -363,15 +346,32 @@ pub(crate) fn collect_rule_spans(
             continue;
         }
 
-        match kind {
-            SyntaxKind::T_IDENT | SyntaxKind::T_IMPLIES | SyntaxKind::T_AMP => {
-                parse_rule_at_line_start(&mut st, span, &mut expr_spans);
-            }
-            SyntaxKind::K_FOR if is_at_line_start(&st, &span) => {
-                skip_top_level_for_statement(&mut st, span, tokens, src);
-            }
-            _ => st.stream.advance(),
+        if !matches!(
+            kind,
+            SyntaxKind::T_IDENT | SyntaxKind::T_IMPLIES | SyntaxKind::T_AMP | SyntaxKind::K_FOR
+        ) || !is_at_line_start(&st, &span)
+        {
+            st.stream.advance();
+            continue;
         }
+
+        if kind == SyntaxKind::K_FOR {
+            skip_top_level_for_statement(&mut st, span, tokens, src);
+            continue;
+        }
+
+        let start_idx = st.stream.cursor();
+        let (maybe_rule_span, errors) = st.parse_span(rule_decl(), span.start);
+        let Some(rule_span) = maybe_rule_span else {
+            st.extra.extend(errors);
+            let line_end = st.stream.line_end(start_idx);
+            st.stream.skip_until(line_end);
+            continue;
+        };
+
+        st.spans.push(rule_span.clone());
+        collect_rule_expression_spans(&mut st, &rule_span, start_idx, &mut expr_spans);
+        st.stream.skip_until(rule_span.end);
     }
 
     let (spans, errors) = st.into_parts();
