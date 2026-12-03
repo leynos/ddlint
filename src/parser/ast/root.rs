@@ -56,11 +56,18 @@ impl Root {
         kind: SyntaxKind,
         map: impl Fn(rowan::SyntaxNode<DdlogLanguage>) -> T,
     ) -> Vec<T> {
+        self.iter_children(kind, map).collect()
+    }
+
+    fn iter_children<T>(
+        &self,
+        kind: SyntaxKind,
+        map: impl Fn(rowan::SyntaxNode<DdlogLanguage>) -> T,
+    ) -> impl Iterator<Item = T> {
         self.syntax
             .children()
-            .filter(|n| n.kind() == kind)
+            .filter(move |node| node.kind() == kind)
             .map(map)
-            .collect()
     }
 
     /// Collect all `import` statements.
@@ -105,10 +112,27 @@ impl Root {
         self.collect_children(SyntaxKind::N_APPLY, |syntax| Apply { syntax })
     }
 
-    /// Collect all rule declarations.
+    /// Collect all rule declarations in source order.
     #[must_use]
-    pub fn rules(&self) -> Vec<Rule> {
-        self.collect_children(SyntaxKind::N_RULE, |syntax| Rule { syntax })
+    pub fn rules(&self) -> Vec<Rule> { self.iter_rules().collect() }
+
+    /// Iterate over rule declarations in source order.
+    ///
+    /// Each rule is wrapped when the iterator reaches it. This lets callers
+    /// inspect a prefix or process the entire program without a result vector.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// let parsed = ddlint::parse("R(x) :- S(x).");
+    /// assert_eq!(
+    ///     parsed.root().iter_rules().count(),
+    ///     1,
+    ///     "the program has one rule"
+    /// );
+    /// ```
+    pub fn iter_rules(&self) -> impl Iterator<Item = Rule> {
+        self.iter_children(SyntaxKind::N_RULE, |syntax| Rule { syntax })
     }
 }
 

@@ -135,7 +135,7 @@ impl SemanticModelBuilder {
     }
 
     pub(crate) fn collect_ast_rules(&mut self, root: &ast::Root) {
-        for (rule_index, rule) in root.rules().into_iter().enumerate() {
+        for (rule_index, rule) in root.iter_rules().enumerate() {
             let rule_span = text_range_to_span(rule.syntax.text_range());
             let rule_scope = self.new_scope(ScopeSpec {
                 kind: ScopeKind::Rule,

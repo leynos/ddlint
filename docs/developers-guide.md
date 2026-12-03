@@ -36,6 +36,8 @@ section. The conventions those modules share are recorded below.
   restriction afterwards.
 - Keep rule-body classification in `classification.rs` rather than adding
   helper-stage logic to `rule.rs`.
+- Use `Root::iter_rules()` for a single pass or early exit over rule nodes.
+  Consumers that need an owned list can use `Root::rules()`.
 - Prefer `Relation::role()` and `Relation::kind()` for new relation-aware
   logic. Use `is_input()` and `is_output()` only as predicate conveniences.
 - Prefer `Relation::body()` over combining `columns()` and `element_type()`
