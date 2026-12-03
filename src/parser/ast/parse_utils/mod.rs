@@ -15,6 +15,9 @@ mod relation;
 mod token_utils;
 mod type_expr;
 
+#[cfg(test)]
+mod test_support;
+
 /// Error returned when a delimited block is not properly closed.
 pub use delimiter::UnclosedDelimiterError;
 /// Extract text balanced between the specified opening and closing delimiters.
