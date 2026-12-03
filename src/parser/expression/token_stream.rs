@@ -15,6 +15,10 @@ thread_local! {
     static TOKEN_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// Record one direct token-slice inspection by a scan.
+#[cfg(test)]
+pub(crate) fn record_scan_visit() { TOKEN_VISITS.with(|visits| visits.set(visits.get() + 1)); }
+
 /// Return and reset the current test thread's token-stream visit count.
 #[cfg(test)]
 pub(crate) fn take_token_visits() -> usize { TOKEN_VISITS.with(std::cell::Cell::take) }

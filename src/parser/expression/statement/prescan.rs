@@ -46,6 +46,8 @@ impl PreScan<'_> {
     /// Walk every token, parsing the statements it finds.
     fn run(&mut self) {
         while let Some((kind, span)) = self.tokens.get(self.index).cloned() {
+            #[cfg(test)]
+            super::super::token_stream::record_scan_visit();
             let boundary = self.take_boundary();
             if self.is_statement_start(kind, boundary) {
                 self.read_statement(span);

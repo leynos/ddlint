@@ -200,8 +200,8 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 103 code files and
-5,927 net code lines, over both code triggers (75 files, 3,000 lines);
-documentation stayed within budget at 11 files and 785 net lines, and
+5,935 net code lines, over both code triggers (75 files, 3,000 lines);
+documentation stayed within budget at 12 files and 794 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
 statement parser's seven modules, the four-module lowering property, its
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 103 code files and 5,927 net lines.
+  tolerance outcome was re-measured at 103 code files and 5,935 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -433,6 +433,14 @@ by commit.
   `SF-D6` amendment to Pratt probes is recorded as an implementation detail
   change for the delivery owner; the grammar and behaviour it describes are
   unchanged.
+
+- [x] (2026-12-03T20:00Z) Scan accounting. The token-visit counter now also
+  records direct token-slice inspection by the statement parser and the
+  pre-scan, so the scaling test measures discovery work rather than only
+  `TokenStream` accesses. A seeded full-tail scan makes the test fail at about
+  3.8x growth for 100 statements against 50, for both located and unlocated
+  forms; the seed was removed. The tolerance text now records the documentation
+  measurement of 12 files and 794 net lines.
 
 ## Surprises & discoveries
 

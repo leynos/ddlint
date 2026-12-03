@@ -133,6 +133,8 @@ impl<'a> StatementParser<'a> {
     }
 
     pub(super) fn kind_at(&self, index: usize) -> Option<SyntaxKind> {
+        #[cfg(test)]
+        super::token_stream::record_scan_visit();
         self.tokens.get(index).map(|(kind, _)| *kind)
     }
 
