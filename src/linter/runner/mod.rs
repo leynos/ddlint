@@ -4,9 +4,9 @@
 //! lint rules from a [`CstRuleStore`], dispatching rule evaluations across a
 //! `rayon` thread pool for concurrent execution.
 //!
-//! Each rule evaluation constructs a thread-local red tree from the shared
-//! [`rowan::GreenNode`], so `rowan`'s `!Send` constraint on `SyntaxNode` is
-//! respected while still enabling genuine parallelism.
+//! Small rule sets share one tree walk. Larger runs index candidate locations
+//! and resolve them against thread-local red trees, keeping `rowan`
+//! nodes on the thread that owns them.
 
 use std::sync::Arc;
 
@@ -14,7 +14,9 @@ use rayon::prelude::*;
 use rowan::{GreenNode, NodeOrToken};
 
 use crate::{
+    DdlogLanguage,
     Parsed,
+    SyntaxKind,
     linter::{
         rule::{CstRule, LintDiagnostic, RuleConfig, RuleCtx},
         store::CstRuleStore,
@@ -22,6 +24,10 @@ use crate::{
     parser::ast::Root,
     sema::SemanticModel,
 };
+
+mod candidates;
+
+use candidates::Candidates;
 
 /// Visitor-based parallel rule runner.
 ///
@@ -31,9 +37,8 @@ use crate::{
 ///
 /// # Thread safety
 ///
-/// `Runner` is `Send + Sync`.  Each rule evaluation constructs a
-/// thread-local red tree from the shared [`GreenNode`], so `rowan`'s
-/// `!Send` constraint on `SyntaxNode` is respected.
+/// `Runner` is `Send + Sync`. Rule evaluations resolve candidate locations
+/// in thread-local red trees built from the shared [`GreenNode`].
 ///
 /// # Deterministic output
 ///
@@ -88,7 +93,7 @@ impl<'a> Runner<'a> {
         }
     }
 
-    /// Execute all registered rules against the CST in parallel.
+    /// Execute all registered rules against the CST. Larger rule sets use Rayon.
     ///
     /// Returns no diagnostics when parsing failed, because recovery CST nodes
     /// must not trigger lint rules.
@@ -101,48 +106,103 @@ impl<'a> Runner<'a> {
             return Vec::new();
         }
 
-        let mut diagnostics: Vec<LintDiagnostic> = self
+        let rules: Vec<_> = self
             .store
             .all_rules()
-            .par_iter()
-            .flat_map_iter(|rule| self.run_single_rule(rule.as_ref()))
+            .iter()
+            .map(|rule| (rule.as_ref(), rule.target_kinds()))
+            .filter(|(_, kinds)| !kinds.is_empty())
             .collect();
-
+        let mut diagnostics = match rules.as_slice() {
+            [] => Vec::new(),
+            [_, _, _, _, ..] => self.run_indexed(&rules),
+            _ => self.run_direct(&rules),
+        };
         sort_diagnostics(&mut diagnostics);
         diagnostics
     }
 
-    /// Execute a single rule against the CST rooted at `green`.
-    ///
-    /// Each invocation constructs a thread-local red tree from the shared green
-    /// node, enabling safe use from rayon worker threads.
-    fn run_single_rule(&self, rule: &dyn CstRule) -> Vec<LintDiagnostic> {
-        let target_kinds = rule.target_kinds();
-        if target_kinds.is_empty() {
-            return Vec::new();
+    fn run_direct(&self, rules: &[(&dyn CstRule, &[SyntaxKind])]) -> Vec<LintDiagnostic> {
+        let context = self.rule_context();
+        let mut diagnostics = vec![Vec::new(); rules.len()];
+        for element in context.cst_root().descendants_with_tokens() {
+            let kind = element.kind();
+            let matching = rules
+                .iter()
+                .zip(&mut diagnostics)
+                .filter(|((_, kinds), _)| kinds.contains(&kind));
+            for ((rule, _), output) in matching {
+                Self::check_element(*rule, &context, &element, output);
+            }
         }
+        diagnostics.into_iter().flatten().collect()
+    }
 
+    fn run_indexed(&self, rules: &[(&dyn CstRule, &[SyntaxKind])]) -> Vec<LintDiagnostic> {
         let root = Root::from_green(self.green.clone());
-        let ctx = RuleCtx::with_semantic_model(
+        let index = Candidates::build(
+            root.syntax(),
+            rules.iter().flat_map(|(_, kinds)| kinds.iter().copied()),
+        );
+        rules
+            .par_iter()
+            .map_init(
+                || self.rule_context(),
+                |context, (rule, kinds)| {
+                    // Resolve the whole selection before callbacks so an
+                    // ambiguous location cannot trigger a second invocation.
+                    index.resolve(context.cst_root(), kinds).map_or_else(
+                        || Self::run_rule(*rule, context, matching_elements(context, kinds)),
+                        |elements| Self::run_rule(*rule, context, elements),
+                    )
+                },
+            )
+            .flatten_iter()
+            .collect()
+    }
+
+    fn rule_context(&self) -> RuleCtx {
+        RuleCtx::with_semantic_model(
             Arc::clone(&self.source_text),
-            root.clone(),
+            Root::from_green(self.green.clone()),
             Arc::clone(&self.semantic_model),
             self.config.clone(),
-        );
+        )
+    }
+
+    fn run_rule(
+        rule: &dyn CstRule,
+        context: &RuleCtx,
+        elements: impl IntoIterator<Item = rowan::SyntaxElement<DdlogLanguage>>,
+    ) -> Vec<LintDiagnostic> {
         let mut diagnostics = Vec::new();
-
-        for element in root.syntax().descendants_with_tokens() {
-            if !target_kinds.contains(&element.kind()) {
-                continue;
-            }
-            match &element {
-                NodeOrToken::Node(node) => rule.check_node(node, &ctx, &mut diagnostics),
-                NodeOrToken::Token(token) => rule.check_token(token, &ctx, &mut diagnostics),
-            }
+        for element in elements {
+            Self::check_element(rule, context, &element, &mut diagnostics);
         }
-
         diagnostics
     }
+
+    fn check_element(
+        rule: &dyn CstRule,
+        context: &RuleCtx,
+        element: &rowan::SyntaxElement<DdlogLanguage>,
+        diagnostics: &mut Vec<LintDiagnostic>,
+    ) {
+        match element {
+            NodeOrToken::Node(node) => rule.check_node(node, context, diagnostics),
+            NodeOrToken::Token(token) => rule.check_token(token, context, diagnostics),
+        }
+    }
+}
+
+fn matching_elements<'a>(
+    context: &'a RuleCtx,
+    kinds: &'a [SyntaxKind],
+) -> impl Iterator<Item = rowan::SyntaxElement<DdlogLanguage>> + 'a {
+    context
+        .cst_root()
+        .descendants_with_tokens()
+        .filter(|element| kinds.contains(&element.kind()))
 }
 
 /// Sort diagnostics deterministically by span position then rule name.
