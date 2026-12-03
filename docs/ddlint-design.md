@@ -879,7 +879,7 @@ CLI parser and command execution; the configuration model and loader are
 roadmap item 5.1.5. The application boundary belongs in the non-published
 `ddlint-cli` package. It depends on the reusable `ddlint` library, while the
 library remains free of CLI and configuration frameworks. ADR-0008 records this
-boundary and the v0.10.0 configuration contract.
+boundary; ADR-0009 records the v0.12.0 dependency migration.
 
 The core commands will be:
 
@@ -937,7 +937,7 @@ scenarios.[^10]
 
 To provide persistent and project-specific configuration, `ddlint` will support
 a TOML file named `ddlint.toml`. The application package uses the published
-`ortho_config` v0.10.0 facade with its default features enabled.[^11] TOML is
+`ortho_config` v0.12.0 facade with its default features enabled.[^11] TOML is
 the only file format enabled. JavaScript Object Notation 5 (JSON5) and YAML
 remain optional features and are not enabled by the application. The root
 library does not depend on OrthoConfig. The repository is an application that
@@ -957,9 +957,13 @@ domain values, such as `ddlint::linter::RuleLevel`, to library operations.
 The environment prefix is `DDLINT_`. Nested keys use OrthoConfig's `__`
 separator, so `DDLINT_CMDS__LINT__FORMAT=json` overrides the `format` setting
 from a file. The `ignore_patterns` environment value uses a JSON array of
-strings, for example `DDLINT_CMDS__LINT__IGNORE_PATTERNS='["target/"]'`. There
-are no legacy environment names or configuration files to preserve. `extends`
-files use OrthoConfig's v0.10.0 single-parent TOML inheritance.
+strings, for example `DDLINT_CMDS__LINT__IGNORE_PATTERNS='["target/"]'`.
+Sibling variables under one parent deep-merge, including entries beneath
+`[cmds.lint.rules]`; a parent path set both as a scalar and as an object is an
+error rather than a silent winner. There are no legacy environment names or
+configuration files to preserve. `extends` files use OrthoConfig's v0.12.0
+single-parent TOML inheritance. A chain may name at most 64 files
+(`MAX_EXTENDS_DEPTH`); a deeper chain is an error.
 
 Automatic discovery uses OrthoConfig's first-wins policy in this order:
 
@@ -1341,7 +1345,7 @@ scalable linter engine, the rule management system, and the user-facing CLI.
 
   2. Implement the `declare_lint!` macro to streamline rule creation.[^2]
 
-  3. Integrate the OrthoConfig v0.10.0 application configuration spine to load
+  3. Integrate the OrthoConfig v0.12.0 application configuration spine to load
      and parse `ddlint.toml`, respecting the defined schema.[^11]
 
   4. Build the full CLI using `clap`[^9], implementing the `explain` and `rules`
@@ -1464,7 +1468,7 @@ completing the vision of a truly interactive developer assistant.
 [^10]: `assert_cmd` crate documentation. High-level assertions for testing
        command-line applications. <https://crates.io/crates/assert_cmd>
 
-[^11]: OrthoConfig v0.10.0 user's guide, imported from the immutable release
+[^11]: OrthoConfig v0.12.0 user's guide, imported from the immutable release
        commit. See [the import provenance](ortho-config-provenance.md).
 
 [^12]: Rust compiler diagnostics guide. Overview of how `rustc` presents

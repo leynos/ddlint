@@ -1,5 +1,12 @@
 # Changelog
 
+> **Imported OrthoConfig documentation.** The byte-preserved OrthoConfig guides
+> under `docs/` link to `../CHANGELOG.md` when they mean OrthoConfig's
+> changelog. This file is ddlint's changelog; OrthoConfig's is at
+> [the immutable v0.12.0 changelog][ortho-config-changelog]. The `renderer`
+> field named there is the v0.11 documentation-IR and `AgentCommand` metadata
+> field.
+
 ## Unreleased
 
 ### Breaking changes
@@ -53,3 +60,6 @@
 
 - `Expr::Block(BlockExpr)` for brace-delimited expressions. `BlockExpr` exposes
   `statements`, `value`, `items()`, `into_items()`, and `ends_with_semicolon()`.
+
+[ortho-config-changelog]:
+  https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/CHANGELOG.md

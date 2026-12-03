@@ -27,6 +27,12 @@ const PROJECT_DISCOVERY_CHILD: &str = "DDLINT_PROJECT_DISCOVERY_TEST_CHILD";
 /// Distinguishes the environment-selector child from the project-discovery one.
 const ENVIRONMENT_SELECTION_CHILD: &str = "DDLINT_ENVIRONMENT_SELECTION_TEST_CHILD";
 
+/// Tells the isolated invalid-selector child which behaviour to assert.
+const INVALID_SELECTOR_CHILD: &str = "DDLINT_INVALID_SELECTOR_TEST_CHILD";
+
+/// Tells the isolated empty-selector child which behaviour to assert.
+const EMPTY_SELECTOR_CHILD: &str = "DDLINT_EMPTY_SELECTOR_TEST_CHILD";
+
 /// Pin every automatic discovery root so only the isolated directory is scanned.
 fn pinned_environment(root: &Path) -> MapEnv {
     MapEnv::new()
@@ -42,6 +48,24 @@ fn write_config(directory: &Path, name: &str, contents: &str) -> Result<PathBuf,
     let file_system = Dir::open_ambient_dir(directory, ambient_authority())?;
     file_system.write(name, contents.as_bytes())?;
     Ok(directory.join(name))
+}
+
+/// Write a linear `extends` chain of `file_count` files and return its head.
+///
+/// Every file but the last extends the next, and the last supplies the only
+/// lint value, so a successful load proves the whole chain was admitted.
+fn write_extends_chain(directory: &Path, file_count: usize) -> Result<PathBuf, Box<dyn Error>> {
+    for index in 0..file_count {
+        let name = format!("chain-{index}.toml");
+        let contents = if index + 1 < file_count {
+            let next = index + 1;
+            format!("extends = 'chain-{next}.toml'\n")
+        } else {
+            "[cmds.lint]\nformat = 'json'\n".to_owned()
+        };
+        write_config(directory, &name, &contents)?;
+    }
+    Ok(directory.join("chain-0.toml"))
 }
 
 /// Run one test in a child process rooted at `directory` with a clean environment.
@@ -222,4 +246,101 @@ fn relative_extends_layers_the_parent_under_the_child() {
         Some(&RuleLevel::Hint)
     );
     assert_eq!(settings.ignore_patterns, vec!["child-only".to_owned()]);
+}
+
+/// A non-empty selector must fail even when a project file could load.
+#[rstest]
+fn invalid_environment_selector_fails_with_a_valid_project_file() {
+    const TEST_NAME: &str = "invalid_environment_selector_fails_with_a_valid_project_file";
+
+    if std::env::var_os(INVALID_SELECTOR_CHILD).is_some() {
+        let isolated_root =
+            std::env::current_dir().expect("the child working directory is readable");
+        let missing = isolated_root.join("missing.toml");
+        let environment = pinned_environment(isolated_root.as_path())
+            .with_var("DDLINT_CONFIG_PATH", missing.as_os_str());
+        let error = load(None, environment, &no_cli_overrides()).expect_err(
+            "an invalid explicit selector must fail even when a valid project file exists",
+        );
+
+        assert!(
+            error.to_string().contains("missing.toml"),
+            "the selector error must name the missing file: {error:#?}"
+        );
+    } else {
+        let directory = tempfile::TempDir::new().expect("a temporary directory should be created");
+        write_config(
+            directory.path(),
+            "ddlint.toml",
+            "[cmds.lint]\nformat = 'json'\n",
+        )
+        .expect("the project fixture file should be written");
+        run_isolated_child(directory.path(), INVALID_SELECTOR_CHILD, TEST_NAME)
+            .expect("the isolated invalid-selector child should pass");
+    }
+}
+
+/// An empty environment selector selects nothing and defers to discovery.
+#[rstest]
+fn empty_environment_selector_defers_to_automatic_discovery() {
+    const TEST_NAME: &str = "empty_environment_selector_defers_to_automatic_discovery";
+
+    if std::env::var_os(EMPTY_SELECTOR_CHILD).is_some() {
+        let isolated_root =
+            std::env::current_dir().expect("the child working directory is readable");
+        let environment =
+            pinned_environment(isolated_root.as_path()).with_var("DDLINT_CONFIG_PATH", "");
+        let settings = load(None, environment, &no_cli_overrides())
+            .expect("an empty selector should allow automatic discovery to load");
+
+        assert_eq!(
+            settings.format,
+            OutputFormat::Json,
+            "the project file's format should load when the selector is empty"
+        );
+    } else {
+        let directory = tempfile::TempDir::new().expect("a temporary directory should be created");
+        write_config(
+            directory.path(),
+            "ddlint.toml",
+            "[cmds.lint]\nformat = 'json'\n",
+        )
+        .expect("the project fixture file should be written");
+        run_isolated_child(directory.path(), EMPTY_SELECTOR_CHILD, TEST_NAME)
+            .expect("the isolated empty-selector child should pass");
+    }
+}
+
+/// A chain at the documented 64-file limit loads.
+#[rstest]
+fn extends_chain_at_the_depth_limit_loads() {
+    let directory = tempfile::TempDir::new().expect("a temporary directory should be created");
+    let head =
+        write_extends_chain(directory.path(), 64).expect("the chain fixtures should be written");
+
+    let settings = load(Some(&head), empty_environment(), &no_cli_overrides())
+        .expect("a chain at the documented depth limit should load");
+
+    assert_eq!(
+        settings.format,
+        OutputFormat::Json,
+        "the root ancestor's format should survive the full chain"
+    );
+}
+
+/// A chain beyond the documented 64-file limit is rejected.
+#[rstest]
+fn extends_chain_beyond_the_depth_limit_is_an_error() {
+    let directory = tempfile::TempDir::new().expect("a temporary directory should be created");
+    let head =
+        write_extends_chain(directory.path(), 65).expect("the chain fixtures should be written");
+
+    let error = load(Some(&head), empty_environment(), &no_cli_overrides())
+        .expect_err("a chain beyond the documented depth limit must fail");
+    let message = error.to_string();
+
+    assert!(
+        message.contains("extends chain exceeds the maximum depth of 64 files"),
+        "the depth error must name the documented limit: {message}"
+    );
 }
