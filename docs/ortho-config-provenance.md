@@ -41,7 +41,7 @@ the upstream repository before import.
   sections and headings while pointing every user-guide reference at
   `docs/ortho-config-users-guide.md`; the profile metadata example links to the
   advertised profile-support section it describes. Its SHA-256 checksum is
-  `68274878150b1790daf4d619596f259e123222a132327f70f9c6b33d3e7fb4d2`. This is
+  `c2799b24fe8d8c0de8198bec327c3076f598f50f35be21804d727438004557dc`. This is
   separate from the byte-preserved source checksum.
 - `docs/v0-10-0-migration-guide.md` preserves the imported v0.10.0 migration
   sections and headings while pointing every user-guide reference at the
@@ -70,8 +70,9 @@ upstream commit.
 - `ortho_l10n/README.md`, `examples/hello_world/README.md`,
   `docs/cargo-orthohelp-design.md`, and `docs/cargo-orthohelp-api-guide.md`
   resolve the remaining relative links. The cargo-orthohelp compatibility pages
-  now point at the v0.12.0 immutable sources, and the API page exposes the
-  `structured-output-rule` anchor used by the imported guide.
+  route to both the v0.12.0 and historical v0.10.0 immutable sources, and the
+  API page exposes the `structured-output-rule` anchor used by the v0.12.0
+  guide.
 
 Reader-facing corrections for imported relative links and examples are in
 [the v0.12.0 import notes](./ortho-config-v0-12-0-import-notes.md).

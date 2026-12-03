@@ -234,7 +234,7 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   the used v0.12.0 behaviours match the imported guide. The conflict, null,
   invalid-selector, and sibling-merge tests reject the silent-merge or fallback
   implementations described in the verification plan; the 64-file chain test is
-  a boundary control that also passed before the upgrade.
+  a boundary control and is not claimed as a pre-upgrade run.
 
 ## Decision log
 
@@ -488,8 +488,8 @@ Artefact: `docs/ortho-config-users-guide.md`,
 Evidence: `sha256sum -c` against the recorded values; `make check-fmt`,
 `make markdownlint`, and `make nixie`; the local routing sections in
 `docs/developers-guide.md` and `README.md`; and
-[the import notes](ortho-config-v0-12-0-import-notes.md), which enumerate every
-upstream-relative link that does not resolve to the intended content.
+[the import notes](../ortho-config-v0-12-0-import-notes.md), which enumerate
+every upstream-relative link that does not resolve to the intended content.
 
 Non-vacuity: a one-byte change to an imported guide changes its checksum and
 fails the provenance check.
@@ -507,8 +507,8 @@ Red-green limitation: the new regression tests were added after the dependency
 bump, so only the existing baseline suite ran on the v0.11.0 graph. The
 non-vacuity arguments identify the v0.11.0-like fallback or silent-merge
 implementations that the conflict, null, invalid-selector, and sibling-merge
-tests reject; the 64-file chain test is a boundary control that also passed
-before the upgrade. No pre-upgrade run of the new tests is claimed.
+tests reject; the 64-file chain test is a boundary control. No pre-upgrade run
+of the new tests is claimed.
 
 ### External axioms
 
@@ -647,8 +647,8 @@ babysit CI and review to equilibrium and merge.
 
 Outcome: the current user's guide and migration guide are byte-identical to the
 upstream commit, the historical v0.10.0 guide is retained, every relative link
-resolves locally, and the provenance file records source and destination paths,
-checksums, and mappings.
+either resolves locally or has a documented reader-facing route, and the
+provenance file records source and destination paths, checksums, and mappings.
 
 Requirements: ISSUE-498-PROVENANCE.
 
@@ -780,14 +780,13 @@ make nixie        2>&1 | tee /tmp/nixie-ddlint-issue-498.out
 
 ## Validation and acceptance
 
-Red-Green-Refactor applies to the migration regression tests. Before the
-dependency change, the new nested sibling, scalar/object conflict,
-valid-automatic-candidate selector, empty-selector, and depth-limit tests are
-run against the v0.11.0 graph where they are meaningful; the v0.12.0-only
-conflict test is expected to fail before the bump if v0.11.0 accepted the
-conflict, and must pass after. Existing tests are the regression control: they
-must fail if the migration changes resolved values, error categories, or the
-placeholder output.
+The new regression tests are a post-upgrade addition. The existing baseline
+suite (1,581 passed) ran on v0.11.0; the new tests did not. The conflict, null,
+invalid-selector, and sibling-merge tests reject the v0.11.0-like fallback or
+silent-merge implementations identified in the verification plan; the 64-file
+chain test is a boundary control. No pre-upgrade run of the new tests is
+claimed. Existing tests are the regression control: they must fail if the
+migration changes resolved values, error categories, or the placeholder output.
 
 Acceptance is: the imported guides' checksums match; the locked graph resolves
 0.12.0 exactly; focused and full tests pass; the placeholder output and exit

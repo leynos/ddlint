@@ -40,9 +40,10 @@ installation instructions are at the immutable
 ## cargo-orthohelp API and design links
 
 The imported guide links `cargo-orthohelp-api-guide.md#structured-output-rule`
-and `cargo-orthohelp-design.md`. The local compatibility pages point at the
-immutable v0.12.0 upstream sources, and the API page exposes the
-`structured-output-rule` anchor used here.
+and `cargo-orthohelp-design.md`. The local compatibility pages route to the
+immutable v0.12.0 sources for the current guide and to the v0.10.0 sources for
+the historical guide, and the API page exposes the `structured-output-rule`
+anchor used here.
 
 ## Cargo policy example
 
