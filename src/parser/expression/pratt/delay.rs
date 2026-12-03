@@ -129,6 +129,27 @@ mod tests {
         assert!(has_custom_error(&errors, "expected delay value"));
     }
 
+    #[test]
+    fn parse_delay_postfix_requires_a_closing_angle() {
+        let mut parser = delay_parser("-<3");
+        let parsed = parser.parse_delay_postfix(Expr::Variable("signal".into()));
+
+        assert!(
+            parsed.is_none(),
+            "an unterminated delay must not produce an expression"
+        );
+        let errors = parser.ts.take_errors();
+        assert_eq!(
+            errors.len(),
+            1,
+            "a missing angle should produce one diagnostic"
+        );
+        assert!(
+            has_custom_error(&errors, "expected T_GT"),
+            "the diagnostic should name the closing angle: {errors:?}"
+        );
+    }
+
     fn delay_parser(src: &str) -> super::Pratt<'_, std::vec::IntoIter<(SyntaxKind, Span)>> {
         super::Pratt::new(tokenize_without_trivia(src).into_iter(), src)
     }

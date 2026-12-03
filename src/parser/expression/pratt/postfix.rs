@@ -164,10 +164,12 @@ where
 mod tests {
     //! Tests for postfix expression parsing.
     use chumsky::error::SimpleReason;
+    use rstest::rstest;
 
     use crate::{
         SyntaxKind,
         parser::{ast::Expr, expression::parse_expression},
+        tokenize_without_trivia,
     };
 
     #[test]
@@ -217,6 +219,27 @@ mod tests {
             &errors,
             "diff marker must apply to an atom"
         ));
+    }
+
+    #[rstest]
+    #[case("(x)", "(call base x)")]
+    #[case("[7,0]", "(bitslice base 7 0)")]
+    #[case(".field", "(field base field)")]
+    #[case(".1", "(tuple-index base 1)")]
+    #[case(".method(x)", "(method base method x)")]
+    fn dispatches_postfix_from_an_existing_lhs(#[case] source: &str, #[case] expected: &str) {
+        let tokens = tokenize_without_trivia(source);
+        let mut parser = super::Pratt::new(tokens.into_iter(), source);
+        let expression = parser
+            .parse_postfix(Expr::Variable("base".to_owned()))
+            .expect("the suffix should parse");
+
+        assert_eq!(
+            expression.to_sexpr(),
+            expected,
+            "wrong dispatch for {source:?}"
+        );
+        assert!(parser.ts.peek_kind().is_none(), "consume all of {source:?}");
     }
 
     fn has_custom_error(errors: &[chumsky::error::Simple<SyntaxKind>], expected: &str) -> bool {
