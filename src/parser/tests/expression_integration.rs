@@ -1,4 +1,7 @@
-//! Integration tests for expression parsing.
+//! Whole-program expression scanning tests.
+//!
+//! Exercise expressions embedded in rules and inspect the resulting CST nodes.
+//! Expression-only grammar cases belong in the expression fixture suite.
 
 use crate::{SyntaxKind, parse, test_util::assert_no_parse_errors};
 
