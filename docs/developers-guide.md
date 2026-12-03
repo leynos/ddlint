@@ -65,6 +65,25 @@ section. The conventions those modules share are recorded below.
   to derive expectations. Follow `SpannedErrorCase` for typed
   source-and-diagnostic-span fixtures.
 
+## Adding expression parser cases
+
+The [expression test module](../src/parser/tests/expression/mod.rs) runs the
+shared fixture cases through the expression parser. Put successful parses in
+the matching group under
+[valid fixtures](../src/parser/tests/expression/fixtures/valid/mod.rs). The
+groups cover literals and operators, collections, control flow, postfix
+expressions, and structured expressions such as closures. The valid fixture
+module assembles those groups for the test harness. Each case pairs the source
+with the expected expression tree.
+
+Put malformed input and its expected messages in
+[error fixtures](../src/parser/tests/expression/fixtures/errors.rs). Use a
+named test in
+[characterization tests](../src/parser/tests/expression/characterization.rs)
+when a case needs additional assertions, such as a specific diagnostic span or
+the value of a particular AST field. Use a whole-program parser test when the
+contract concerns scanning or recovery around the expression.
+
 ## Parser observability
 
 `parse` uses a no-op observer and remains independent of telemetry runtimes.
