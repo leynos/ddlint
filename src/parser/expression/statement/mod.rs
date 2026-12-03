@@ -224,6 +224,8 @@ impl<'a> StatementParser<'a> {
         let slice = self.tokens.get(start..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         pratt.enable_rule_body();
+        pratt.set_statement_mode();
+        pratt.set_statement_mode();
         pratt.set_eof_end(self.range_end(end));
         let expr = pratt.parse_complete();
         self.diagnostics.extend(pratt.ts.take_errors());
@@ -234,6 +236,7 @@ impl<'a> StatementParser<'a> {
     pub(super) fn parse_atom_range(&mut self, start: usize, end: usize) -> Option<Expr> {
         let slice = self.tokens.get(start..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        pratt.set_statement_mode();
         pratt.set_eof_end(self.range_end(end));
         let expr = pratt
             .parse_prefix()

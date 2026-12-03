@@ -200,7 +200,7 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 102 code files and
-5,805 net code lines, over both code triggers (75 files, 3,000 lines);
+5,832 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 102 code files and 5,805 net lines.
+  tolerance outcome was re-measured at 102 code files and 5,832 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -416,6 +416,14 @@ by commit.
   rejected, and an unfinished expression reports at its slot end. Location
   tests pin complete expressions, and the reuse policy names the pre-scan
   caller.
+
+- [x] (2026-12-03T17:00Z) Probe bounds. Assignment probes now enable
+  rule-body mode, so `return` in a value or condition is rejected, and they
+  parse over the remaining slice with block-item and statement modes set, so no
+  statement-end scan runs and a terminating dot is left for the statement
+  parser. The pattern scan stops at the next statement boundary. A
+  500-statement regression covers consecutive located and unlocated statements,
+  and `SF-D6` records the Pratt-probe recognition.
 
 ## Surprises & discoveries
 
@@ -630,10 +638,11 @@ by commit.
      an error, as in the compiler (the tutorial's comma-less example does not
      compile).
   5. Assignment (backtracking): an expression, or `Pattern '=' Expr`, followed
-     by `in`, then a statement. It is recognized at token level: a depth-0 `in`
-     before the next statement boundary, with an optional depth-0 `=` before
-     it splitting pattern from expression (so `var` patterns work before
-     2.6.12). If no such `in` exists, the parser rewinds.
+     by `in`, then a statement. It is recognized by Pratt probes: a
+     depth-0 `=` before the next statement boundary selects the pattern form,
+     and otherwise the expression form is tried; each probe commits only when
+     `in` follows its value (so `var` patterns work before 2.6.12). If no such
+     `in` exists, the parser rewinds.
   6. Insert: a `HeaderAtom`-style head atom (`&`, name, delay, diff mark,
      arguments) with an optional `'@' Expr` location; head atoms accept and
      reject exactly what rule heads do (a `&` head lowers through the shared

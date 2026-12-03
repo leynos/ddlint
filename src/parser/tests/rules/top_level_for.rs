@@ -215,6 +215,14 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
     expected: crate::parser::error_messages::RETURN_IN_RULE_BODY_ERROR,
 })]
 #[case(DiagnosticCase {
+    src: "for (R(x)) var y = return true in Out(y)",
+    expected: crate::parser::error_messages::RETURN_IN_RULE_BODY_ERROR,
+})]
+#[case(DiagnosticCase {
+    src: "for (R(x)) return true in Out(x)",
+    expected: crate::parser::error_messages::RETURN_IN_RULE_BODY_ERROR,
+})]
+#[case(DiagnosticCase {
     src: "for (R(x)) if (c(x)) typedef",
     expected: crate::parser::reserved_tokens::RESERVED_TYPEDEF_ERROR,
 })]

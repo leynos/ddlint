@@ -49,6 +49,10 @@ where
     /// Closure bodies clear the flag because they are function bodies for this
     /// purpose.
     in_rule_body: bool,
+    /// When set, a dot with no following field name ends the expression rather
+    /// than reporting a field-access error, so the statement parser sees its
+    /// terminating dot.
+    statement_mode: bool,
     /// Cache of parsed string literals keyed by start offset to avoid re-parsing.
     pub(super) string_literal_cache: HashMap<usize, StringLiteral>,
 }
@@ -153,6 +157,7 @@ where
             struct_literals: StructLiteralState::default(),
             in_block_item: false,
             in_rule_body: false,
+            statement_mode: false,
             string_literal_cache: HashMap::new(),
         }
     }
@@ -169,6 +174,15 @@ where
 
     /// Parse subsequent expressions as rule-body terms.
     pub(super) const fn enable_rule_body(&mut self) { self.in_rule_body = true; }
+
+    /// Treat a depth-zero `;` as a block-item terminator during the parse.
+    pub(super) const fn set_in_block_item(&mut self, value: bool) { self.in_block_item = value; }
+
+    /// End the expression at a dot that has no following field name.
+    pub(super) const fn set_statement_mode(&mut self) { self.statement_mode = true; }
+
+    /// Whether a dot without a following field name ends the expression.
+    pub(super) const fn in_statement(&self) -> bool { self.statement_mode }
 
     /// Report an unfinished expression at `end` rather than at end of input.
     pub(super) const fn set_eof_end(&mut self, end: usize) { self.ts.set_eof_end(end); }

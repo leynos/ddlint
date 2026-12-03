@@ -27,17 +27,6 @@ enum AssignmentProbe {
     Failed,
 }
 
-/// Whether `kind` at `index` ends the current statement.
-fn ends_statement(kind: SyntaxKind, view: TokenView<'_>, index: usize) -> bool {
-    if kind == SyntaxKind::T_DOT {
-        return !is_access_dot(view.tokens, view.src, index);
-    }
-    matches!(
-        kind,
-        SyntaxKind::T_SEMI | SyntaxKind::T_RBRACE | SyntaxKind::T_IMPLIES
-    )
-}
-
 /// Whether `kind` cannot belong to a candidate pattern assignment.
 fn ends_assignment_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> bool {
     if kind == SyntaxKind::T_DOT {
@@ -209,28 +198,6 @@ impl StatementParser<'_> {
         })
     }
 
-    /// End of the current statement: the first depth-zero item separator.
-    ///
-    /// A speculative parse must not cross into the next block item or
-    /// statement, where a `;` would otherwise be read as stray recovery.
-    pub(super) fn statement_end(&self) -> usize {
-        let view = TokenView {
-            tokens: self.tokens,
-            src: self.src,
-        };
-        let mut depth = 0usize;
-        for index in self.cursor..self.limit {
-            let Some(kind) = self.kind_at(index) else {
-                return self.limit;
-            };
-            if depth == 0 && ends_statement(kind, view, index) {
-                return index;
-            }
-            depth = updated_depth(Some(kind), depth);
-        }
-        self.limit
-    }
-
     /// First depth-zero `=` of a candidate pattern assignment.
     ///
     /// The search ends at a token that cannot belong to this statement, so a
@@ -240,9 +207,8 @@ impl StatementParser<'_> {
             tokens: self.tokens,
             src: self.src,
         };
-        let end = self.statement_end();
         let mut depth = 0usize;
-        for index in self.cursor..end {
+        for index in self.cursor..self.limit {
             let kind = self.kind_at(index)?;
             if depth == 0 && kind == SyntaxKind::T_EQ {
                 return Some(index);
@@ -260,8 +226,12 @@ impl StatementParser<'_> {
     /// The speculative parse does not record diagnostics in the statement; the
     /// caller commits them only when the expected separator follows.
     fn speculate_expr(&self, start: usize) -> Option<(Expr, usize, Vec<Simple<SyntaxKind>>)> {
-        let slice = self.tokens.get(start..self.statement_end())?;
+        let slice = self.tokens.get(start..self.limit)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        pratt.set_in_block_item(true);
+        pratt.enable_rule_body();
+        pratt.set_statement_mode();
+        pratt.set_eof_end(self.range_end(self.limit));
         let expr = pratt.parse_expr(0)?;
         let consumed = pratt.last_consumed_end();
         let next = start + slice.partition_point(|(_, span)| span.end <= consumed);

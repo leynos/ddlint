@@ -37,7 +37,9 @@ where
             if is_for_expression(&lhs) {
                 self.reject_for_postfix();
             }
-            match self.ts.peek_kind() {
+            let kind = self.ts.peek_kind();
+            let terminating_dot = kind == Some(SyntaxKind::T_DOT) && self.ends_at_terminating_dot();
+            match kind {
                 Some(SyntaxKind::T_APOSTROPHE) => {
                     self.handle_diff_marker(&mut pending_diff_span)?;
                     continue;
@@ -48,6 +50,7 @@ where
                 Some(SyntaxKind::T_LBRACKET) => {
                     lhs = self.parse_bit_slice_postfix(lhs)?;
                 }
+                Some(SyntaxKind::T_DOT) if terminating_dot => break,
                 Some(SyntaxKind::T_DOT) => {
                     lhs = self.parse_dot_access_postfix(lhs)?;
                 }
@@ -86,6 +89,17 @@ where
         }
         let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
         self.ts.push_error(span, FOR_POSTFIX_ERROR);
+    }
+
+    /// Whether this dot is a statement terminator rather than a field access.
+    fn ends_at_terminating_dot(&mut self) -> bool {
+        if !self.in_statement() {
+            return false;
+        }
+        !matches!(
+            self.ts.peek_nth_kind(1),
+            Some(SyntaxKind::T_IDENT | SyntaxKind::T_NUMBER)
+        )
     }
 
     fn parse_function_call_postfix(&mut self, lhs: Expr) -> Option<Expr> {
