@@ -199,8 +199,8 @@ another.
 
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
-at the final implementation head): the pull request reached 101 code files and
-5,662 net code lines, over both code triggers (75 files, 3,000 lines);
+at the final implementation head): the pull request reached 102 code files and
+5,668 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 101 code files and 5,662 net lines.
+  tolerance outcome was re-measured at 102 code files and 5,668 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -396,6 +396,17 @@ by commit.
   both guides, `text` fences are checked for content, the CLI test validates
   TOML in both guides, and a behaviour-driven scenario loads both guides
   through the loader.
+
+- [x] (2026-12-03T10:00Z) Parse-based assignment boundaries. The token
+  heuristics for an assignment's `in` and a statement's end were replaced by
+  Pratt probes: a pattern or expression is parsed speculatively, the form
+  commits only when `in` follows, and each probe stops at the current
+  statement's item separator or terminating dot. This keeps `for` expressions
+  inside values, conditions, and locations without rescanning the remaining
+  programme. Regression rows cover a `for` value, a `for` condition, a `for`
+  inside an `if` location, a location containing `=`, and repeated located
+  statements. The assignment probes moved to `assignment.rs` to keep both
+  modules under the file-size gate.
 
 ## Surprises & discoveries
 

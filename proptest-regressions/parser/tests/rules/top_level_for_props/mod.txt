@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 23f5dfe57cdef302c87f1458f975292931a48c453ddee1f73216d34049516d10 # shrinks to stmt = Block([For { binder: None, atom: "Z(z)", guard: None, body: If { cond: "c(a)", then_branch: For { binder: None, atom: "Z(z)", guard: None, body: Insert { head: "Z(z)", location: None } }, else_branch: None } }])
+cc c27d1efe158efe401445c8f689c0ab376e0173efb35acec4f68f1d8d97866732 # shrinks to stmt = CondAssign { expr: "c(a)", body: Match { scrutinee: "a", arms: [("x", If { cond: "c(a)", then_branch: For { binder: None, atom: "Z(z)", guard: None, body: Insert { head: "Z(z)", location: None } }, else_branch: Some(Block([Insert { head: "Z(z)", location: Some("l(a)") }, Insert { head: "Z(z)", location: None }])) })] } }

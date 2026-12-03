@@ -7,7 +7,7 @@
 
 use super::{
     StatementParser,
-    delimiter::{ScanMode, TokenView, matching_delimiter, scan_top_level},
+    delimiter::{TokenView, matching_delimiter, scan_top_level},
 };
 use crate::{
     Span,
@@ -55,7 +55,7 @@ impl StatementParser<'_> {
             },
             content_start,
             close,
-            ScanMode::Token(SyntaxKind::K_IF),
+            SyntaxKind::K_IF,
         );
         let binder_in = scan_top_level(
             TokenView {
@@ -64,7 +64,7 @@ impl StatementParser<'_> {
             },
             content_start,
             close,
-            ScanMode::Token(SyntaxKind::K_IN),
+            SyntaxKind::K_IN,
         );
         let (binder, atom_start) = self.header_binder(content_start, binder_in, guard_index)?;
         let atom_end = guard_index.unwrap_or(close);

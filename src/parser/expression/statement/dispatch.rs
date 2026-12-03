@@ -10,8 +10,7 @@ use super::{
     MatchArmStatement,
     Statement,
     StatementParser,
-    StatementTerm,
-    delimiter::{ScanMode, TokenView, matching_delimiter, scan_top_level},
+    delimiter::{TokenView, matching_delimiter, scan_top_level},
     header::is_atom,
 };
 use crate::{
@@ -21,34 +20,6 @@ use crate::{
         error_messages::{STATEMENT_EXPECTED_ERROR, STATEMENT_IF_PAREN_ERROR},
     },
 };
-
-/// One expression-end scan request.
-struct EndScan<'a> {
-    /// Significant tokens of the statement.
-    tokens: &'a [(SyntaxKind, crate::Span)],
-    /// Source text, for access-dot checks.
-    src: &'a str,
-    /// First token of the expression.
-    start: usize,
-    /// Exclusive end of the searchable region.
-    limit: usize,
-    /// What the scan treats as the expression's end.
-    mode: ScanMode,
-}
-
-/// First token ending an expression, or `limit` when none does.
-fn expression_end(scan: &EndScan<'_>) -> usize {
-    scan_top_level(
-        TokenView {
-            tokens: scan.tokens,
-            src: scan.src,
-        },
-        scan.start,
-        scan.limit,
-        scan.mode,
-    )
-    .unwrap_or(scan.limit)
-}
 
 /// The optional `@` location of an insert statement.
 enum InsertLocation {
@@ -183,7 +154,7 @@ impl StatementParser<'_> {
                 },
                 self.cursor,
                 brace_close,
-                ScanMode::Token(SyntaxKind::T_ARROW),
+                SyntaxKind::T_ARROW,
             ) else {
                 self.report_at_cursor("expected '->' in match arm");
                 return None;
@@ -215,71 +186,11 @@ impl StatementParser<'_> {
         statement
     }
 
-    /// Parse an expression-leading statement: an assignment, else an insert.
-    pub(super) fn parse_expression_leading_statement(&mut self, depth: usize) -> Option<Statement> {
-        let separator = scan_top_level(
-            TokenView {
-                tokens: self.tokens,
-                src: self.src,
-            },
-            self.cursor,
-            self.limit,
-            ScanMode::StatementSeparator(SyntaxKind::K_IN),
-        );
-        match separator {
-            Some(in_index) => self.parse_assignment_statement(in_index, depth),
-            None if self.peek_kind() == Some(SyntaxKind::T_LBRACE) => {
-                self.parse_block_statement(depth)
-            }
-            None => self.parse_insert_statement(),
-        }
-    }
-
-    /// Parse `(pattern '=')? expr in body`.
-    ///
-    /// The `in` was found at token level, so the form commits: a pattern or
-    /// value that fails to parse fails the statement rather than falling back
-    /// to an insert.
-    fn parse_assignment_statement(&mut self, in_index: usize, depth: usize) -> Option<Statement> {
-        let start = self.peek_span()?.start;
-        let eq_index = scan_top_level(
-            TokenView {
-                tokens: self.tokens,
-                src: self.src,
-            },
-            self.cursor,
-            in_index,
-            ScanMode::Token(SyntaxKind::T_EQ),
-        );
-        let term = if let Some(eq) = eq_index {
-            let pattern = self.parse_pattern_range(self.cursor, eq)?;
-            let value = self.parse_expr_range(eq + 1, in_index)?;
-            let span = self.span_of(self.cursor, in_index)?;
-            StatementTerm::Assignment {
-                pattern,
-                value,
-                span,
-            }
-        } else {
-            let expr = self.parse_expr_range(self.cursor, in_index)?;
-            let span = self.span_of(self.cursor, in_index)?;
-            StatementTerm::Condition { expr, span }
-        };
-        self.cursor = in_index;
-        self.bump();
-        let body = Box::new(self.parse_statement(depth + 1)?);
-        Some(Statement::Assign {
-            term,
-            body,
-            span: start..self.last_end(),
-        })
-    }
-
     /// Parse an insert statement: an atom head with an optional `@` location.
     ///
     /// Returns `None` without diagnostics when the tokens do not begin with an
     /// atom, because the ordered choice then tries the block form.
-    fn parse_insert_statement(&mut self) -> Option<Statement> {
+    pub(super) fn parse_insert_statement(&mut self) -> Option<Statement> {
         let start = self.peek_span()?.start;
         let start_cursor = self.cursor;
         let start_max_end = self.max_end;
@@ -300,21 +211,14 @@ impl StatementParser<'_> {
         })
     }
 
-    /// Parse an atom over the remaining tokens.
+    /// Parse an atom at the cursor.
     ///
-    /// The expression Pratt parses only prefix and postfix forms, so an infix
-    /// operator after the atom is left for the scanner. A parse error or a
-    /// non-atom shape returns `None` so the caller can try another form.
+    /// The Pratt parser consumes only the atom's own prefix and postfix
+    /// tokens, so no end scan is needed. A parse error or a non-atom shape
+    /// returns `None` so the caller can try another form.
     fn try_parse_insert_atom(&mut self) -> Option<Expr> {
         let start_span = self.peek_span()?;
-        let end = expression_end(&EndScan {
-            tokens: self.tokens,
-            src: self.src,
-            start: self.cursor,
-            limit: self.limit,
-            mode: ScanMode::HeadExpressionEnd,
-        });
-        let slice = self.tokens.get(self.cursor..end)?;
+        let slice = self.tokens.get(self.cursor..self.statement_end())?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt
             .parse_prefix()
@@ -346,14 +250,7 @@ impl StatementParser<'_> {
         };
         let mark_span = marker_span.clone();
         self.bump();
-        let end = expression_end(&EndScan {
-            tokens: self.tokens,
-            src: self.src,
-            start: self.cursor,
-            limit: self.limit,
-            mode: ScanMode::ExpressionEnd,
-        });
-        let slice = self.tokens.get(self.cursor..end)?;
+        let slice = self.tokens.get(self.cursor..self.statement_end())?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt.parse_expr(0);
         let errors = pratt.ts.take_errors();

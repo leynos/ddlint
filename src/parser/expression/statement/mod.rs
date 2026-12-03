@@ -12,6 +12,7 @@
 //! over an exact token range. That keeps a statement's extent equal to the end
 //! of its last token, so a declaration on the same line is scanned normally.
 
+mod assignment;
 mod block;
 mod delimiter;
 mod dispatch;
