@@ -125,10 +125,14 @@ where
         let (_, _open_span) = self.ts.next_tok()?;
         self.with_nested_delimiter_scope(|this| {
             let args = this.parse_args()?;
-            if !this.ts.expect(SyntaxKind::T_RPAREN) {
-                return None;
+            if matches!(this.ts.peek_kind(), Some(SyntaxKind::T_RPAREN)) {
+                this.ts.next_tok();
+                return Some(args);
             }
-            Some(args)
+            let span = this.ts.peek_span().unwrap_or_else(|| this.ts.eof_span());
+            this.ts
+                .push_error(span, "expected ')' to close call arguments");
+            None
         })
     }
 
@@ -141,8 +145,7 @@ where
         }
         loop {
             if self.ts.peek_kind().is_none() {
-                self.ts.expect(SyntaxKind::T_RPAREN);
-                return None;
+                break;
             }
             let expr = self.parse_expr(0)?;
             args.push(expr);
