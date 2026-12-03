@@ -280,6 +280,9 @@ modules share, including delimiter and block-state rules, live in the
   and supplies the diagnostics and delimiter rules for that site.
 - Builds the context with `for_match_pattern()` or `for_for_loop_pattern()`.
   A match arm ends at `->`; a for-loop header ends at `in`.
+- Classifies cursor actions in `PatternContext::next_step`. The collection
+  loop applies those decisions, delegates updates to the delimiter handlers,
+  and leaves a match arrow for the arm parser to consume.
 - Applies site-specific behaviour through `validate_on_eof()` and
   `use_for_paren()`, which are true only for a for-loop pattern. An unbalanced
   for-loop header is therefore diagnosed before the missing `in`, and the
