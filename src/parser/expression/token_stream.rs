@@ -35,6 +35,8 @@ where
     /// The statement parser reports an extent from this rather than from the
     /// next token's start, so trailing trivia cannot extend a statement.
     last_end: usize,
+    /// End offset reported for an unfinished expression.
+    eof_end: usize,
 }
 
 impl<'a, I> TokenStream<'a, I>
@@ -47,6 +49,7 @@ where
             src,
             errors: Vec::new(),
             last_end: 0,
+            eof_end: src.len(),
         }
     }
 
@@ -169,7 +172,10 @@ where
         self.src.get(span.clone()).unwrap_or("").to_owned()
     }
 
-    pub(super) const fn eof_span(&self) -> Span { self.src.len()..self.src.len() }
+    pub(super) const fn eof_span(&self) -> Span { self.eof_end..self.eof_end }
+
+    /// Set the offset reported for an unfinished expression.
+    pub(super) const fn set_eof_end(&mut self, end: usize) { self.eof_end = end; }
 
     pub(super) const fn src(&self) -> &'a str { self.src }
 }

@@ -17,7 +17,11 @@ use crate::{
     SyntaxKind,
     parser::{
         ast::{Expr, rule_head::lower_by_ref_head},
-        error_messages::{STATEMENT_EXPECTED_ERROR, STATEMENT_IF_PAREN_ERROR},
+        error_messages::{
+            STATEMENT_EXPECTED_ERROR,
+            STATEMENT_IF_PAREN_ERROR,
+            TOP_LEVEL_FOR_ATOM_ERROR,
+        },
     },
 };
 
@@ -25,16 +29,29 @@ use crate::{
 enum InsertLocation {
     /// No `@` follows the head.
     Absent,
-    /// The `@` location expression.
-    Present(Expr),
+    /// The `@` location expression and a delay written after it.
+    Present {
+        /// The location expression.
+        location: Expr,
+        /// Delay that belongs to the head, not the location.
+        delay: Option<u32>,
+    },
 }
 
 impl InsertLocation {
+    /// The delay written after the location, which belongs to the head.
+    const fn delay(&self) -> Option<u32> {
+        match self {
+            Self::Present { delay, .. } => *delay,
+            Self::Absent => None,
+        }
+    }
+
     /// Convert to the optional location the tree stores.
     fn into_option(self) -> Option<Expr> {
         match self {
+            Self::Present { location, .. } => Some(location),
             Self::Absent => None,
-            Self::Present(expr) => Some(expr),
         }
     }
 }
@@ -194,7 +211,7 @@ impl StatementParser<'_> {
         let start = self.peek_span()?.start;
         let start_cursor = self.cursor;
         let start_max_end = self.max_end;
-        let Some(head) = self.try_parse_insert_atom() else {
+        let Some(parsed_head) = self.try_parse_insert_atom() else {
             if self.cursor == start_cursor {
                 self.cursor = start_cursor;
                 self.max_end = start_max_end;
@@ -202,7 +219,21 @@ impl StatementParser<'_> {
             return None;
         };
         let head_span = self.span_of(start_cursor, self.cursor)?;
-        let location = self.try_parse_location()?.into_option();
+        let parsed_location = self.try_parse_location()?;
+        let parsed_delay = parsed_location.delay();
+        let location = parsed_location.into_option();
+        let head = if let Some(head_delay) = parsed_delay {
+            Expr::AtomDelay {
+                delay: head_delay,
+                expr: Box::new(parsed_head),
+            }
+        } else {
+            parsed_head
+        };
+        if !is_atom(&head) {
+            self.report(head_span.clone(), TOP_LEVEL_FOR_ATOM_ERROR);
+            return None;
+        }
         Some(Statement::Insert {
             head: lower_by_ref_head(head),
             head_span,
@@ -218,8 +249,10 @@ impl StatementParser<'_> {
     /// returns `None` so the caller can try another form.
     fn try_parse_insert_atom(&mut self) -> Option<Expr> {
         let start_span = self.peek_span()?;
-        let slice = self.tokens.get(self.cursor..self.statement_end())?;
+        let end = self.statement_end();
+        let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        pratt.set_eof_end(self.range_end(end));
         let parsed = pratt
             .parse_prefix()
             .and_then(|prefix| pratt.parse_postfix(prefix));
@@ -250,8 +283,10 @@ impl StatementParser<'_> {
         };
         let mark_span = marker_span.clone();
         self.bump();
-        let slice = self.tokens.get(self.cursor..self.statement_end())?;
+        let end = self.statement_end();
+        let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        pratt.set_eof_end(self.range_end(end));
         let parsed = pratt.parse_expr(0);
         let errors = pratt.ts.take_errors();
         let reported = !errors.is_empty();
@@ -263,7 +298,11 @@ impl StatementParser<'_> {
             return None;
         };
         self.advance_past(pratt.last_consumed_end());
-        Some(InsertLocation::Present(expr))
+        let (location, delay) = match expr {
+            Expr::AtomDelay { delay, expr: inner } => (*inner, Some(delay)),
+            other => (other, None),
+        };
+        Some(InsertLocation::Present { location, delay })
     }
 
     /// Advance the cursor past every token ending at or before `end`.

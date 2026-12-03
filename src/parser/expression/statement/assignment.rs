@@ -47,6 +47,7 @@ fn ends_assignment_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> 
         kind,
         SyntaxKind::K_FOR
             | SyntaxKind::T_SEMI
+            | SyntaxKind::T_COMMA
             | SyntaxKind::T_RBRACE
             | SyntaxKind::T_IMPLIES
             | SyntaxKind::K_ELSE

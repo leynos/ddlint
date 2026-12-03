@@ -97,9 +97,9 @@ pub(super) fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
 
 /// Whether the `.` at `index` is a field or tuple-index access.
 ///
-/// Access requires no gap between the dot and a lower-case identifier or a
-/// number, matching upstream's `field` and `tupField` lookahead. A dotted
-/// upper-case name is a module path, not an access.
+/// Access requires a following lower-case identifier or a number; whitespace
+/// after the dot is allowed, as in upstream's lexer. A dotted upper-case name
+/// is a module path, not an access.
 pub(super) fn is_access_dot(tokens: &[(SyntaxKind, crate::Span)], src: &str, index: usize) -> bool {
     let Some((SyntaxKind::T_DOT, dot_span)) = tokens.get(index) else {
         return false;
@@ -107,9 +107,7 @@ pub(super) fn is_access_dot(tokens: &[(SyntaxKind, crate::Span)], src: &str, ind
     let Some((next_kind, next_span)) = tokens.get(index + 1) else {
         return false;
     };
-    if next_span.start != dot_span.end {
-        return false;
-    }
+    let _ = dot_span;
     match next_kind {
         SyntaxKind::T_NUMBER => true,
         SyntaxKind::T_IDENT => src

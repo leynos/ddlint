@@ -167,6 +167,12 @@ where
     /// Return `true` when the expression is a rule-body literal.
     pub(super) const fn in_rule_body(&self) -> bool { self.in_rule_body }
 
+    /// Parse subsequent expressions as rule-body terms.
+    pub(super) const fn enable_rule_body(&mut self) { self.in_rule_body = true; }
+
+    /// Report an unfinished expression at `end` rather than at end of input.
+    pub(super) const fn set_eof_end(&mut self, end: usize) { self.ts.set_eof_end(end); }
+
     /// Run `f` for a closure body, where `return` is legal again.
     ///
     /// A closure is a function body for the purpose of the `return`

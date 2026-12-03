@@ -200,7 +200,7 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 102 code files and
-5,668 net code lines, over both code triggers (75 files, 3,000 lines);
+5,805 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 102 code files and 5,668 net lines.
+  tolerance outcome was re-measured at 102 code files and 5,805 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -407,6 +407,15 @@ by commit.
   inside an `if` location, a location containing `=`, and repeated located
   statements. The assignment probes moved to `assignment.rs` to keep both
   modules under the file-size gate.
+
+- [x] (2026-12-03T15:30Z) Atom and term hardening. The pattern probe stops at
+  a match-arm comma; access dots accept whitespace; header binders accept an
+  underscore prefix; atom slots reject function calls and a second delay; and a
+  delay after an insert location moves onto the head. Guards, conditions,
+  scrutinees, and assignment values parse in rule-body mode so `return` is
+  rejected, and an unfinished expression reports at its slot end. Location
+  tests pin complete expressions, and the reuse policy names the pre-scan
+  caller.
 
 ## Surprises & discoveries
 
@@ -1873,15 +1882,17 @@ pub const STATEMENT_DEPTH_ERROR: &str = "top-level `for` statements are nested t
 ```
 
 Reuse policy: `parse_top_level_statement` in `src/parser/expression/statement/`
-is the only parser of top-level statements, called only by the rules scanner;
-the rules scanner consumes its extents rather than scanning for statement ends
-itself. `SemanticBodyTerm` is owned by `src/parser/ast/semantic_rule.rs` and
-built only by `src/parser/top_level_for/lowering.rs`; sema reads it and never
-re-parses source. `Pratt::parse_term` is `pub(super)` within
-`src/parser/expression/` and is the only definition of an upstream term. The
-shared unexpected-token helper is the only place `rejection_for`,
-`DANGLING_ELSE_ERROR`, and generic unexpected-token messages are chosen.
-`test_util::render_semantic_rule` is test support only.
+is the only parser of top-level statements, called by
+`parse_top_level_statements` in `statement/prescan.rs` before the other span
+scanners run; the rules scanner consumes the recorded extents rather than
+scanning for statement ends itself. `SemanticBodyTerm` is owned by
+`src/parser/ast/semantic_rule.rs` and built only by
+`src/parser/top_level_for/lowering.rs`; sema reads it and never re-parses
+source. `Pratt::parse_term` is `pub(super)` within `src/parser/expression/` and
+is the only definition of an upstream term. The shared unexpected-token helper
+is the only place `rejection_for`, `DANGLING_ELSE_ERROR`, and generic
+unexpected-token messages are chosen. `test_util::render_semantic_rule` is test
+support only.
 
 ## Revision note
 

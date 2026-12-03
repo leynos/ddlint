@@ -139,10 +139,9 @@ impl StatementParser<'_> {
         let text = self.text_of(start, in_index).unwrap_or("");
         let is_single_lower_case = in_index == start + 1
             && self.kind_at(start) == Some(SyntaxKind::T_IDENT)
-            && text
-                .chars()
-                .next()
-                .is_some_and(|first| first.is_ascii_lowercase());
+            && text.chars().next().is_some_and(|first| {
+                first.is_ascii_lowercase() || (first == '_' && text.len() > 1)
+            });
         if !is_single_lower_case {
             self.report(span, TOP_LEVEL_FOR_BINDER_ERROR);
             return None;
@@ -211,15 +210,20 @@ const fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
 /// a literal, or a group, is not. Both the top-level header and an insert head
 /// use this shape.
 pub(super) fn is_atom(expression: &Expr) -> bool {
+    delay_count(expression) <= 1 && atom_shape(expression)
+}
+
+/// Whether the expression has an atom's shape, ignoring the delay limit.
+fn atom_shape(expression: &Expr) -> bool {
     match expression {
-        Expr::Variable(_) => true,
+        Expr::Variable(name) => is_relation_name(name),
         Expr::Apply { callee, .. } | Expr::Call { callee, .. } => is_atom_callee(callee),
         Expr::AtomDiff { expr }
         | Expr::AtomDelay { expr, .. }
         | Expr::Unary {
             op: UnaryOp::Ref,
             expr,
-        } => is_atom(expr),
+        } => atom_shape(expr),
         _ => false,
     }
 }
@@ -227,8 +231,30 @@ pub(super) fn is_atom(expression: &Expr) -> bool {
 /// Whether `expr` can be the callee of an atom's argument list.
 fn is_atom_callee(expression: &Expr) -> bool {
     match expression {
-        Expr::Variable(_) => true,
+        Expr::Variable(name) => is_relation_name(name),
         Expr::AtomDiff { expr } | Expr::AtomDelay { expr, .. } => is_atom_callee(expr),
         _ => false,
+    }
+}
+
+/// Whether `name` ends in an upper-case relation name.
+fn is_relation_name(name: &str) -> bool {
+    name.rsplit("::")
+        .next()
+        .and_then(|terminal| terminal.chars().next())
+        .is_some_and(char::is_uppercase)
+}
+
+/// Number of `-<N>` delay wrappers around an atom.
+fn delay_count(expression: &Expr) -> usize {
+    match expression {
+        Expr::AtomDelay { expr, .. } => 1 + delay_count(expr),
+        Expr::AtomDiff { expr }
+        | Expr::Unary {
+            op: UnaryOp::Ref,
+            expr,
+        } => delay_count(expr),
+        Expr::Apply { callee, .. } | Expr::Call { callee, .. } => delay_count(callee),
+        _ => 0,
     }
 }

@@ -177,6 +177,13 @@ impl<'a> StatementParser<'a> {
         Some(first.1.start..last.1.end)
     }
 
+    /// End offset of the token range ending at `end`.
+    pub(super) fn range_end(&self, end: usize) -> usize {
+        self.tokens
+            .get(end.saturating_sub(1))
+            .map_or(self.src.len(), |(_, span)| span.end)
+    }
+
     /// Source text of the token range `start..end`.
     pub(super) fn text_of(&self, start: usize, end: usize) -> Option<&'a str> {
         let span = self.span_of(start, end)?;
@@ -216,6 +223,8 @@ impl<'a> StatementParser<'a> {
         }
         let slice = self.tokens.get(start..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        pratt.enable_rule_body();
+        pratt.set_eof_end(self.range_end(end));
         let expr = pratt.parse_complete();
         self.diagnostics.extend(pratt.ts.take_errors());
         expr
@@ -225,6 +234,7 @@ impl<'a> StatementParser<'a> {
     pub(super) fn parse_atom_range(&mut self, start: usize, end: usize) -> Option<Expr> {
         let slice = self.tokens.get(start..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        pratt.set_eof_end(self.range_end(end));
         let expr = pratt
             .parse_prefix()
             .and_then(|prefix| pratt.parse_postfix(prefix));
