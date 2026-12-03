@@ -5,6 +5,7 @@
 use chumsky::error::Simple;
 use rowan::GreenNode;
 
+use super::diagnostics::ParseDiagnostic;
 use crate::SyntaxKind;
 
 mod spans;
@@ -55,7 +56,31 @@ impl Parsed {
     #[must_use]
     pub fn semantic_rules(&self) -> &[super::ast::SemanticRule] { &self.semantic_rules }
 
+    /// Iterate over program diagnostics in parser emission order.
+    ///
+    /// The iterator constructs each diagnostic when consumed.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use ddlint::{DiagnosticCode, parse};
+    ///
+    /// let parsed = parse("input R(id: u32) primary value");
+    /// assert!(
+    ///     parsed.diagnostics().any(|diagnostic| {
+    ///         diagnostic.code() == Some(DiagnosticCode::RelationMalformedPrimaryKey)
+    ///     }),
+    ///     "the malformed primary key should carry a stable code",
+    /// );
+    /// ```
+    pub fn diagnostics(&self) -> impl ExactSizeIterator<Item = ParseDiagnostic> + '_ {
+        self.errors.iter().map(ParseDiagnostic::from_error)
+    }
+
     /// Access parser errors collected during recovery.
+    ///
+    /// This accessor retains the Chumsky error type for existing callers.
+    /// Prefer [`Self::diagnostics`] for the project diagnostic contract.
     #[must_use]
     pub fn errors(&self) -> &[Simple<SyntaxKind>] { &self.errors }
 }

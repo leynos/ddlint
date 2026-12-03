@@ -160,6 +160,18 @@ assert_eq!(parsed.root().relations().len(), 1);
 `Parsed` also exposes parse-time semantic rules and the recovered parse-tree
 root so downstream stages can work with structured syntax data.
 
+### Program parse diagnostics
+
+Use `Parsed::diagnostics()` to read diagnostic byte spans, severity, kinds,
+messages, and optional stable codes after parsing a program. The iterator
+preserves the parser's emission order. Use the code when available and the kind
+otherwise when grouping failures for tooling. Messages are for readers and may
+change as diagnostic detail improves.
+
+Existing callers can continue to use `Parsed::errors()` during migration.
+Expression, pattern, and AST accessors retain their existing parser error types
+in this stage.
+
 ### Function signatures
 
 `Function::return_type` returns the declared return type, and
