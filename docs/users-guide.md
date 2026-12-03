@@ -44,6 +44,17 @@ previous release can change:
   lists containing nested parenthesized types. It previously stopped at the
   first closing parenthesis and could return a truncated type. See
   [Function signatures](#function-signatures).
+- A rule-body `for` is now an expression clause, so it declares nothing for
+  later clauses and a relation named only in its iterable is not a relation
+  read. Programs that relied on the old relational flattening change their
+  `unused-relation` and `unused-variable` results. See
+  [Rule-body `for` loops](#rule-body-for-loops).
+- An `if` condition, both `if` branches, and a `for` body are now single terms,
+  so `if (c) { a } else { b } ++ x` applies `++` to the whole `if`. An
+  expression `for` no longer accepts an `if` guard, and a postfix form applied
+  to a `for` is rejected. Parenthesize a non-term condition and brace a
+  non-term branch or body. See
+  [Control-flow expressions](#control-flow-expressions).
 
 This list covers library behaviour only and is not a complete inventory of
 unreleased changes. The block and bracket literal rules in
@@ -54,9 +65,8 @@ ascription rather than a map literal.
 Braces in expression-prefix position now parse as `Expr::Block`, which adds an
 `Expr` variant and so affects code that matches `Expr` exhaustively. `Expr` has
 no `#[non_exhaustive]` attribute, so such a match must gain a `Block` arm to
-compile. No variant is removed: `Expr::Group` still carries parenthesized
-groups and statement sequences outside braces, and `Expr::MapLit` still carries
-bracket maps.
+compile. `BinaryOp::Seq` is removed, so `Expr::Group` now carries only
+parenthesized groups; `Expr::MapLit` still carries bracket maps.
 
 ## Planned CLI configuration
 
@@ -68,6 +78,7 @@ The planned file is `ddlint.toml`, with TOML as the only enabled format. Lint
 settings live under `[cmds.lint]`, the configuration namespace for the default
 `ddlint <FILES...>` invocation:
 
+<!-- tested-example: users-guide-config-lint -->
 ```toml
 [cmds.lint]
 format = "json"
@@ -86,6 +97,7 @@ ignore patterns, and rule severities can be supplied by the file and matching
 `DDLINT_*` environment variables; `--format` is the explicit command-line
 override. The precedence order is:
 
+<!-- tested-example: users-guide-config-precedence -->
 ```text
 defaults < files < environment < command line
 ```
@@ -120,6 +132,7 @@ leaves defaults in place; a missing selected file is an error.
 
 A configuration file may name one parent file with a top-level `extends` key:
 
+<!-- tested-example: users-guide-config-extends -->
 ```toml
 # ddlint.toml
 extends = "shared/base.toml"
@@ -147,6 +160,7 @@ These are planned interfaces, not current binary behaviour.
 `parse` performs tokenization, CST construction, top-level `for` rule
 extraction, and parser-level validation before returning `Parsed`.
 
+<!-- tested-example: users-guide-parse-relation -->
 ```rust
 use ddlint::parse;
 
@@ -168,6 +182,7 @@ handle parameter lists that contain nested parenthesized types: the scan tracks
 parenthesis depth, so the closing parenthesis of a nested type does not end the
 parameter list early.
 
+<!-- tested-example: users-guide-parse-function -->
 ```rust
 use ddlint::parse;
 
@@ -186,12 +201,22 @@ expression; they are not a collection literal and not a parenthesized group.
 Items are separated by `;`. The last item is the block's value unless it is
 followed by `;`, and `{}` is the empty block.
 
+<!-- tested-example: users-guide-block-expression -->
 ```rust
 use ddlint::parser::expression::parse_expression;
 
 let block = parse_expression("{ a; b }").expect("block parses");
 assert!(block.to_sexpr().starts_with("(block"));
 ```
+
+`;` has no other meaning. Upstream `DDlog` has no sequencing operator, so a
+separator outside a block item is rejected rather than folded into the
+surrounding expression. Exactly one diagnostic is reported at the separator,
+and the item after it is consumed for recovery, so `(a; b)` and
+`R(x) :- A(x); B(x).` each report
+`` `;` separates items only inside a block; wrap the sequence in `{ … }` ``
+once instead of also reporting an unclosed delimiter. Write the sequence as a
+block instead: `{ a; b }`.
 
 ### Inspecting a block
 
@@ -206,6 +231,7 @@ and `value` fields are public, and three helpers apply the block rules:
 - `BlockExpr::ends_with_semicolon()` reports whether a non-empty block ends
   with `;`, and therefore whether its value is unit.
 
+<!-- tested-example: users-guide-block-value -->
 ```rust
 use ddlint::parser::ast::Expr;
 use ddlint::parser::expression::parse_expression;
@@ -246,6 +272,7 @@ The linter flow is:
 2. Build a `Runner` with the source, parsed result, and rule config.
 3. Call `run` to obtain diagnostics.
 
+<!-- tested-example: users-guide-linter-runner -->
 ```rust
 use ddlint::{linter::{CstRuleStore, RuleConfig, Runner}, parse};
 
@@ -268,12 +295,104 @@ The `unused-variable` rule treats wrapper expressions as transparent when it
 resolves uses. A binding used only inside parentheses or under a unary operator
 still counts as used, so neither rule below reports `head_x`:
 
+<!-- tested-example: users-guide-unused-variable -->
 ```ddlog
 Output(head_x) :- Source((head_x)).
 Output(head_x) :- Source(-head_x).
 ```
 
 Only a binding with no resolved use is reported.
+
+### Rule-body `for` loops
+
+A `for` in a rule body is an ordinary expression clause over a collection, not
+a relational join. It declares nothing for the clauses that follow it: the
+pattern's names are visible only inside the loop body.
+
+<!-- tested-example: users-guide-rule-body-for -->
+```ddlog
+Output(x) :- Source(x), for (y in Items(x)) { Inner(y) }.
+```
+
+Consequences for the shipped rules:
+
+- A relation named only in the loop's iterable is an expression, not a relation
+  read, so `unused-relation` reports it when nothing else reads it.
+- The loop's binder is reported by `unused-variable` when the body does not use
+  it, exactly like any other binding.
+- `for (x in xs) y = f(x)` reports
+  `` the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }` ``,
+  because `=` splits the literal at the loop rather than inside its body.
+
+### Control-flow expressions
+
+The `if` condition, both `if` branches, and the `for` body are single terms: a
+primary expression without unary operators, calls, field access, or infix
+operators. A trailing operator therefore applies to the whole control-flow
+expression.
+
+<!-- tested-example: users-guide-control-flow-expressions -->
+```ddlog
+if (c) { a } else { b } ++ x      // (if (c) { a } else { b }) ++ x
+if c { a }                        // a bare term condition is legal
+if (x > 1) { a }                  // a non-term condition needs parentheses
+if (c) { f(x) } else { g(x) }     // a call needs a braced branch
+```
+
+An expression `for` takes no `if` guard and takes no postfix form:
+
+<!-- tested-example: users-guide-expression-for -->
+```ddlog
+for (x in xs) { f(x) }            // the body is a term
+for (x in xs if g) { f(x) }       // error: test the condition inside the body
+for (x in xs) f(x)                // error: brace the body
+```
+
+The top-level statement form still takes a guard in its header; see
+[Top-level `for` statements](#top-level-for-statements).
+
+### Top-level `for` statements
+
+A top-level `for` is parsed as a statement and lowered into rules during
+parsing, following upstream's `convertStatement`. Its header is a relation atom
+with an optional `v in` binder and an optional `if` guard, and its body is one
+statement: `for`, `skip`, `if`, `match`, an assignment, an insert, or a block.
+No terminating `.` is written.
+
+The example uses `test_util`, which is compiled only under `cfg(test)` or with
+the `test-support` feature, so its dependency needs
+`ddlint = { features = ["test-support"] }`.
+
+<!-- tested-example: users-guide-top-level-for-lowering -->
+```rust
+use ddlint::{parse, test_util::render_semantic_rule};
+
+let parsed = parse("for (r in A(a) if a > 0) if (ok(r)) B(a) else C(a)");
+assert!(parsed.errors().is_empty());
+let rules: Vec<String> = parsed
+    .semantic_rules()
+    .iter()
+    .map(render_semantic_rule)
+    .collect();
+assert_eq!(
+    rules,
+    [
+        "(call B a) :- r in (call A a), (> a 0), (call ok r)",
+        "(call C a) :- r in (call A a), (> a 0), not ((call ok r))",
+    ]
+);
+```
+
+Lowering rules:
+
+- Each insert statement becomes one rule; a block, `if`, or `match` can
+  therefore produce several rules from one statement.
+- A `match` statement lowers each arm to a boolean `match` filter, so an arm's
+  pattern variables are not visible in that arm's rules.
+- `SemanticRule::statement_index()` and `source_span()` identify the statement
+  that produced a rule, and each body term carries its own span.
+- The statement tree itself is private: upstream keeps no statement node, and
+  the CST leaves the statement's tokens under the program node.
 
 ## Rule authorship (high level)
 
@@ -295,27 +414,8 @@ supplies a `tracing` and `metrics` adapter. See the
 [parser observability guide](parser-observability.md) for export and alerting
 guidance. The library never initializes host subscribers or recorders.
 
-Enable the supplied adapter in the application dependency:
-
-```toml
-[dependencies]
-ddlint = { version = "0.1.0", features = ["observability"] }
-```
-
-Initialize the application's tracing subscriber and metrics recorder, then
-construct one `TelemetryObserver` and reuse it for parser calls:
-
-```rust,no_run
-use ddlint::{TelemetryObserver, parse_with_observer};
-
-fn parse_sources(sources: &[&str]) {
-    // Configure application telemetry before constructing the observer.
-    let observer = TelemetryObserver::new();
-    for source in sources {
-        let _parsed = parse_with_observer(source, &observer);
-    }
-}
-```
+To enable and initialize the supplied adapter, see the
+[observability adapter guide](users-guide-observability.md).
 
 ## Legacy DDlog tokens
 
@@ -346,6 +446,7 @@ such as `import foo::bar as baz`.
 Relation declarations may combine an optional role, optional kind, optional
 reference marker, and one body form:
 
+<!-- tested-example: users-guide-relation-shapes -->
 ```ddlog
 R(id: u32)
 input relation User(id: u32) primary key (id)
@@ -355,8 +456,9 @@ multiset & Bag(item: Item)
 
 The accepted shape is:
 
+<!-- tested-example: users-guide-relation-grammar -->
 ```text
-Role? Kind? '&'? Name Body PrimaryKey?
+RelationDecl ::= Role? Kind? '&'? UcName Body PrimaryKey?
 ```
 
 `Role` may be `input` or `output`. When no role is present, the relation is
@@ -371,6 +473,7 @@ bracketed element type, such as `[Event]`.
 Primary-key clauses are accepted only on `input` relations with record bodies.
 The parser preserves spec-form clauses such as:
 
+<!-- tested-example: users-guide-primary-key -->
 ```ddlog
 input relation Book(row: BookRow) primary key (row) (row.author, row.title)
 ```

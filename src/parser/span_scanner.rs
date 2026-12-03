@@ -8,6 +8,7 @@
 use super::{
     ParsedSpans,
     diagnostics::DiagnosticCategory,
+    expression::{TopLevelStatement, parse_top_level_statements},
     observability::{ParseObserver, complete_attempt},
     span_scanners::{
         collect_apply_spans,
@@ -15,7 +16,7 @@ use super::{
         collect_function_spans,
         collect_import_spans,
         collect_index_spans,
-        collect_relation_spans,
+        collect_relation_spans_with_boundaries,
         collect_rule_spans,
         collect_transformer_spans,
         collect_typedef_spans,
@@ -23,29 +24,74 @@ use super::{
 };
 use crate::{Span, SyntaxKind};
 
-/// Scan the token stream and collect spans for each statement category.
+/// Everything one token scan produces.
+///
+/// Top-level statement trees and their diagnostics travel beside the spans so
+/// the parse entry point can lower the statements and report their diagnostics
+/// inside the existing top-level `for` attempt.
+pub(super) struct TokenScan {
+    /// Statement spans for the CST builder.
+    pub(super) spans: ParsedSpans,
+    /// Parsed top-level statements in source order.
+    pub(super) statements: Vec<TopLevelStatement>,
+    /// Diagnostics from parsing top-level statements.
+    pub(super) statement_errors: Vec<chumsky::error::Simple<SyntaxKind>>,
+    /// Scanner diagnostics.
+    pub(super) errors: Vec<chumsky::error::Simple<SyntaxKind>>,
+}
+
+/// Scan the token stream and collect spans, statements, and diagnostics.
+pub(super) fn parse_tokens_full(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+    observer: &dyn ParseObserver,
+) -> TokenScan {
+    let statements = parse_top_level_statements(tokens, src);
+    let statement_errors: Vec<chumsky::error::Simple<SyntaxKind>> = statements
+        .iter()
+        .flat_map(|statement| statement.diagnostics.iter().cloned())
+        .collect();
+    let statement_spans: Vec<Span> = statements
+        .iter()
+        .map(|statement| statement.span.clone())
+        .collect();
+    let scanned = scan_non_rule_spans(tokens, src, observer, &statement_spans);
+    let excluded_spans = scanned.merged_for_rule_scanning();
+    let rule_scan = observe_rule_scan(observer, || {
+        collect_rule_spans(tokens, src, &excluded_spans, &statements)
+    });
+    let mut scan_errors = rule_scan.errors;
+    scan_errors.extend(observe_error_scan(observer, || lexer_errors(tokens)));
+
+    let (spans, errors) = build_parsed_spans(
+        observer,
+        SpanBuildInput {
+            scanned,
+            rule_spans: rule_scan.spans,
+            expr_spans: rule_scan.expressions,
+            errors: scan_errors,
+        },
+    );
+    TokenScan {
+        spans,
+        statements,
+        statement_errors,
+        errors,
+    }
+}
+
+/// Scan the token stream and collect statement spans.
+///
+/// This wrapper drops the statement trees and their diagnostics; the parse
+/// entry point uses [`parse_tokens_full`] so it can lower and report them.
+#[cfg(test)]
 pub(super) fn parse_tokens(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     observer: &dyn ParseObserver,
 ) -> (ParsedSpans, Vec<chumsky::error::Simple<SyntaxKind>>) {
-    let scanned = scan_non_rule_spans(tokens, src, observer);
-    let excluded_spans = scanned.merged_for_rule_scanning();
-    let (rule_spans, expr_spans, rule_errors) = observe_rule_scan(observer, || {
-        collect_rule_spans(tokens, src, &excluded_spans)
-    });
-    let mut errors = rule_errors;
-    errors.extend(observe_error_scan(observer, || lexer_errors(tokens)));
-
-    build_parsed_spans(
-        observer,
-        SpanBuildInput {
-            scanned,
-            rule_spans,
-            expr_spans,
-            errors,
-        },
-    )
+    let scan = parse_tokens_full(tokens, src, observer);
+    (scan.spans, scan.errors)
 }
 
 type ScanErrors = Vec<chumsky::error::Simple<SyntaxKind>>;
@@ -105,6 +151,7 @@ fn scan_non_rule_spans(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     observer: &dyn ParseObserver,
+    statement_spans: &[Span],
 ) -> NonRuleScanResults {
     let (attribute_spans, attribute_errors) =
         observe_span_scan(observer, DiagnosticCategory::Attribute, || {
@@ -120,7 +167,7 @@ fn scan_non_rule_spans(
         });
     let (relation_spans, relation_errors) =
         observe_span_scan(observer, DiagnosticCategory::Relation, || {
-            collect_relation_spans(tokens, src)
+            collect_relation_spans_with_boundaries(tokens, src, statement_spans)
         });
     let (index_spans, index_errors) =
         observe_span_scan(observer, DiagnosticCategory::Index, || {
@@ -211,11 +258,11 @@ fn observe_span_scan(
 
 fn observe_rule_scan(
     observer: &dyn ParseObserver,
-    scan: impl FnOnce() -> (Vec<Span>, Vec<Span>, ScanErrors),
-) -> (Vec<Span>, Vec<Span>, ScanErrors) {
+    scan: impl FnOnce() -> super::span_scanners::rules::RuleScan,
+) -> super::span_scanners::rules::RuleScan {
     observer.parse_attempt_started(DiagnosticCategory::Rule);
     let result = scan();
-    complete_attempt(observer, DiagnosticCategory::Rule, &result.2);
+    complete_attempt(observer, DiagnosticCategory::Rule, &result.errors);
     result
 }
 

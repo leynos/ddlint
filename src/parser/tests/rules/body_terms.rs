@@ -164,3 +164,28 @@ fn body_terms_rejects_whitespace_only_value() {
         "expected 'expected expression after =' diagnostic, got {errors:?}",
     );
 }
+
+#[test]
+fn loop_left_hand_side_is_an_assignment_target_error() {
+    // `=` splits the literal at the loop, so the loop itself would be the
+    // assignment target; upstream's `checkLExpr` rejects it.
+    let src = "R(x) :- S(xs), for (x in xs) y = f(x).";
+    let parsed = parse_err(src);
+    let rule = parsed
+        .root()
+        .rules()
+        .first()
+        .cloned()
+        .expect("rule missing");
+    let Err(errors) = rule.body_terms() else {
+        panic!("expected the loop left-hand side to be rejected");
+    };
+    assert!(
+        errors.iter().any(|error| matches!(
+            error.reason(),
+            chumsky::error::SimpleReason::Custom(message)
+                if message == crate::parser::error_messages::ASSIGNMENT_TARGET_ERROR
+        )),
+        "expected the assignment-target diagnostic, got {errors:?}"
+    );
+}

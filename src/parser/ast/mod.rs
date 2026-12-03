@@ -235,7 +235,7 @@ pub use import::Import;
 pub use index::Index;
 pub use number::{FloatLiteral, IntBase, IntLiteral, NumberLiteral};
 pub use pattern::{Pattern, PatternLiteral};
-pub(crate) use precedence::{BLOCK_ITEM_MIN_BP, infix_binding_power, prefix_binding_power};
+pub(crate) use precedence::{infix_binding_power, prefix_binding_power};
 pub use relation::{
     PrimaryKey,
     PrimaryKeyBinder,
@@ -254,10 +254,10 @@ pub use rule::{
     RuleAssignment,
     RuleBodyExpression,
     RuleBodyTerm,
-    RuleForLoop,
 };
 pub use rule_head::RuleHead;
-pub use semantic_rule::{SemanticRule, SemanticRuleOrigin, SemanticRuleSpec};
+pub(crate) use semantic_rule::SemanticRuleSpec;
+pub use semantic_rule::{SemanticBodyTerm, SemanticLiteral, SemanticRule, SemanticRuleOrigin};
 pub use string_literal::{StringKind, StringLiteral};
 pub use transformer::Transformer;
 pub use type_def::TypeDef;

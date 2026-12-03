@@ -11,9 +11,9 @@ use crate::{
     SyntaxKind,
     parser::{
         ast::rule_head::parse_rule_heads,
+        expression::TopLevelStatement,
         expression_span::{ExpressionError, rule_body_literal_spans, validate_expression},
         lexer_helpers::{atom, balanced_block, inline_ws},
-        top_level_for::is_top_level_for_statement_terminator_dot,
     },
 };
 
@@ -130,6 +130,9 @@ pub(super) fn rule_statement(
             .boxed();
 
         let expr_token = choice((
+            // A scoped name such as `y.f` is one term; the generic token loop
+            // below stops at every dot, so consume the whole name first.
+            atom_stmt.clone(),
             balanced_block(SyntaxKind::T_LPAREN, SyntaxKind::T_RPAREN),
             balanced_block(SyntaxKind::T_LBRACE, SyntaxKind::T_RBRACE),
             balanced_block(SyntaxKind::T_LBRACKET, SyntaxKind::T_RBRACKET),
@@ -228,8 +231,17 @@ fn for_binding_complete(
         .ignored()
 }
 
-fn parse_rule_at_line_start(st: &mut State<'_>, span: Span, exprs: &mut Vec<Span>) {
-    if !is_at_line_start(st, &span) {
+/// Parse a rule declaration that starts at a logical line boundary.
+///
+/// `at_boundary` is decided by the caller so a statement's end can count as a
+/// boundary, letting a rule follow a top-level statement on the same line.
+fn parse_rule_at_line_start(
+    st: &mut State<'_>,
+    span: Span,
+    exprs: &mut Vec<Span>,
+    at_boundary: bool,
+) {
+    if !at_boundary {
         st.stream.advance();
         return;
     }
@@ -272,55 +284,6 @@ fn parse_rule_at_line_start(st: &mut State<'_>, span: Span, exprs: &mut Vec<Span
     st.stream.skip_until(end);
 }
 
-/// Skip a top-level `for` statement span so multiline bodies do not leak into
-/// standalone rule spans.
-#[expect(
-    clippy::result_large_err,
-    reason = "chumsky's `Simple` error is large and `filter_map` fixes the closure's error type"
-)]
-fn skip_top_level_for_statement(
-    st: &mut State<'_>,
-    for_span: Span,
-    tokens: &[(SyntaxKind, Span)],
-    src: &str,
-) {
-    let ws = inline_ws().repeated().ignored();
-    let body_non_terminator_dot = filter_map(move |span: Span, kind| {
-        if kind == SyntaxKind::T_DOT
-            && is_top_level_for_statement_terminator_dot(tokens, src, span.start)
-        {
-            Err(Simple::expected_input_found(
-                span,
-                Vec::<Option<SyntaxKind>>::new(),
-                Some(kind),
-            ))
-        } else {
-            Ok(())
-        }
-    })
-    .ignored();
-    let body_token = choice((
-        balanced_block(SyntaxKind::T_LPAREN, SyntaxKind::T_RPAREN),
-        balanced_block(SyntaxKind::T_LBRACE, SyntaxKind::T_RBRACE),
-        balanced_block(SyntaxKind::T_LBRACKET, SyntaxKind::T_RBRACKET),
-        body_non_terminator_dot,
-    ))
-    .padded_by(ws.clone());
-    let top_level_for = just(SyntaxKind::K_FOR)
-        .padded_by(ws.clone())
-        .ignore_then(body_token.repeated())
-        .then_ignore(just(SyntaxKind::T_DOT).padded_by(ws))
-        .map_with_span(|_, sp: Span| sp);
-
-    let (span, _errs) = st.parse_span(top_level_for, for_span.start);
-    if let Some(ref sp) = span {
-        st.stream.skip_until(sp.end);
-    } else {
-        let end = st.stream.line_end(st.stream.cursor());
-        st.stream.skip_until(end);
-    }
-}
-
 /// Advance `exclude_idx` past exclusions ending before `span`, then return
 /// the end of an exclusion overlapping `span`, if any.
 fn overlapping_exclusion_end(
@@ -339,11 +302,48 @@ fn overlapping_exclusion_end(
     overlaps.then_some(ex.end)
 }
 
+/// Everything one rules scan produces.
+pub(crate) struct RuleScan {
+    /// Rule declaration spans, in source order.
+    pub(crate) spans: Vec<Span>,
+    /// Rule-body expression spans, in source order.
+    pub(crate) expressions: Vec<Span>,
+    /// Scanner diagnostics.
+    pub(crate) errors: Vec<Simple<SyntaxKind>>,
+}
+
+/// The recorded statement that starts at `start`, if any.
+///
+/// Statements are recorded in source order, so the lookup is a binary search.
+fn recorded_statement(
+    statements: &[TopLevelStatement],
+    start: usize,
+) -> Option<&TopLevelStatement> {
+    debug_assert!(
+        statements.windows(2).all(|window| match window {
+            [first, second] => first.span.start <= second.span.start,
+            _ => true,
+        }),
+        "statements must be sorted by start offset"
+    );
+    statements
+        .binary_search_by_key(&start, |statement| statement.span.start)
+        .ok()
+        .and_then(|position| statements.get(position))
+}
+
+/// Collect rule spans, skipping the extents of already parsed statements.
+///
+/// `statements` were parsed before the other scanners ran so their ends could
+/// act as line boundaries. A statement's tokens are skipped here rather than
+/// scanned as rules, and the token after a statement counts as a line start so
+/// a declaration on the same line is still found.
 pub(crate) fn collect_rule_spans(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     exclusions: &[Span],
-) -> (Vec<Span>, Vec<Span>, Vec<Simple<SyntaxKind>>) {
+    statements: &[TopLevelStatement],
+) -> RuleScan {
     debug_assert!(
         exclusions
             .windows(2)
@@ -352,28 +352,44 @@ pub(crate) fn collect_rule_spans(
     );
     let mut st = State::new(tokens, src, Vec::new());
     let mut expr_spans = Vec::new();
+    let mut statement_boundary_pending = false;
 
     let mut exclude_idx = 0usize;
 
     while let Some(&(kind, ref span_ref)) = st.stream.peek() {
         let span = span_ref.clone();
 
-        if let Some(end) = overlapping_exclusion_end(exclusions, &mut exclude_idx, &span) {
-            st.stream.skip_until(end);
+        if matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT) {
+            st.stream.advance();
             continue;
         }
 
+        if let Some(statement) = recorded_statement(statements, span.start) {
+            st.stream.skip_until(statement.span.end.max(span.end));
+            statement_boundary_pending = statement.tree.is_some();
+            continue;
+        }
+
+        if let Some(end) = overlapping_exclusion_end(exclusions, &mut exclude_idx, &span) {
+            st.stream.skip_until(end);
+            statement_boundary_pending = false;
+            continue;
+        }
+
+        let boundary = is_at_line_start(&st, &span) || statement_boundary_pending;
+        statement_boundary_pending = false;
         match kind {
             SyntaxKind::T_IDENT | SyntaxKind::T_IMPLIES | SyntaxKind::T_AMP => {
-                parse_rule_at_line_start(&mut st, span, &mut expr_spans);
-            }
-            SyntaxKind::K_FOR if is_at_line_start(&st, &span) => {
-                skip_top_level_for_statement(&mut st, span, tokens, src);
+                parse_rule_at_line_start(&mut st, span, &mut expr_spans, boundary);
             }
             _ => st.stream.advance(),
         }
     }
 
     let (spans, errors) = st.into_parts();
-    (spans, expr_spans, errors)
+    RuleScan {
+        spans,
+        expressions: expr_spans,
+        errors,
+    }
 }

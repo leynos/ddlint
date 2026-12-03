@@ -88,27 +88,25 @@ This register tracks parser behaviour against the syntax specification.
 
 - Topic: spec requires top-level `for` to be desugared into rules.
 - Current behaviour (code): parser-level lowering emits semantic rules for
-  top-level `for` statements via `Parsed::semantic_rules()`. Rule-body `for`
-  loops remain represented as `Expr::ForLoop` in explicit rules.
-- Spec/target behaviour: section 6.5 documents top-level `for` desugaring
-  into semantic rules with deterministic term ordering and targeted diagnostics
-  for unsupported terminal statement forms.
-- Known divergence: upstream parses a top-level `for` header as an atom with an
-  optional `v in` binder, rejecting `for (a in A(a))`, and treats a rule-body
-  `for` as an expression loop over a collection. ddlint's header, rule-body
-  splitting at `=`, and term-only `if`/`for` branches differ; item 16 records
-  the differences and schedules the alignment.
+  top-level `for` statements via `Parsed::semantic_rules()`, using upstream's
+  atom header with an optional `v in` binder and guard, a seven-form statement
+  body with no terminating `.`, and `convertStatement` lowering that emits
+  rules in insert-statement order (`src/parser/expression/statement/`,
+  `src/parser/top_level_for/lowering.rs`). Rule-body `for` loops are expression
+  clauses in explicit rules, and a rule-body `for` on its own line is not
+  mistaken for a top-level statement.
+- Spec/target behaviour: sections 5.10 and 6.5 document the statement
+  grammar and the lowering into semantic rules with deterministic term ordering.
 - Decision status: `implemented`.
-- Roadmap item: `docs/roadmap.md` items `2.5.4` and `2.6.1`.
+- Roadmap item: `docs/roadmap.md` items `2.5.4`, `2.6.1`, and `2.6.10`.
 
 ### 9. Aggregation extraction stage boundary
 
 - Topic: parse stage versus semantic stage for aggregation enforcement.
 - Current behaviour (code): aggregation classification and validation are
-  available via `Rule::body_terms()` and `Rule::flattened_body_terms()`, while
-  `parse()` and `Parsed::errors()` do not enforce aggregation misuse as a
-  global parse pipeline contract (`src/parser/ast/rule/mod.rs`,
-  `src/parser/mod.rs`).
+  available via `Rule::body_terms()`, while `parse()` and `Parsed::errors()` do
+  not enforce aggregation misuse as a global parse pipeline contract
+  (`src/parser/ast/rule/mod.rs`, `src/parser/mod.rs`).
 - Spec/target behaviour: sections 1, 6.1, 6.2, and 13 now describe
   aggregation handling as rule-body semantic extraction layered on top of the
   CST-backed parse result.
@@ -243,21 +241,66 @@ This register tracks parser behaviour against the syntax specification.
 ### 16. Sequencing and rule-level `for`
 
 - Topic: the `;` operator outside braces and rule-level `for` forms.
-- Current behaviour (code): `;` is the infix `BinaryOp::Seq`, accepted in any
-  expression position, including `( a; b )`, call arguments, vector items,
-  struct fields, match-arm bodies, and unbraced `for` bodies
-  (`src/parser/ast/precedence.rs`). Top-level `for (a in A(a)) …` lowers to
-  semantic rules, and rule-body `for` loops over relations are classified as
-  `RuleBodyTerm::ForLoop` (`src/parser/top_level_for/`,
-  `src/parser/ast/rule/classification.rs`). A rule-body
-  `for (x in xs) y = f(x)` is split at the `=` and fails pattern parsing.
+- Current behaviour (code): `;` is a block-item separator only. Outside a
+  block item, one `SEMICOLON_OUTSIDE_BLOCK_ERROR` is reported at the
+  separator's own span and the following item is consumed for recovery;
+  `BinaryOp::Seq` is deleted (`src/parser/expression/infix.rs`,
+  `src/parser/ast/precedence.rs`). A top-level `for` is parsed as upstream's
+  statement and lowered with `convertStatement`
+  (`src/parser/expression/statement/`, `src/parser/top_level_for/lowering.rs`).
+  A rule-body `for` is an expression clause: it classifies as
+  `RuleBodyTerm::Expression(Expr::ForLoop { .. })`, declares nothing for later
+  clauses, and treats its iterable as an expression rather than a relation read
+  (`src/parser/ast/rule/classification.rs`, `src/sema/loop_scope.rs`). A
+  rule-body `for (x in xs) y = f(x)` reports `ASSIGNMENT_TARGET_ERROR`. The
+  `if` condition, both branches, and the `for` body parse as terms; an
+  expression `for` takes no guard and rejects every postfix form
+  (`src/parser/expression/control_flow.rs`, `src/parser/expression/prefix.rs`,
+  `src/parser/expression/pratt/postfix.rs`).
 - Spec/target behaviour: upstream DDlog has `;` only inside block expressions,
   parses a top-level `for` header as an atom with an optional `v in` binder
   (rejecting `for (a in A(a))`), and treats a rule-body `for` as an expression
   loop over a collection. Upstream `if`/`for` branches are terms, so
-  `{ if c { a } else { b } ++ x }` also differs.
-- Decision status: `decision needed`.
+  `{ if c { a } else { b } ++ x }` also differs. The target, decided in
+  [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md), is to
+  align all five: `;` only as a block separator, upstream's atom header and
+  statement body with `convertStatement` lowering, expression-clause rule-body
+  `for`, no expression `for` guard, no postfix on a `for`, and terms for `if`
+  and `for` tails. Sections 3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 record the
+  target grammar.
+- Decision status: `implemented`.
 - Roadmap item: `docs/roadmap.md` item `2.6.10`.
+
+### 23. Operator table versus upstream `etable`
+
+- Topic: binding powers, associativity, and operator positions that still
+  differ from upstream.
+- Current behaviour (code): `<`, `<=`, `>`, `>=` are left-associative; `=` is
+  above `=>` and right-associative; `=>` is right-associative; `:` and `as` are
+  infix at the type level; `++` shares the additive row; bitwise operators sit
+  above the comparisons; and the prefix operators share one binding power
+  (`src/parser/ast/precedence.rs`).
+- Spec/target behaviour: upstream's `etable` makes the comparisons
+  non-associative; puts `=` lowest and non-associative; makes `=>`
+  left-associative; has `:` and `as` as tightest postfix operators; places `++`
+  in its own row below the shifts; places the bitwise operators below the
+  comparisons; and gives each prefix operator its own row (`&`, then `-`, `~`,
+  `not`). The `;` divergence is not part of this item; item 16 owns it.
+- Decision status: `scheduled`.
+- Roadmap item: `docs/roadmap.md` item `2.6.16`.
+
+### 24. `group_by` extraction from nested rule-clause expressions
+
+- Topic: where an aggregation may appear in a rule clause.
+- Current behaviour (code): aggregation classification recognizes a top-level
+  `group_by`/`Aggregate` call and calls inside a rule-body `for` body only
+  (`src/parser/ast/rule/classification.rs`).
+- Spec/target behaviour: upstream extracts a `group_by` subexpression anywhere
+  inside a rule clause (`exprFoldM extractGroupBy`, `Parse.hs` lines 429-448),
+  rewrites it to a fresh variable, and rejects a second occurrence in the same
+  expression.
+- Decision status: `scheduled`.
+- Roadmap item: `docs/roadmap.md` item `2.6.17`.
 
 ### 17. Struct-literal and struct-pattern syntax
 

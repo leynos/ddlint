@@ -274,7 +274,7 @@ proptest::proptest! {
 #[case::signed("type Number = signed<32>;", "signed")]
 #[case::hash("#", "#")]
 #[case::spaceship("type Number = A <=> B;", "<=>")]
-#[case::child_expression("for (x in Items(x)) Items(x <=> x).", "<=>")]
+#[case::child_expression("for (x in Items(x)) Items(x <=> x)", "<=>")]
 fn completed_reserved_diagnostics_are_observed_once(#[case] source: &str, #[case] token: &str) {
     let observer = RecordingParseObserver::default();
     let parsed = parse_with_observer(source, &observer);

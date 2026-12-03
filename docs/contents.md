@@ -115,6 +115,11 @@
   syntax](./adrs/adr-0006-block-expressions-and-collection-syntax.md): Decision
   record for `{ … }` block expressions, `[k -> v]` map literals, the rejection
   of `[]`, and the scoped block-separator parser state.
+- [Architectural decision record 009: semicolon sequencing and `for`
+  statements](./adrs/adr-0009-semicolon-sequencing-and-for-statements.md):
+  Decision record for `;` as a block-item separator only, upstream top-level
+  `for` statements and lowering, expression-clause rule-body `for`, and
+  term-only `if` and `for` tails.
 
 ## Execution plans
 

@@ -246,11 +246,18 @@ split parser library surfaces defined in
   `D-REL-007` the way transformer names already do, or record an intentional
   superset in the syntax specification. See docs/parser-conformance-register.md
   item 13 and the section 5.2 import-alias note.
-- [ ] 2.6.10. Decide how `;` sequencing and rule-level `for` align with
+- [x] 2.6.10. Decide how `;` sequencing and rule-level `for` align with
   upstream: `;` appears only inside block expressions upstream, a top-level
   `for` header is an atom with an optional `v in` binder (so `for (a in A(a))`
   is rejected upstream), and a rule-body `for` is an expression loop over a
-  collection. See docs/parser-conformance-register.md items 8 and 16 and
+  collection. Done: `;` is a block-item separator only and a stray `;` reports
+  once; the top-level header is upstream's atom, the body is any statement, and
+  lowering follows `convertStatement`; a rule-body `for` is an expression
+  clause; expression `for` has no guard and no postfix form; `if` and `for`
+  tails are terms. The grammar accepts `for (a in A(a))`; the upstream
+  validator, not the grammar, rejects it, and that scope check is owned by
+  roadmap item 4.1.5. See docs/parser-conformance-register.md items 8 and 16,
+  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md, and
   docs/execplans/2-6-8-decide-brace-group-extension-policy.md Appendix A.
 - [ ] 2.6.11. Decide whether to adopt upstream struct-literal and struct-pattern
   syntax (`C{.f = e}` and positional `C{e}`) in place of `C { f: e }`,
@@ -276,6 +283,16 @@ split parser library surfaces defined in
   `bit<N>`, `signed<N>`, `bigint`, `double`, `float`), which the 2.6.7 policy
   rejects in favour of `type`, sized integers, and `f32`/`f64`. See
   docs/parser-conformance-register.md items 14 and 22.
+- [ ] 2.6.16. Align the expression operator table with upstream `etable`:
+  comparison operators non-associative, `=` lowest and non-associative, `=>`
+  left-associative, `:` and `as` as tightest postfix operators, `++` in its own
+  row below the shifts, bitwise operators below the comparisons, and one row
+  per prefix operator. See docs/parser-conformance-register.md item 23 and
+  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md.
+- [ ] 2.6.17. Extract `group_by` from nested rule-clause expressions as
+  upstream `extractGroupBy` does, rejecting a second occurrence in the same
+  expression. See docs/parser-conformance-register.md item 24 and
+  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md.
 
 ### 2.7. Split parser crate foundation
 
@@ -415,6 +432,12 @@ implementations.
   specification, add the pinned Verus toolchain and the `make verus` proof
   lane, and bridge the proved and production kernel texts. Requires 3.3.5. See
   docs/execplans/2-6-8-decide-brace-group-extension-policy.md Appendix A.
+- [ ] 3.3.7. Prove the top-level `for` statement-lowering kernel (`L-LOWER`,
+  `L-COUNT`, `L-PREFIX`, and `L-EXCL`) in Verus against the declarative
+  path-enumeration specification, bridging through the lane added by 3.3.6 once
+  the lowering kernel is reshaped as an index arena. Requires 3.3.6. See
+  docs/ddlint-design.md §2.6 and
+  docs/execplans/2-6-10-decide-semicolon-sequencing.md.
 
 ## 4. Lint rule implementation
 
