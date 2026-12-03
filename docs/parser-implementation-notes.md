@@ -476,3 +476,10 @@ token names or their human-readable equivalents.
 - Rule-body classification helpers: `src/parser/ast/rule/classification.rs`
 - Shared parse utilities: `src/parser/ast/parse_utils/*.rs`
 - Test assertion helpers: `src/test_util/assertions.rs`
+
+The `define_parsed_spans!` macro in `src/parser/cst_builder/spans/mod.rs`
+declares each category's private storage, public accessors, and position in the
+validation report. Add a category there when it needs a span list. The scanner
+still has to supply the spans, and the tree builder still needs the
+corresponding syntax kind. Validation stays in the handwritten span-ordering
+functions.

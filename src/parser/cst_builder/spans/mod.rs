@@ -73,217 +73,74 @@ impl SpanListValidationError {
     pub fn issues(&self) -> &[SpanListIssue] { &self.issues }
 }
 
-/// Spans for each parsed statement category.
-///
-/// Instances are constructed via [`ParsedSpans::builder`] to ensure span lists
-/// are sorted and non-overlapping.
-#[non_exhaustive]
-#[derive(Debug, Default, Clone, PartialEq)]
-pub struct ParsedSpans {
-    /// `import` statement spans.
-    imports: Vec<Span>,
-    /// `typedef` statement spans.
-    typedefs: Vec<Span>,
-    /// `relation` declaration spans.
-    relations: Vec<Span>,
-    /// `index` declaration spans.
-    indexes: Vec<Span>,
-    /// `function` definition spans.
-    functions: Vec<Span>,
-    /// `transformer` declaration spans.
-    transformers: Vec<Span>,
-    /// `apply` statement spans.
-    applys: Vec<Span>,
-    /// Rule spans.
-    rules: Vec<Span>,
-    /// Expression spans.
-    expressions: Vec<Span>,
-    /// Attribute spans.
-    attributes: Vec<Span>,
-}
-
-/// Builder for [`ParsedSpans`].
-#[derive(Default)]
-pub struct ParsedSpansBuilder {
-    imports: Vec<Span>,
-    typedefs: Vec<Span>,
-    relations: Vec<Span>,
-    indexes: Vec<Span>,
-    functions: Vec<Span>,
-    transformers: Vec<Span>,
-    applys: Vec<Span>,
-    rules: Vec<Span>,
-    expressions: Vec<Span>,
-    attributes: Vec<Span>,
-}
-
-impl ParsedSpansBuilder {
-    /// Set the `import` statement spans.
-    #[must_use]
-    pub fn imports(mut self, spans: Vec<Span>) -> Self {
-        self.imports = spans;
-        self
-    }
-
-    /// Set the `typedef` statement spans.
-    #[must_use]
-    pub fn typedefs(mut self, spans: Vec<Span>) -> Self {
-        self.typedefs = spans;
-        self
-    }
-
-    /// Set the `relation` declaration spans.
-    #[must_use]
-    pub fn relations(mut self, spans: Vec<Span>) -> Self {
-        self.relations = spans;
-        self
-    }
-
-    /// Set the `index` declaration spans.
-    #[must_use]
-    pub fn indexes(mut self, spans: Vec<Span>) -> Self {
-        self.indexes = spans;
-        self
-    }
-
-    /// Set the `function` definition spans.
-    #[must_use]
-    pub fn functions(mut self, spans: Vec<Span>) -> Self {
-        self.functions = spans;
-        self
-    }
-
-    /// Set the `transformer` declaration spans.
-    #[must_use]
-    pub fn transformers(mut self, spans: Vec<Span>) -> Self {
-        self.transformers = spans;
-        self
-    }
-
-    /// Set the `apply` statement spans.
-    #[must_use]
-    pub fn applys(mut self, spans: Vec<Span>) -> Self {
-        self.applys = spans;
-        self
-    }
-
-    /// Set the rule spans.
-    #[must_use]
-    pub fn rules(mut self, spans: Vec<Span>) -> Self {
-        self.rules = spans;
-        self
-    }
-
-    /// Set expression spans.
-    #[must_use]
-    pub fn expressions(mut self, spans: Vec<Span>) -> Self {
-        self.expressions = spans;
-        self
-    }
-
-    /// Set attribute spans.
-    #[must_use]
-    pub fn attributes(mut self, spans: Vec<Span>) -> Self {
-        self.attributes = spans;
-        self
-    }
-
-    /// Build the [`ParsedSpans`], returning an error for invalid span lists.
-    pub fn build(self) -> Result<ParsedSpans, SpanListValidationError> {
-        enforce_valid_span_lists(&self.span_lists())?;
-        Ok(self.into_parsed_spans())
-    }
-
-    fn span_lists(&self) -> [(&'static str, &[Span]); 10] {
-        [
-            ("imports", &self.imports),
-            ("typedefs", &self.typedefs),
-            ("relations", &self.relations),
-            ("indexes", &self.indexes),
-            ("functions", &self.functions),
-            ("transformers", &self.transformers),
-            ("applys", &self.applys),
-            ("rules", &self.rules),
-            ("expressions", &self.expressions),
-            ("attributes", &self.attributes),
-        ]
-    }
-
-    fn into_parsed_spans(self) -> ParsedSpans {
-        let Self {
-            imports,
-            typedefs,
-            relations,
-            indexes,
-            functions,
-            transformers,
-            applys,
-            rules,
-            expressions,
-            attributes,
-        } = self;
-
-        ParsedSpans {
-            imports,
-            typedefs,
-            relations,
-            indexes,
-            functions,
-            transformers,
-            applys,
-            rules,
-            expressions,
-            attributes,
+// Keep the declarations, setters, getters and validation order in agreement.
+macro_rules! define_parsed_spans {
+    ($($field:ident => $description:literal),+ $(,)?) => {
+        /// Spans for each parsed statement category.
+        ///
+        /// Instances are constructed via [`ParsedSpans::builder`] to ensure span
+        /// lists are sorted and non-overlapping.
+        #[non_exhaustive]
+        #[derive(Debug, Default, Clone, PartialEq)]
+        pub struct ParsedSpans {
+            $(
+                #[doc = concat!("Spans for ", $description, ".")]
+                $field: Vec<Span>,
+            )+
         }
-    }
+
+        /// Builder for [`ParsedSpans`].
+        #[derive(Default)]
+        pub struct ParsedSpansBuilder {
+            $($field: Vec<Span>,)+
+        }
+
+        impl ParsedSpansBuilder {
+            $(
+                #[doc = concat!("Set spans for ", $description, ".")]
+                #[must_use]
+                pub fn $field(mut self, spans: Vec<Span>) -> Self {
+                    self.$field = spans;
+                    self
+                }
+            )+
+
+            /// Build the [`ParsedSpans`], returning an error for invalid span lists.
+            pub fn build(self) -> Result<ParsedSpans, SpanListValidationError> {
+                enforce_valid_span_lists(&[
+                    $((stringify!($field), self.$field.as_slice()),)+
+                ])?;
+                Ok(ParsedSpans { $($field: self.$field,)+ })
+            }
+        }
+
+        impl ParsedSpans {
+            $(
+                #[doc = concat!("Access spans for ", $description, ".")]
+                #[must_use]
+                pub fn $field(&self) -> &[Span] { &self.$field }
+            )+
+        }
+    };
+}
+
+define_parsed_spans! {
+    imports => "`import` statements",
+    typedefs => "`typedef` statements",
+    relations => "`relation` declarations",
+    indexes => "`index` declarations",
+    functions => "`function` definitions",
+    transformers => "`transformer` declarations",
+    applys => "`apply` statements",
+    rules => "rules",
+    expressions => "expressions",
+    attributes => "attributes",
 }
 
 impl ParsedSpans {
     /// Start building a [`ParsedSpans`] instance.
     #[must_use]
     pub fn builder() -> ParsedSpansBuilder { ParsedSpansBuilder::default() }
-
-    // constructor removed; instances are built via the builder
-
-    /// Access `import` statement spans.
-    #[must_use]
-    pub fn imports(&self) -> &[Span] { &self.imports }
-
-    /// Access `typedef` statement spans.
-    #[must_use]
-    pub fn typedefs(&self) -> &[Span] { &self.typedefs }
-
-    /// Access `relation` declaration spans.
-    #[must_use]
-    pub fn relations(&self) -> &[Span] { &self.relations }
-
-    /// Access `index` declaration spans.
-    #[must_use]
-    pub fn indexes(&self) -> &[Span] { &self.indexes }
-
-    /// Access `function` definition spans.
-    #[must_use]
-    pub fn functions(&self) -> &[Span] { &self.functions }
-
-    /// Access `transformer` declaration spans.
-    #[must_use]
-    pub fn transformers(&self) -> &[Span] { &self.transformers }
-
-    /// Access `apply` statement spans.
-    #[must_use]
-    pub fn applys(&self) -> &[Span] { &self.applys }
-
-    /// Access rule spans.
-    #[must_use]
-    pub fn rules(&self) -> &[Span] { &self.rules }
-
-    /// Access expression spans.
-    #[must_use]
-    pub fn expressions(&self) -> &[Span] { &self.expressions }
-
-    /// Access attribute spans.
-    #[must_use]
-    pub fn attributes(&self) -> &[Span] { &self.attributes }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
