@@ -278,11 +278,18 @@ fmt: tools ## Format Rust and Markdown sources
 	$(MDTABLEFIX) --in-place $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 	$(MDLINT) --fix "**/*.md"
 
+.PHONY: sync-vale-acronyms check-vale-acronyms
+sync-vale-acronyms: ## Regenerate the Vale acronym allow list
+	$(UV) run --no-project --python 3.14 python scripts/sync_vale_acronyms.py
+
+check-vale-acronyms: ## Check the generated Vale acronym allow list
+	$(UV) run --no-project --python 3.14 python scripts/sync_vale_acronyms.py --check
+
 check-fmt: ## Verify formatting
 	$(CARGO) fmt --all -- --check
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 
-markdownlint: ## Lint Markdown files
+markdownlint: check-vale-acronyms ## Lint Markdown files
 	$(MDLINT) '**/*.md'
 	+$(MAKE) spelling
 

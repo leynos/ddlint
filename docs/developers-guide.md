@@ -838,6 +838,14 @@ and on demand. When the scope-resolution kernel's proof lands, the workflow's
 path filters must also name the kernel's source so a change to it triggers the
 proof.
 
+## Vale acronym vocabulary
+
+The uppercase entries in `.vale/Vocab/concordat/accept.txt` are the source of
+truth for the acronym first-use rule. After editing the vocabulary, run
+`make sync-vale-acronyms` and include the refreshed rule in the same change.
+Vale loads the generated data with the rule because its script runtime cannot
+read the vocabulary file. `make markdownlint` checks for drift.
+
 ## YAML lint
 
 `make lint` runs `make yamllint` and `make actionlint` as prerequisites.
