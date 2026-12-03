@@ -846,6 +846,10 @@ truth for the acronym first-use rule. After editing the vocabulary, run
 Vale loads the generated data with the rule because its script runtime cannot
 read the vocabulary file. `make markdownlint` checks for drift.
 
+The rule recognizes definitions written as `Quartz Zero Xenon (QZX)` or
+`QZX — Quartz Zero Xenon`. In the em-dash form, the expansion starts with a
+letter on the same line.
+
 ## YAML lint
 
 `make lint` runs `make yamllint` and `make actionlint` as prerequisites.
