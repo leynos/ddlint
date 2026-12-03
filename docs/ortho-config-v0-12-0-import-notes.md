@@ -29,6 +29,21 @@ note pointing to the immutable
 The `renderer` field is the v0.11 documentation-IR and `AgentCommand` metadata
 field described there.
 
+## README documentation-generator link
+
+The imported user's guide links
+`../README.md#install-the-documentation-generator`. That relative link resolves
+to ddlint's README, which has a routing section of the same name. OrthoConfig's
+installation instructions are at the immutable
+[upstream README](https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/README.md#install-the-documentation-generator).
+
+## cargo-orthohelp API and design links
+
+The imported guide links `cargo-orthohelp-api-guide.md#structured-output-rule`
+and `cargo-orthohelp-design.md`. The local compatibility pages point at the
+immutable v0.12.0 upstream sources, and the API page exposes the
+`structured-output-rule` anchor used here.
+
 ## Cargo policy example
 
 The agent-native policy example near the end of the imported user's guide is a

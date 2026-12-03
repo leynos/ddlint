@@ -69,8 +69,9 @@ upstream commit.
   points at the v0.12.0 commit `00d273c3bf3fa0b8009195c67be354df907c4a41`.
 - `ortho_l10n/README.md`, `examples/hello_world/README.md`,
   `docs/cargo-orthohelp-design.md`, and `docs/cargo-orthohelp-api-guide.md`
-  resolve the remaining v0.10.0-era links. The v0.12.0 guide reuses the
-  cargo-orthohelp pages and the `ortho_l10n` and example targets.
+  resolve the remaining relative links. The cargo-orthohelp compatibility pages
+  now point at the v0.12.0 immutable sources, and the API page exposes the
+  `structured-output-rule` anchor used by the imported guide.
 
 Reader-facing corrections for imported relative links and examples are in
 [the v0.12.0 import notes](./ortho-config-v0-12-0-import-notes.md).

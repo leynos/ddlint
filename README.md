@@ -21,3 +21,12 @@ fn main() {
 
 Control the verbosity with the `RUST_LOG` environment variable. For example,
 you can set `RUST_LOG=warn` to display warnings.
+
+## Install the documentation generator
+
+This section resolves a relative link in the imported OrthoConfig guides.
+ddlint does not use `cargo-orthohelp`; OrthoConfig's installation instructions
+are in [the immutable upstream README][ortho-config-readme-install].
+
+[ortho-config-readme-install]:
+  https://github.com/leynos/ortho-config/blob/00d273c3bf3fa0b8009195c67be354df907c4a41/README.md#install-the-documentation-generator

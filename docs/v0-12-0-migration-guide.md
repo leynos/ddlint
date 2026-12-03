@@ -119,16 +119,32 @@ a type that implements `OrthoConfig` by hand, derive or implement
 Before:
 
 ```rust
-fn load_subcommand<T: OrthoConfig>() -> OrthoResult<T> {
-    T::load_and_merge_subcommand_for("command")
+use clap::CommandFactory;
+use ortho_config::subcommand::load_and_merge_subcommand_for;
+use ortho_config::{OrthoConfig, OrthoResult};
+use serde::Serialize;
+
+fn load_subcommand<T>(cli: &T) -> OrthoResult<T>
+where
+    T: OrthoConfig + Serialize + Default + CommandFactory,
+{
+    load_and_merge_subcommand_for(cli)
 }
 ```
 
 After:
 
 ```rust
-fn load_subcommand<T: OrthoConfig + RequiredConfigSchema>() -> OrthoResult<T> {
-    T::load_and_merge_subcommand_for("command")
+use clap::CommandFactory;
+use ortho_config::subcommand::load_and_merge_subcommand_for;
+use ortho_config::{OrthoConfig, OrthoResult, RequiredConfigSchema};
+use serde::Serialize;
+
+fn load_subcommand<T>(cli: &T) -> OrthoResult<T>
+where
+    T: OrthoConfig + Serialize + Default + CommandFactory + RequiredConfigSchema,
+{
+    load_and_merge_subcommand_for(cli)
 }
 ```
 

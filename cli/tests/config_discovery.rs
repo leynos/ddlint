@@ -17,7 +17,7 @@ use std::{
 use cap_std::{ambient_authority, fs::Dir};
 use ddlint::linter::RuleLevel;
 use ddlint_cli::config::OutputFormat;
-use ortho_config::{MAX_EXTENDS_DEPTH, MapEnv};
+use ortho_config::MapEnv;
 use rstest::rstest;
 use support::{ConfigFile, empty_environment, load, no_cli_overrides};
 
@@ -311,12 +311,12 @@ fn empty_environment_selector_defers_to_automatic_discovery() {
     }
 }
 
-/// A chain at `MAX_EXTENDS_DEPTH` files loads.
+/// A chain at the documented 64-file limit loads.
 #[rstest]
 fn extends_chain_at_the_depth_limit_loads() {
     let directory = tempfile::TempDir::new().expect("a temporary directory should be created");
-    let head = write_extends_chain(directory.path(), MAX_EXTENDS_DEPTH)
-        .expect("the chain fixtures should be written");
+    let head =
+        write_extends_chain(directory.path(), 64).expect("the chain fixtures should be written");
 
     let settings = load(Some(&head), empty_environment(), &no_cli_overrides())
         .expect("a chain at the documented depth limit should load");
@@ -328,21 +328,19 @@ fn extends_chain_at_the_depth_limit_loads() {
     );
 }
 
-/// A chain beyond `MAX_EXTENDS_DEPTH` files is rejected.
+/// A chain beyond the documented 64-file limit is rejected.
 #[rstest]
 fn extends_chain_beyond_the_depth_limit_is_an_error() {
     let directory = tempfile::TempDir::new().expect("a temporary directory should be created");
-    let head = write_extends_chain(directory.path(), MAX_EXTENDS_DEPTH + 1)
-        .expect("the chain fixtures should be written");
+    let head =
+        write_extends_chain(directory.path(), 65).expect("the chain fixtures should be written");
 
     let error = load(Some(&head), empty_environment(), &no_cli_overrides())
         .expect_err("a chain beyond the documented depth limit must fail");
     let message = error.to_string();
 
     assert!(
-        message.contains(&format!(
-            "extends chain exceeds the maximum depth of {MAX_EXTENDS_DEPTH} files"
-        )),
+        message.contains("extends chain exceeds the maximum depth of 64 files"),
         "the depth error must name the documented limit: {message}"
     );
 }
