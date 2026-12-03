@@ -1,68 +1,70 @@
-//! Exercises the examples published in the users' guide.
+//! Exercises the examples published in the users' guides.
 //!
-//! The guide's fences are loaded from the shipped Markdown by the shared
-//! documentation loader, so these assertions run the published text rather
-//! than a copied fixture. The Rust fences are executed separately as doctests
-//! through the crate's `cfg(doctest)` carrier.
+//! Both guides are loaded from the shipped Markdown by the shared loader, so
+//! these assertions run the published text rather than a copied fixture. The
+//! Rust fences are executed separately as doctests through the crate's
+//! `cfg(doctest)` carriers.
 
 #[path = "support/doc_examples.rs"]
 mod doc_examples;
 
-use doc_examples::{DocExample, load};
+use doc_examples::{DocExample, check_ddlog_examples, load};
 
 /// The published users' guide.
 const USERS_GUIDE: &str = include_str!("../docs/users-guide.md");
+/// The published observability adapter guide.
+const OBSERVABILITY_GUIDE: &str = include_str!("../docs/users-guide-observability.md");
 
-/// Load the guide's examples, failing with the structural error.
-fn examples() -> Vec<DocExample> { load(USERS_GUIDE).expect("the users guide fences should load") }
-
-#[test]
-fn every_users_guide_fence_is_marked() {
-    let examples = examples();
-    assert!(
-        !examples.is_empty(),
-        "the users guide should contain marked examples"
-    );
+/// Load every guide, failing with the structural error.
+fn guide_examples() -> Vec<Vec<DocExample>> {
+    [USERS_GUIDE, OBSERVABILITY_GUIDE]
+        .into_iter()
+        .map(|document| load(document).expect("the guide fences should load"))
+        .collect()
 }
 
 #[test]
-fn ddlog_examples_parse_as_documented() {
-    for example in examples()
-        .iter()
-        .filter(|example| example.language.starts_with("ddlog"))
-    {
-        assert_ddlog_example(example);
-    }
-}
-
-/// Assert one `ddlog` fence line by line.
-fn assert_ddlog_example(example: &DocExample) {
-    for (offset, line) in example.source.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with("//") {
-            continue;
-        }
-        let expects_error = trimmed.contains("// error:");
-        let accepted = accepts(example, trimmed);
-        assert_eq!(
-            accepted,
-            !expects_error,
-            "example {} line {} should {}: {line:?}",
-            example.id,
-            offset + 1,
-            if expects_error {
-                "be rejected"
-            } else {
-                "be accepted"
-            }
+fn every_guide_fence_is_marked() {
+    for examples in guide_examples() {
+        assert!(
+            !examples.is_empty(),
+            "each guide should contain marked examples"
         );
     }
 }
 
-/// Whether the example's line is accepted by its documented grammar.
-fn accepts(example: &DocExample, line: &str) -> bool {
-    if example.id.contains("expression") || example.id.contains("control-flow") {
-        return ddlint::parser::expression::parse_expression(line).is_ok();
+#[test]
+fn ddlog_examples_parse_as_documented() {
+    for examples in guide_examples() {
+        if let Err(message) = check_ddlog_examples(&examples) {
+            panic!("{message}");
+        }
     }
-    ddlint::parse(&format!("{line}\n")).errors().is_empty()
+}
+
+#[test]
+fn text_examples_match_their_contracts() {
+    let examples: Vec<DocExample> = guide_examples().into_iter().flatten().collect();
+    let text = |identifier: &str| {
+        examples
+            .iter()
+            .find(|example| example.id == identifier)
+            .map_or("", |example| example.source.trim())
+    };
+    assert_eq!(
+        text("users-guide-config-precedence"),
+        "defaults < files < environment < command line",
+        "the precedence example should state the documented source order"
+    );
+    let spec = include_str!("../docs/differential-datalog-parser-syntax-spec-updated.md");
+    let production = spec
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("RelationDecl ::="))
+        .expect("the specification should define RelationDecl");
+    assert_eq!(
+        text("users-guide-relation-grammar"),
+        production,
+        "the relation grammar example should match the specification"
+    );
 }

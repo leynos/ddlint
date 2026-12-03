@@ -414,29 +414,8 @@ supplies a `tracing` and `metrics` adapter. See the
 [parser observability guide](parser-observability.md) for export and alerting
 guidance. The library never initializes host subscribers or recorders.
 
-Enable the supplied adapter in the application dependency:
-
-<!-- tested-example: users-guide-observability-dependency -->
-```toml
-[dependencies]
-ddlint = { version = "0.1.0", features = ["observability"] }
-```
-
-Initialize the application's tracing subscriber and metrics recorder, then
-construct one `TelemetryObserver` and reuse it for parser calls:
-
-<!-- tested-example: users-guide-observability-runner -->
-```rust,no_run
-use ddlint::{TelemetryObserver, parse_with_observer};
-
-fn parse_sources(sources: &[&str]) {
-    // Configure application telemetry before constructing the observer.
-    let observer = TelemetryObserver::new();
-    for source in sources {
-        let _parsed = parse_with_observer(source, &observer);
-    }
-}
-```
+To enable and initialize the supplied adapter, see the
+[observability adapter guide](users-guide-observability.md).
 
 ## Legacy DDlog tokens
 
@@ -479,7 +458,7 @@ The accepted shape is:
 
 <!-- tested-example: users-guide-relation-grammar -->
 ```text
-Role? Kind? '&'? Name Body PrimaryKey?
+RelationDecl ::= Role? Kind? '&'? UcName Body PrimaryKey?
 ```
 
 `Role` may be `input` or `output`. When no role is present, the relation is

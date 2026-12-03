@@ -200,7 +200,7 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 101 code files and
-5,446 net code lines, over both code triggers (75 files, 3,000 lines);
+5,662 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 101 code files and 5,446 net lines.
+  tolerance outcome was re-measured at 101 code files and 5,662 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -386,6 +386,16 @@ by commit.
   both. The CLI test crate validates the users' guide's TOML fences through the
   same loader, and the guide doctest carrier compiles only for the all-features
   run that enables its observability example.
+
+- [x] (2026-12-03T07:00Z) Third assessment round. Insert-head scans now
+  stop at any depth-zero `for`, while a location scan keeps a `for` expression
+  on the following line; both orders have regression rows. The observability
+  adapter examples moved to `docs/users-guide-observability.md`, so the main
+  guide's doctest carrier runs in default-feature builds and only the adapter
+  carrier needs the feature. The shared loader now checks `ddlog` outcomes for
+  both guides, `text` fences are checked for content, the CLI test validates
+  TOML in both guides, and a behaviour-driven scenario loads both guides
+  through the loader.
 
 ## Surprises & discoveries
 

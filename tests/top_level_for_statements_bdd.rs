@@ -12,6 +12,9 @@ use rstest::fixture;
 use rstest_bdd::StepResult;
 use rstest_bdd_macros::{given, scenario, then, when};
 
+#[path = "support/doc_examples.rs"]
+mod doc_examples;
+
 /// Shared state passed between statement steps.
 #[derive(Default)]
 struct StatementWorld {
@@ -19,6 +22,8 @@ struct StatementWorld {
     program: RefCell<String>,
     /// Parsed program, when the parse step ran.
     parsed: RefCell<Option<Parsed>>,
+    /// Guide examples, when the loader step ran.
+    guide_examples: RefCell<Option<Vec<doc_examples::DocExample>>>,
 }
 
 impl StatementWorld {
@@ -179,4 +184,39 @@ fn malformed_statements_are_rejected_once(program: String, message: String, worl
     assert!(!program.is_empty(), "each outline row supplies a program");
     assert!(!message.is_empty(), "each outline row supplies a message");
     assert_scenario_ran(&world);
+}
+
+/// Loads the published guides through the shared documentation loader.
+#[given("the users' guide is loaded")]
+fn given_users_guide(world: &StatementWorld) -> StepResult<(), String> {
+    let mut examples = Vec::new();
+    for document in [
+        include_str!("../docs/users-guide.md"),
+        include_str!("../docs/users-guide-observability.md"),
+    ] {
+        examples.extend(doc_examples::load(document).map_err(|error| error.to_string())?);
+    }
+    *world.guide_examples.borrow_mut() = Some(examples);
+    Ok(())
+}
+
+/// Checks every `ddlog` guide example against its documented outcome.
+#[then("every ddlog example in the guide parses")]
+fn then_guide_examples_parse(world: &StatementWorld) -> StepResult<(), String> {
+    let examples = world.guide_examples.borrow();
+    let loaded = examples
+        .as_ref()
+        .ok_or_else(|| "the users' guide has not been loaded".to_owned())?;
+    doc_examples::check_ddlog_examples(loaded)
+}
+
+#[scenario(
+    path = "tests/features/top_level_for_statements.feature",
+    name = "The published guide examples parse as documented"
+)]
+fn published_guide_examples_parse(world: StatementWorld) {
+    assert!(
+        world.guide_examples.borrow().is_some(),
+        "the guide scenario must load the published examples"
+    );
 }

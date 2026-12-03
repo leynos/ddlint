@@ -70,42 +70,48 @@ impl std::fmt::Display for DocExampleError {
 
 impl std::error::Error for DocExampleError {}
 
-/// Identifier of one marker line, if the line is a marker with an identifier.
-fn marker_identifier(line: &str) -> Result<Option<&str>, DocExampleError> {
-    let Some(rest) = line.trim().strip_prefix("<!-- tested-example:") else {
-        return Ok(None);
-    };
-    let Some(identifier) = rest.strip_suffix("-->").map(str::trim) else {
-        return Ok(None);
-    };
-    if identifier.is_empty() {
-        return Err(DocExampleError::MissingIdentifier { line: 0 });
+/// One document line, trimmed once so the fence checks share the same view.
+#[derive(Clone, Copy)]
+struct Line<'a>(&'a str);
+
+impl<'a> Line<'a> {
+    /// Trim `text` for fence and marker checks.
+    fn new(text: &'a str) -> Self { Self(text.trim()) }
+
+    /// The trimmed line.
+    const fn text(self) -> &'a str { self.0 }
+
+    /// An opening fence's marker character, length, and info string.
+    fn opening(self) -> Option<(char, usize, &'a str)> {
+        let marker = self
+            .0
+            .chars()
+            .next()
+            .filter(|ch| *ch == '`' || *ch == '~')?;
+        let length = self.0.chars().take_while(|ch| *ch == marker).count();
+        (length >= 3).then(|| {
+            let info = self.0.get(length..).unwrap_or("").trim();
+            (marker, length, info)
+        })
     }
-    Ok(Some(identifier))
-}
 
-/// An opening fence's marker character, length, and info string.
-fn opening_fence(line: &str) -> Option<(char, usize, &str)> {
-    let trimmed = line.trim();
-    let marker = trimmed
-        .chars()
-        .next()
-        .filter(|ch| *ch == '`' || *ch == '~')?;
-    let length = trimmed.chars().take_while(|ch| *ch == marker).count();
-    (length >= 3).then(|| {
-        let info = trimmed.get(length..).unwrap_or("").trim();
-        (marker, length, info)
-    })
-}
+    /// Whether this line closes a fence opened with `marker` `length` times.
+    fn closes(self, marker: char, length: usize) -> bool {
+        let count = self.0.chars().take_while(|ch| *ch == marker).count();
+        count >= length
+            && self
+                .0
+                .get(count..)
+                .is_some_and(|rest| rest.trim().is_empty())
+    }
 
-/// Whether `line` closes a fence opened with `marker` repeated `length` times.
-fn closing_fence(line: &str, marker: char, length: usize) -> bool {
-    let trimmed = line.trim();
-    let count = trimmed.chars().take_while(|ch| *ch == marker).count();
-    count >= length
-        && trimmed
-            .get(count..)
-            .is_some_and(|rest| rest.trim().is_empty())
+    /// The identifier of a marker line, when the line is a marked example.
+    fn identifier(self) -> Option<&'a str> {
+        let rest = self.0.strip_prefix("<!-- tested-example:")?;
+        rest.strip_suffix("-->")
+            .map(str::trim)
+            .filter(|identifier| !identifier.is_empty())
+    }
 }
 
 /// Load every marked fenced example from `document`.
@@ -119,17 +125,23 @@ pub fn load(document: &str) -> Result<Vec<DocExample>, DocExampleError> {
     let mut examples = Vec::new();
     let mut seen = HashSet::new();
     let mut index = 0usize;
-    while let Some(line) = lines.get(index) {
-        let Some((fence_marker, fence_length, language)) = opening_fence(line) else {
+    while let Some(raw) = lines.get(index) {
+        let line = Line::new(raw);
+        let Some((fence_marker, fence_length, language)) = line.opening() else {
             index += 1;
             continue;
         };
         let marker = index
             .checked_sub(1)
-            .and_then(|previous| lines.get(previous))
-            .map_or("", |previous_line| previous_line.trim());
-        let identifier =
-            marker_identifier(marker)?.ok_or(DocExampleError::UnmarkedFence { line: index + 1 })?;
+            .and_then(|previous| lines.get(previous).copied())
+            .map_or_else(|| Line::new(""), Line::new);
+        let Some(identifier) = marker.identifier() else {
+            return Err(if marker.text().starts_with("<!-- tested-example:") {
+                DocExampleError::MissingIdentifier { line: index }
+            } else {
+                DocExampleError::UnmarkedFence { line: index + 1 }
+            });
+        };
         if !seen.insert(identifier.to_owned()) {
             return Err(DocExampleError::DuplicateIdentifier {
                 id: identifier.to_owned(),
@@ -138,9 +150,9 @@ pub fn load(document: &str) -> Result<Vec<DocExample>, DocExampleError> {
         }
         let close = (index + 1..lines.len())
             .find(|candidate| {
-                lines.get(*candidate).is_some_and(|candidate_line| {
-                    closing_fence(candidate_line, fence_marker, fence_length)
-                })
+                lines
+                    .get(*candidate)
+                    .is_some_and(|text| Line::new(text).closes(fence_marker, fence_length))
             })
             .ok_or(DocExampleError::UnterminatedFence { line: index + 1 })?;
         examples.push(DocExample {
@@ -153,6 +165,63 @@ pub fn load(document: &str) -> Result<Vec<DocExample>, DocExampleError> {
         index = close + 1;
     }
     Ok(examples)
+}
+
+/// Check every `ddlog` fence line against its documented outcome.
+///
+/// A line marked `// error:` must be rejected; every other non-comment line
+/// must be accepted, as a program or as an expression for the expression
+/// fences.
+///
+/// # Errors
+///
+/// Returns the first line whose observed outcome differs from the document.
+pub fn check_ddlog_examples(examples: &[DocExample]) -> Result<(), String> {
+    examples
+        .iter()
+        .filter(|example| example.language.starts_with("ddlog"))
+        .try_for_each(check_ddlog_fence)
+}
+
+/// Check every content line of one `ddlog` fence.
+fn check_ddlog_fence(example: &DocExample) -> Result<(), String> {
+    example
+        .source
+        .lines()
+        .enumerate()
+        .try_for_each(|(offset, text)| check_ddlog_line(example, offset, Line::new(text)))
+}
+
+/// Check one fence line, skipping blank and comment-only lines.
+fn check_ddlog_line(example: &DocExample, offset: usize, line: Line<'_>) -> Result<(), String> {
+    if line.text().is_empty() || line.text().starts_with("//") {
+        return Ok(());
+    }
+    let text = line.text();
+    let expects_error = text.contains("// error:");
+    if accepts_ddlog(example, line) == expects_error {
+        return Err(format!(
+            "example {} line {} should {}: {text:?}",
+            example.id,
+            offset + 1,
+            if expects_error {
+                "be rejected"
+            } else {
+                "be accepted"
+            }
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the example's line is accepted by its documented grammar.
+fn accepts_ddlog(example: &DocExample, line: Line<'_>) -> bool {
+    if example.id.contains("expression") || example.id.contains("control-flow") {
+        return ddlint::parser::expression::parse_expression(line.text()).is_ok();
+    }
+    ddlint::parse(&format!("{}\n", line.text()))
+        .errors()
+        .is_empty()
 }
 
 #[cfg(test)]

@@ -22,20 +22,32 @@ use crate::{
     },
 };
 
-/// First token ending an expression, or `limit` when none does.
-fn expression_end(
-    tokens: &[(SyntaxKind, crate::Span)],
-    src: &str,
+/// One expression-end scan request.
+struct EndScan<'a> {
+    /// Significant tokens of the statement.
+    tokens: &'a [(SyntaxKind, crate::Span)],
+    /// Source text, for access-dot checks.
+    src: &'a str,
+    /// First token of the expression.
     start: usize,
+    /// Exclusive end of the searchable region.
     limit: usize,
-) -> usize {
+    /// What the scan treats as the expression's end.
+    mode: ScanMode,
+}
+
+/// First token ending an expression, or `limit` when none does.
+fn expression_end(scan: &EndScan<'_>) -> usize {
     scan_top_level(
-        TokenView { tokens, src },
-        start,
-        limit,
-        ScanMode::ExpressionEnd,
+        TokenView {
+            tokens: scan.tokens,
+            src: scan.src,
+        },
+        scan.start,
+        scan.limit,
+        scan.mode,
     )
-    .unwrap_or(limit)
+    .unwrap_or(scan.limit)
 }
 
 /// The optional `@` location of an insert statement.
@@ -295,7 +307,13 @@ impl StatementParser<'_> {
     /// non-atom shape returns `None` so the caller can try another form.
     fn try_parse_insert_atom(&mut self) -> Option<Expr> {
         let start_span = self.peek_span()?;
-        let end = expression_end(self.tokens, self.src, self.cursor, self.limit);
+        let end = expression_end(&EndScan {
+            tokens: self.tokens,
+            src: self.src,
+            start: self.cursor,
+            limit: self.limit,
+            mode: ScanMode::HeadExpressionEnd,
+        });
         let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt
@@ -328,7 +346,13 @@ impl StatementParser<'_> {
         };
         let mark_span = marker_span.clone();
         self.bump();
-        let end = expression_end(self.tokens, self.src, self.cursor, self.limit);
+        let end = expression_end(&EndScan {
+            tokens: self.tokens,
+            src: self.src,
+            start: self.cursor,
+            limit: self.limit,
+            mode: ScanMode::ExpressionEnd,
+        });
         let slice = self.tokens.get(self.cursor..end)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         let parsed = pratt.parse_expr(0);

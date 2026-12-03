@@ -82,6 +82,17 @@ fn assert_single_diagnostic(case: &DiagnosticCase) {
         "(call C x) :- (call A a), x = (call f a)",
     ] })]
 #[case(RenderCase { src: "for (R([1])) Out(1)", expected: &["(call Out 1) :- (call R (vec 1))"] })]
+#[case(RenderCase { src: "for (A(a)) var b = for (x in xs) { x } in B(b)", expected: &[
+        "(call B b) :- (call A a), var b = (for x xs (block (value x)))",
+    ] })]
+#[case(RenderCase { src: "for (A(a)) B(a) @ l(a) for (C(c)) D(c) @ l(c)", expected: &[
+        "(call B a) @ (call l a) :- (call A a)",
+        "(call D c) @ (call l c) :- (call C c)",
+    ] })]
+#[case(RenderCase { src: "for (A(a)) B(a) for (C(c)) D(c)", expected: &[
+        "(call B a) :- (call A a)",
+        "(call D c) :- (call C c)",
+    ] })]
 #[case(RenderCase { src: "for (R(x)) if (c(x)) A(x) else true in B(x)", expected: &[
         "(call A x) :- (call R x), (call c x)",
         "(call B x) :- (call R x), not ((call c x)), true",
@@ -92,6 +103,19 @@ fn assert_single_diagnostic(case: &DiagnosticCase) {
     ] })]
 fn lowers_statement_forms_to_rules(#[case] case: RenderCase) {
     assert_eq!(rendered_rules(case.src), case.expected);
+}
+
+#[test]
+fn a_location_may_begin_with_a_for_on_the_next_line() {
+    let src = "for (A(a)) B(a) @\nfor (y in xs) { y }";
+    let parsed = parse_ok(src);
+    let rule = parsed.semantic_rules().first().expect("one rule");
+    let location = rule.location().expect("a location expression");
+    assert!(
+        location.to_sexpr().starts_with("(for "),
+        "the location should keep its for expression, got {}",
+        location.to_sexpr()
+    );
 }
 
 #[test]

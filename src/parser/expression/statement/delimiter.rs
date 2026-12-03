@@ -73,8 +73,10 @@ pub(super) enum ScanMode {
     Token(SyntaxKind),
     /// A specific token kind, bounded by a statement terminator.
     StatementSeparator(SyntaxKind),
-    /// The end of an expression inside a statement.
+    /// The end of a location expression, which may begin with a `for`.
     ExpressionEnd,
+    /// The end of an insert head; a depth-zero `for` starts the next statement.
+    HeadExpressionEnd,
 }
 
 /// The token slice and source an access check needs.
@@ -102,29 +104,60 @@ pub(super) fn scan_top_level(
     end: usize,
     mode: ScanMode,
 ) -> Option<usize> {
-    let mut depth = 0usize;
+    let context = ScanContext { view, start, mode };
+    let mut state = ScanState::default();
     for index in start..end {
-        match scan_one(view, index, depth, mode) {
+        let kind = view.tokens.get(index).map(|(kind, _)| *kind);
+        match scan_one(context, TokenAt { index, kind: kind? }, &state) {
             ScanOutcome::Found(found) => return Some(found),
             ScanOutcome::Stop => return None,
             ScanOutcome::Continue => {
-                depth = updated_depth(view.tokens.get(index).map(|(kind, _)| *kind), depth);
+                state.depth = updated_depth(kind, state.depth);
+                if state.depth == 0 && kind == Some(SyntaxKind::T_EQ) {
+                    state.seen_eq = true;
+                }
             }
         }
     }
     None
 }
 
+/// The view, start, and mode shared by every step of one scan.
+#[derive(Clone, Copy)]
+struct ScanContext<'a> {
+    /// Tokens and source an access check needs.
+    view: TokenView<'a>,
+    /// First token of the scan.
+    start: usize,
+    /// What the scan is looking for.
+    mode: ScanMode,
+}
+
+/// One token of a scan.
+#[derive(Clone, Copy)]
+struct TokenAt {
+    /// Index in the token slice.
+    index: usize,
+    /// Token kind.
+    kind: SyntaxKind,
+}
+
+/// Mutable state of one depth-zero scan.
+#[derive(Default)]
+struct ScanState {
+    /// Current delimiter depth.
+    depth: usize,
+    /// Whether a depth-zero `=` has been seen.
+    seen_eq: bool,
+}
+
 /// Process one token of a depth-zero scan.
-fn scan_one(view: TokenView<'_>, index: usize, depth: usize, mode: ScanMode) -> ScanOutcome {
-    if depth != 0 {
+fn scan_one(context: ScanContext<'_>, token: TokenAt, state: &ScanState) -> ScanOutcome {
+    if state.depth != 0 {
         return ScanOutcome::Continue;
     }
-    let Some((kind, _)) = view.tokens.get(index) else {
-        return ScanOutcome::Stop;
-    };
-    match mode_step(mode, view, index, *kind) {
-        ScanStep::Found => ScanOutcome::Found(index),
+    match mode_step(context, token, state.seen_eq) {
+        ScanStep::Found => ScanOutcome::Found(token.index),
         ScanStep::Stop => ScanOutcome::Stop,
         ScanStep::Continue => ScanOutcome::Continue,
     }
@@ -141,95 +174,95 @@ fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
     depth
 }
 
-/// Classify one depth-zero token for `mode`.
-fn mode_step(mode: ScanMode, view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanStep {
-    match mode {
+/// Classify one depth-zero token for the context's mode.
+fn mode_step(context: ScanContext<'_>, token: TokenAt, seen_eq: bool) -> ScanStep {
+    match context.mode {
         ScanMode::Token(wanted) => {
-            if kind == wanted {
+            if token.kind == wanted {
                 ScanStep::Found
             } else {
                 ScanStep::Continue
             }
         }
-        ScanMode::StatementSeparator(wanted) => separator_step(view, index, wanted, kind),
-        ScanMode::ExpressionEnd => expression_step(view, index, kind),
+        ScanMode::StatementSeparator(wanted) => separator_step(context, token, wanted, seen_eq),
+        ScanMode::ExpressionEnd => expression_step(context, token, false),
+        ScanMode::HeadExpressionEnd => expression_step(context, token, true),
     }
 }
 
 /// A separator search stops at a statement boundary as well as finding `wanted`.
 fn separator_step(
-    view: TokenView<'_>,
-    index: usize,
+    context: ScanContext<'_>,
+    token: TokenAt,
     wanted: SyntaxKind,
-    kind: SyntaxKind,
+    seen_eq: bool,
 ) -> ScanStep {
-    if kind == wanted {
+    if token.kind == wanted {
         return ScanStep::Found;
     }
-    if ends_statement_scan(view, index, kind) {
+    if ends_statement_scan(context, token, seen_eq) {
         return ScanStep::Stop;
     }
     ScanStep::Continue
 }
 
-/// Whether the token at `index` begins a new logical line.
-///
-/// Statement tokens carry no trivia, so a newline is the text gap between the
-/// previous token's end and this token's start.
-fn is_line_start(view: TokenView<'_>, index: usize) -> bool {
-    if index == 0 {
-        return true;
-    }
-    let (Some((_, previous)), Some((_, span))) =
-        (view.tokens.get(index - 1), view.tokens.get(index))
-    else {
-        return true;
-    };
-    view.src
-        .get(previous.end..span.start)
-        .is_some_and(|gap| gap.contains('\n'))
-}
-
-/// An expression ends at a `;`, a statement-terminating `.`, or a line-start
-/// `for` that begins the next statement.
-fn expression_step(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> ScanStep {
-    if kind == SyntaxKind::T_SEMI {
-        return ScanStep::Found;
-    }
-    if kind == SyntaxKind::K_FOR && is_line_start(view, index) {
-        return ScanStep::Found;
-    }
-    if kind == SyntaxKind::T_DOT && !is_access_dot(view.tokens, view.src, index) {
-        return ScanStep::Found;
-    }
-    ScanStep::Continue
-}
-
-/// Whether the token at `index` ends the search for an assignment's `in`.
+/// Whether the token ends the search for an assignment's `in`.
 ///
 /// A separator, a rule terminator, a block close, a rule's `:-`, a match-arm
 /// comma, or an `else` means the following tokens belong to another statement
 /// or branch, so an `in` beyond one of them is not this statement's separator.
-/// A line-start `for` starts the next statement. Separators inside the
-/// statement's own nested braces sit at a deeper delimiter level and do not end
-/// the scan. A field-access dot is part of the expression, not a boundary, so
+/// A depth-zero `for` before any `=` starts the next statement; after an `=`
+/// it can be the assignment's value. Separators inside the statement's own
+/// nested braces sit at a deeper delimiter level and do not end the scan. A
+/// field-access dot is part of the expression, not a boundary, so
 /// `x.f in B(a)` still finds its separator.
 #[must_use]
-fn ends_statement_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> bool {
-    if kind == SyntaxKind::T_DOT {
-        return !is_access_dot(view.tokens, view.src, index);
+fn ends_statement_scan(context: ScanContext<'_>, token: TokenAt, seen_eq: bool) -> bool {
+    if token.kind == SyntaxKind::T_DOT {
+        return !is_access_dot(context.view.tokens, context.view.src, token.index);
     }
-    if kind == SyntaxKind::K_FOR {
-        return is_line_start(view, index);
+    if token.kind == SyntaxKind::K_FOR {
+        return !seen_eq;
     }
     matches!(
-        kind,
+        token.kind,
         SyntaxKind::T_SEMI
             | SyntaxKind::T_COMMA
             | SyntaxKind::T_RBRACE
             | SyntaxKind::T_IMPLIES
             | SyntaxKind::K_ELSE
     )
+}
+
+/// An expression ends at a `;` or a statement-terminating `.`.
+///
+/// A head scan also ends at a depth-zero `for`, which begins the next
+/// statement even on the same line; a location scan keeps a `for` expression
+/// at its own start and stops at one that begins a later statement.
+fn expression_step(context: ScanContext<'_>, token: TokenAt, stop_at_for: bool) -> ScanStep {
+    if token.kind == SyntaxKind::T_SEMI {
+        return ScanStep::Found;
+    }
+    if is_later_for(context, token, stop_at_for) {
+        return ScanStep::Found;
+    }
+    if token.kind == SyntaxKind::T_DOT
+        && !is_access_dot(context.view.tokens, context.view.src, token.index)
+    {
+        return ScanStep::Found;
+    }
+    ScanStep::Continue
+}
+
+/// Whether the token is a `for` that ends the scanned expression.
+fn is_later_for(context: ScanContext<'_>, token: TokenAt, stop_at_for: bool) -> bool {
+    if token.kind != SyntaxKind::K_FOR {
+        return false;
+    }
+    if stop_at_for {
+        return true;
+    }
+    token.index > context.start
 }
 
 /// Whether the `.` at `index` is a field or tuple-index access.

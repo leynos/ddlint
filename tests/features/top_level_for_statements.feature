@@ -65,3 +65,8 @@ Feature: Top-level for statements lower into rules
       | for (a + b) Out(x)                 | a top-level `for` iterates a relation atom: write `for (R(…))` or `for (v in R(…))` |
       | for (A(a)) if a > 0 B(a)           | an `if` statement condition is parenthesized: `if (cond) …`       |
       | for (A(a)) { B(a); }               | statements in a block are separated by `;` with no trailing `;`   |
+
+  @SF-D5
+  Scenario: The published guide examples parse as documented
+    Given the users' guide is loaded
+    Then every ddlog example in the guide parses
