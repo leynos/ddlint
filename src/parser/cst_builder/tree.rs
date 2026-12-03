@@ -17,7 +17,7 @@ const SPAN_CURSOR_KINDS: &[(SpanSliceGetter, SyntaxKind)] = &[
     (ParsedSpans::indexes, SyntaxKind::N_INDEX),
     (ParsedSpans::functions, SyntaxKind::N_FUNCTION),
     (ParsedSpans::transformers, SyntaxKind::N_TRANSFORMER),
-    (ParsedSpans::applys, SyntaxKind::N_APPLY),
+    (ParsedSpans::applies, SyntaxKind::N_APPLY),
     (ParsedSpans::rules, SyntaxKind::N_RULE),
     (ParsedSpans::expressions, SyntaxKind::N_EXPR_NODE),
 ];
@@ -271,7 +271,7 @@ mod tests {
         assert_span_nodes_match(syntax, SyntaxKind::N_INDEX, spans.indexes());
         assert_span_nodes_match(syntax, SyntaxKind::N_FUNCTION, spans.functions());
         assert_span_nodes_match(syntax, SyntaxKind::N_TRANSFORMER, spans.transformers());
-        assert_span_nodes_match(syntax, SyntaxKind::N_APPLY, spans.applys());
+        assert_span_nodes_match(syntax, SyntaxKind::N_APPLY, spans.applies());
         assert_span_nodes_match(syntax, SyntaxKind::N_RULE, spans.rules());
         assert_span_nodes_match(syntax, SyntaxKind::N_EXPR_NODE, spans.expressions());
     }

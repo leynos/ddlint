@@ -179,6 +179,13 @@ assert_eq!(function.return_type().as_deref(), Some("u32"));
 assert_eq!(function.parameters().len(), 1);
 ```
 
+### Apply statements
+
+Use `Root::applies()` to read the parsed `apply` statements and
+`ParsedSpans::applies()` to read their source ranges. Use
+`ParsedSpansBuilder::applies(spans)` to supply these ranges when constructing a
+span bundle. The previous `applys` spelling is deprecated.
+
 ## Block expressions and collection literals
 
 Outside a struct literal such as `Name { field: 1 }`, braces form a block
