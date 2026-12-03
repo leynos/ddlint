@@ -250,7 +250,7 @@ mod tests {
             "index Idx_User_name(name: string) on User[name]\n",
             "function greet(name: string): string {\n",
             "}\n",
-            "extern transformer normalise(input: User): Normalized\n",
+            "extern transformer normalise(value: User): Normalized\n",
             "apply normalise(User) -> (Normalized)\n",
             "User(id, name) :- name == \"a\", id > 0.\n"
         );

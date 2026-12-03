@@ -153,7 +153,8 @@ This register tracks parser behaviour against the syntax specification.
 
 ### 12. Transformer declaration grammar
 
-- Topic: output signature requirements and transformer-name token class.
+- Topic: output signature requirements, transformer-name token class, and
+  argument identifier reservation.
 - Current behaviour (code): parser requires output list after `:`
   and emits a deterministic diagnostic when the signature is missing or empty.
   Transformer names must start with a lowercase letter or underscore; the
@@ -161,6 +162,9 @@ This register tracks parser behaviour against the syntax specification.
   (`src/parser/span_scanners/transformers.rs`,
   `src/parser/tests/transformers.rs`). Malformed declarations recover by
   skipping to the next newline boundary through shared scanner utilities.
+  Argument names follow VMware's reserved-word set. The scanner checks names at
+  the outer parameter-list depth, so built-in types in annotations do not
+  trigger this diagnostic.
 - Spec/target behaviour: matches section 5.4's extern-only transformer form
   with a mandatory `:` plus at least one ordered output identifier, and
   enforces lowercase-name class for transformer identifiers.
