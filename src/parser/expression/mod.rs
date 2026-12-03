@@ -24,6 +24,8 @@ mod pratt;
 mod prefix;
 mod qualified;
 mod statement;
+#[cfg(test)]
+pub(crate) use token_stream::take_token_visits;
 mod token_stream;
 
 pub use numeric::parse_numeric_literal;

@@ -199,8 +199,8 @@ another.
 
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
-at the final implementation head): the pull request reached 102 code files and
-5,832 net code lines, over both code triggers (75 files, 3,000 lines);
+at the final implementation head): the pull request reached 103 code files and
+5,927 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 102 code files and 5,832 net lines.
+  tolerance outcome was re-measured at 103 code files and 5,927 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -424,6 +424,15 @@ by commit.
   parser. The pattern scan stops at the next statement boundary. A
   500-statement regression covers consecutive located and unlocated statements,
   and `SF-D6` records the Pratt-probe recognition.
+
+- [x] (2026-12-03T18:30Z) Terminator recovery and scan accounting. A dot
+  followed by an upper-case name now ends a statement rather than becoming a
+  field access, so `@ loc.` reports the terminator and the next declaration is
+  scanned. A thread-local token-stream counter backs a scaling test: 50 and 100
+  consecutive statements, located and unlocated, must grow linearly. The
+  `SF-D6` amendment to Pratt probes is recorded as an implementation detail
+  change for the delivery owner; the grammar and behaviour it describes are
+  unchanged.
 
 ## Surprises & discoveries
 

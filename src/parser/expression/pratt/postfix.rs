@@ -96,10 +96,17 @@ where
         if !self.in_statement() {
             return false;
         }
-        !matches!(
-            self.ts.peek_nth_kind(1),
-            Some(SyntaxKind::T_IDENT | SyntaxKind::T_NUMBER)
-        )
+        match self.ts.peek_nth(1) {
+            Some((SyntaxKind::T_NUMBER, _)) => false,
+            Some((SyntaxKind::T_IDENT, span)) => {
+                let name = self.ts.slice(&span);
+                !name
+                    .chars()
+                    .next()
+                    .is_some_and(|first| first.is_ascii_lowercase() || first == '_')
+            }
+            _ => true,
+        }
     }
 
     fn parse_function_call_postfix(&mut self, lhs: Expr) -> Option<Expr> {

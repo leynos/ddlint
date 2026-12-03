@@ -282,22 +282,6 @@ fn a_recovered_statement_does_not_open_a_rule() {
 }
 
 #[test]
-fn many_consecutive_statements_lower() {
-    let count = 500usize;
-    for source in [
-        "for (A(a)) B(a)\n".repeat(count),
-        "for (A(a)) B(a) @ l(a)\n".repeat(count),
-    ] {
-        let parsed = parse_ok(source.as_str());
-        assert_eq!(
-            parsed.semantic_rules().len(),
-            count,
-            "every consecutive statement should lower once"
-        );
-    }
-}
-
-#[test]
 fn statement_nesting_through_blocks_is_capped() {
     for (blocks, parses) in [(254usize, true), (255, false)] {
         let mut src = String::from("for (A(a)) ");

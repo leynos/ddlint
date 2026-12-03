@@ -14,6 +14,9 @@ use crate::test_util::{ErrorPattern, find_matching_error, render_semantic_rule};
 #[path = "top_level_for_fields.rs"]
 mod fields;
 
+#[path = "top_level_for_scan.rs"]
+mod scan;
+
 /// A source snippet and the diagnostic it should report.
 struct DiagnosticCase {
     src: &'static str,

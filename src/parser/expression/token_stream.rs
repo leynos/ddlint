@@ -9,6 +9,16 @@ use chumsky::error::Simple;
 
 use crate::{Span, SyntaxKind, parser::reserved_tokens::reserved_token_error};
 
+// Token-stream accesses by the current test thread.
+#[cfg(test)]
+thread_local! {
+    static TOKEN_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Return and reset the current test thread's token-stream visit count.
+#[cfg(test)]
+pub(crate) fn take_token_visits() -> usize { TOKEN_VISITS.with(std::cell::Cell::take) }
+
 /// A point a speculative parse can return to.
 ///
 /// Holds the remaining tokens, the diagnostics recorded so far, and the last
@@ -54,6 +64,8 @@ where
     }
 
     pub(super) fn next_tok(&mut self) -> Option<(SyntaxKind, Span)> {
+        #[cfg(test)]
+        Self::record_visit();
         let token = self.iter.next();
         if let Some((_, span)) = token.as_ref() {
             self.last_end = span.end;
@@ -97,8 +109,18 @@ where
     where
         I: Clone,
     {
+        self.peek_nth(n).map(|(kind, _)| kind)
+    }
+
+    /// Kind and span of the token `n` positions ahead.
+    pub(super) fn peek_nth(&mut self, n: usize) -> Option<(SyntaxKind, Span)>
+    where
+        I: Clone,
+    {
+        #[cfg(test)]
+        Self::record_visit();
         let mut iter = self.iter.clone();
-        iter.nth(n).map(|(kind, _)| kind)
+        iter.nth(n)
     }
 
     pub(super) fn expect(&mut self, kind: SyntaxKind) -> bool {
@@ -171,6 +193,10 @@ where
         debug_assert!(span.end <= self.src.len(), "lexer produced invalid span");
         self.src.get(span.clone()).unwrap_or("").to_owned()
     }
+
+    /// Record one token-stream access for scaling tests.
+    #[cfg(test)]
+    fn record_visit() { TOKEN_VISITS.with(|visits| visits.set(visits.get() + 1)); }
 
     pub(super) const fn eof_span(&self) -> Span { self.eof_end..self.eof_end }
 
