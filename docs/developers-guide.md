@@ -47,6 +47,11 @@ section. The conventions those modules share are recorded below.
 - Keep scanner grammar and recovery decisions — candidate discovery, body
   parsing, and span collection — in `relations/mod.rs`; keep primary-key suffix
   parsing in `relations/suffix.rs`.
+- Use `syntax_utils::split_top_level` for already isolated strings whose
+  grouping contract is parentheses. It trims each segment and preserves empty
+  segments. The helper counts parentheses character by character, so quotes,
+  brackets, and braces do not shield commas. Source parsing belongs with the
+  tokenizer and CST scanners, which understand DDlog lexical structure.
 - Keep cursor movement and balanced-block mechanics in `relations/cursor.rs`.
 - Keep role/kind preamble parsing and its ordering/duplication diagnostics
   (`D-REL-001` through `D-REL-003`) in `relations/preamble.rs`.
