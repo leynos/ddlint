@@ -9,8 +9,8 @@ use rowan::{SyntaxElement, TextRange, TextSize};
 
 use super::{
     super::skip_whitespace_and_comments,
-    errors::{Delim, ParseError},
-    token_utils::{record_delimiter_error, skip_next_trivia},
+    errors::{Delim, DelimStack, ParseError},
+    token_utils::{TokenParseContext, skip_next_trivia},
 };
 use crate::{DdlogLanguage, SyntaxKind};
 
@@ -117,7 +117,7 @@ where
     (pairs, terminated_by_rparen)
 }
 
-fn collect_trailing_delimiter_errors<I>(iter: I, errors: &mut Vec<ParseError>)
+fn collect_trailing_delimiter_errors<I>(iter: I, context: &mut TokenParseContext<'_>)
 where
     I: Iterator<Item = SyntaxElement<DdlogLanguage>>,
 {
@@ -126,11 +126,11 @@ where
         match e {
             NodeOrToken::Token(t) => match t.kind() {
                 SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT => {}
-                SyntaxKind::T_RPAREN => record_delimiter_error(errors, Delim::Paren, &t),
-                SyntaxKind::T_RBRACKET => record_delimiter_error(errors, Delim::Bracket, &t),
-                SyntaxKind::T_RBRACE => record_delimiter_error(errors, Delim::Brace, &t),
+                SyntaxKind::T_RPAREN => context.push_error(Delim::Paren, &t),
+                SyntaxKind::T_RBRACKET => context.push_error(Delim::Bracket, &t),
+                SyntaxKind::T_RBRACE => context.push_error(Delim::Brace, &t),
                 SyntaxKind::T_GT | SyntaxKind::T_SHR => {
-                    record_delimiter_error(errors, Delim::Angle, &t);
+                    context.push_error(Delim::Angle, &t);
                 }
                 _ => break,
             },
@@ -158,7 +158,12 @@ where
     if let Some(error) = maybe_error {
         errors.push(error);
     }
-    collect_trailing_delimiter_errors(iter, &mut errors);
+    // Trailing closers belong to the parameter list, but they do not add
+    // text or open delimiters to the type expression.
+    let mut buffer = String::new();
+    let mut stack = DelimStack::default();
+    let mut context = TokenParseContext::new(&mut buffer, &mut stack, &mut errors);
+    collect_trailing_delimiter_errors(iter, &mut context);
     (reported_pairs, errors)
 }
 

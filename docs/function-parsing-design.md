@@ -14,3 +14,8 @@ Use:
 Historical function parsing design details are archived in:
 
 - `docs/archive/function-parsing-design.md`
+
+Token-level delimiter diagnostics enter the parameter and type-expression error
+lists through `TokenParseContext::push_error`. Parameter parsing uses that
+route for unexpected closing delimiters after a parameter list. The context
+preserves the encountered token kind and byte span.
