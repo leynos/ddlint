@@ -371,14 +371,13 @@ for i < n {
         break
       }
 
-      if prev == "(" {
-        // Mark "(ACRONYM" sequences as definitions so subsequent uses are silent.
+      // Horizontal whitespace keeps the expansion on the acronym's line.
+      dash_definition := skip == 0 && text.re_match("^[ \t]*—[ \t]*\\p{L}", s[j:])
+      if prev == "(" || dash_definition {
         defined[base] = true
-      } else {
-        if !defined[base] && !allow[base] && !reported[base] {
-          matches = append(matches, {"begin": i, "end": j})
-          reported[base] = true
-        }
+      } else if !defined[base] && !allow[base] && !reported[base] {
+        matches = append(matches, {"begin": i, "end": j})
+        reported[base] = true
       }
 
       i = j + skip
