@@ -321,6 +321,58 @@ mod tests {
     }
 
     #[test]
+    fn rejects_whitespace_as_an_assignment_value() {
+        let src = "var item =  ";
+        let span = 12..12 + src.len();
+        let mut aggregation_span = None;
+        let mut errors = Vec::new();
+
+        let term = parse_rule_body_term(src, span.clone(), &mut aggregation_span, &mut errors);
+
+        assert!(
+            term.is_none(),
+            "a missing value must not produce an assignment"
+        );
+        assert_eq!(
+            errors,
+            [Simple::custom(
+                span,
+                "expected expression after '=' in rule literal"
+            )],
+            "the diagnostic should describe the empty value at the source span",
+        );
+    }
+
+    #[test]
+    fn first_aggregation_records_its_source_span() {
+        let src = "group_by(count(), key)";
+        let span = 6..6 + src.len();
+        let mut aggregation_span = None;
+        let mut errors = Vec::new();
+
+        let term = parse_rule_body_term(src, span.clone(), &mut aggregation_span, &mut errors);
+        let Some(RuleBodyTerm::Aggregation(aggregation)) = term else {
+            panic!("expected aggregation, got {term:?}: {errors:?}");
+        };
+
+        assert!(
+            errors.is_empty(),
+            "a first aggregation is valid: {errors:?}"
+        );
+        assert_eq!(
+            aggregation_span,
+            Some(span),
+            "record the first aggregation site"
+        );
+        assert_eq!(
+            aggregation.project.to_sexpr(),
+            "(call count)",
+            "keep the projection"
+        );
+        assert_eq!(aggregation.key.to_sexpr(), "key", "keep the grouping key");
+    }
+
+    #[test]
     fn second_aggregation_reports_error() {
         let src = "group_by(count(), key)";
         let mut first_aggregation_span = Some(0..4);
