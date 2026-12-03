@@ -186,8 +186,13 @@ pinned nightly. The work ships as a draft pull request that closes issue #498.
   `3b8f1130`, `3519fdf1`, `2ceee341`, `8eb0bdca`, `c8277295`, and `e79de125`.
   The next request hit the ten-included-review limit; a 66-minute randomized
   cooldown was selected before the confirmation pass.
-- [ ] Push, create the draft pull request, and babysit it to equilibrium and
-  merge.
+- [x] (2026-12-03 03:45Z) Pushed the branch, opened draft pull request #499,
+  and linked it to the Lody session. Hosted `build-test` and CodeScene passed
+  on head `65614a47`; CodeRabbit's ExecPlan and original-issue assessments were
+  requested, their findings repaired, and follow-up confirmation is in progress
+  on head `d1154777`.
+- [ ] Complete the assessment confirmations, mark the pull request ready, obtain
+  the formal review, and merge at equilibrium.
 
 ## Surprises & discoveries
 
@@ -289,8 +294,11 @@ documentation records provenance, historical guides, compatibility targets, a
 Windows `extends` exception, and reader-facing corrections for the
 byte-preserved guides.
 
-Remaining work is delivery: push, create the draft pull request, obtain hosted
-checks and the required assessments and review, and merge at equilibrium.
+The branch is pushed and draft pull request #499 is open. Hosted `build-test`
+and CodeScene passed on `65614a47`; the documentation-only follow-up head
+awaits its hosted run. The ExecPlan and original-issue assessments have been
+requested and their findings repaired; final confirmation, readiness, formal
+review, and merge remain.
 
 ## Conformance basis
 
@@ -844,3 +852,8 @@ result, and the eight documentation review rounds. The final review could not
 start because CodeRabbit reached its ten-included-review limit; a 66-minute
 cooldown is in progress before the confirmation pass. Delivery remains the only
 outstanding milestone.
+
+Revision 6 (2026-12-03): recorded the pushed branch, draft pull request #499,
+green hosted checks on `65614a47`, and the ExecPlan and original-issue
+assessment conversations with their repair rounds. Remaining work is assessment
+confirmation, readiness, formal review, and merge.
