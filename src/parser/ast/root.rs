@@ -99,11 +99,26 @@ impl Root {
         self.collect_children(SyntaxKind::N_TRANSFORMER, |syntax| Transformer { syntax })
     }
 
-    /// Collect all `apply` statements.
+    /// Collect all `apply` statements in source order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let parsed = ddlint::parse("");
+    /// assert!(
+    ///     parsed.root().applies().is_empty(),
+    ///     "empty input has no apply statements"
+    /// );
+    /// ```
     #[must_use]
-    pub fn applys(&self) -> Vec<Apply> {
+    pub fn applies(&self) -> Vec<Apply> {
         self.collect_children(SyntaxKind::N_APPLY, |syntax| Apply { syntax })
     }
+
+    /// Compatibility spelling for [`Self::applies`].
+    #[deprecated(since = "0.1.0", note = "use Root::applies instead")]
+    #[must_use]
+    pub fn applys(&self) -> Vec<Apply> { self.applies() }
 
     /// Collect all rule declarations.
     #[must_use]
@@ -128,7 +143,7 @@ mod tests {
         assert!(root.indexes().is_empty());
         assert!(root.functions().is_empty());
         assert!(root.transformers().is_empty());
-        assert!(root.applys().is_empty());
+        assert!(root.applies().is_empty());
         assert!(root.rules().is_empty());
     }
 }
