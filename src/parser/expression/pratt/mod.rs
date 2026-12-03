@@ -8,12 +8,12 @@ use std::collections::HashMap;
 
 use chumsky::error::Simple;
 
-use super::token_stream::TokenStream;
 use crate::{
     Span,
     SyntaxKind,
     parser::{
         ast::{Expr, StringLiteral},
+        parse_token_stream::ParseTokenStream,
         reserved_tokens::{complete_reserved_token_errors, rejection_for},
     },
     tokenize_without_trivia,
@@ -29,7 +29,7 @@ pub(super) struct Pratt<'a, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
-    pub(super) ts: TokenStream<'a, I>,
+    pub(super) ts: ParseTokenStream<'a, I>,
     /// Tracks recursion depth to reject pathologically nested expressions.
     expr_depth: usize,
     /// Records contexts where bare struct literals should be disallowed or temporarily re-enabled.
@@ -162,7 +162,7 @@ where
     #[must_use]
     pub(super) fn new(tokens: I, src: &str) -> Pratt<'_, I> {
         Pratt {
-            ts: TokenStream::new(tokens, src),
+            ts: ParseTokenStream::new(tokens, src),
             expr_depth: 0,
             struct_literals: StructLiteralState::default(),
             semicolon_terminates: false,
