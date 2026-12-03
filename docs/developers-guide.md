@@ -720,6 +720,18 @@ own. CI also runs the full `make test` suite separately from coverage
 generation, which retains its measurement-specific feature selection and flag
 assignment.
 
+### GitHub-hosted Linux runners
+
+The Linux CI and main coverage jobs use GitHub's `ubuntu-latest` runner. Ubuntu
+26.04 is qualified for these routes. The jobs provision pinned tools through
+the workflow actions, including the Rust toolchain and linker. The main
+coverage job publishes to CodeScene through its protected environment.
+
+For a future runner migration, confirm the image and version in each job's
+setup log. Check the CI build, lint, and test steps and the main coverage
+generation and upload on the new image. Record the source commit, resolved tool
+versions, results, and warning dispositions in the qualification PR.
+
 ### Development build footprint
 
 The development profile sets `incremental = false` and `debug = 0` in
