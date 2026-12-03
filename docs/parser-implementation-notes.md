@@ -476,3 +476,8 @@ token names or their human-readable equivalents.
 - Rule-body classification helpers: `src/parser/ast/rule/classification.rs`
 - Shared parse utilities: `src/parser/ast/parse_utils/*.rs`
 - Test assertion helpers: `src/test_util/assertions.rs`
+
+`src/parser/span_categories.rs` coordinates declaration scanners and CST node
+creation. A pre-rule entry specifies its observer category and builder setter.
+The rule and expression entries provide their CST kinds and getters because
+rule scanning supplies their spans together.
