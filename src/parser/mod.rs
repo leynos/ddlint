@@ -11,6 +11,7 @@ use crate::tokenize_with_trivia;
 #[macro_use]
 mod lexer_helpers;
 
+mod scanner_tokens;
 mod token_stream;
 
 pub(crate) mod error_messages;

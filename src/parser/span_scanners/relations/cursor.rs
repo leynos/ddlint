@@ -6,6 +6,7 @@
 use chumsky::{Error, error::Simple};
 
 use super::{ScanResult, custom_error};
+pub(super) use crate::parser::scanner_tokens::{current_span, is_trivia, skip_trivia};
 use crate::{
     Span,
     SyntaxKind,
@@ -109,16 +110,6 @@ pub(super) fn consume_text(
     }
 }
 
-/// Advance the cursor past whitespace and comments, including newlines.
-pub(super) fn skip_trivia(tokens: &[(SyntaxKind, Span)], cursor: &mut usize) {
-    while let Some((kind, _)) = tokens.get(*cursor) {
-        if !is_trivia(*kind) {
-            break;
-        }
-        *cursor += 1;
-    }
-}
-
 /// Advance past trivia while returning the end offset of the last skipped token.
 ///
 /// This is used when relation spans should include trailing trivia already
@@ -160,11 +151,6 @@ pub(super) fn inline_trivia_end(
     cursor
 }
 
-/// Return whether a token kind is trivia for relation-scanner cursor movement.
-pub(super) const fn is_trivia(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
-}
-
 /// Return the source text for the token at `cursor`.
 ///
 /// Returns `None` when the cursor is at EOF or the token span is not valid for
@@ -183,13 +169,6 @@ pub(super) fn token_text_at<'a>(
 ///
 /// Returns `None` when the span is outside the source text bounds.
 pub(super) fn token_text<'a>(src: &'a str, span: &Span) -> Option<&'a str> { src.get(span.clone()) }
-
-/// Return the current token span or an EOF span when the cursor is exhausted.
-pub(super) fn current_span(tokens: &[(SyntaxKind, Span)], src: &str, cursor: usize) -> Span {
-    tokens
-        .get(cursor)
-        .map_or(src.len()..src.len(), |(_, span)| span.clone())
-}
 
 /// Update a delimiter stack for the provided token kind.
 ///

@@ -9,10 +9,10 @@
 use chumsky::error::Simple;
 
 use super::{
-    indexes_support::{TypeDepths, adjust_type_depths, is_trivia},
+    indexes_support::{TypeDepths, adjust_type_depths},
     utils::State,
 };
-use crate::{Span, SyntaxKind};
+use crate::{Span, SyntaxKind, parser::scanner_tokens::is_trivia};
 
 /// Keep balanced groups inside a type span, stopping at a top-level terminator.
 fn push_type_span(st: &mut State<'_>, start: usize) {

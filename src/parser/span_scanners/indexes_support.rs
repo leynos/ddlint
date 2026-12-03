@@ -157,25 +157,6 @@ pub(super) fn consume_kind_or_invalid(
     }
 }
 
-pub(super) fn skip_trivia(tokens: &[(SyntaxKind, Span)], cursor: &mut usize) {
-    while let Some((kind, _)) = tokens.get(*cursor) {
-        if !is_trivia(*kind) {
-            break;
-        }
-        *cursor += 1;
-    }
-}
-
-pub(super) const fn is_trivia(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
-}
-
-pub(super) fn current_span(tokens: &[(SyntaxKind, Span)], src: &str, cursor: usize) -> Span {
-    tokens
-        .get(cursor)
-        .map_or(src.len()..src.len(), |(_, span)| span.clone())
-}
-
 pub(super) fn expected_eof(src: &str, expected: SyntaxKind) -> Simple<SyntaxKind> {
     Simple::expected_input_found(src.len()..src.len(), [Some(expected)], None)
 }

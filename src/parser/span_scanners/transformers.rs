@@ -13,6 +13,7 @@ use crate::{
     parser::{
         error_messages::{CAPITALIZED_TRANSFORMER_NAME_ERROR, MISSING_OUTPUT_SIGNATURE_ERROR},
         lexer_helpers::{balanced_block, ident, inline_ws},
+        scanner_tokens::{matches_token, skip_trivia},
     },
 };
 
@@ -168,20 +169,20 @@ fn skip_extern_transformer_prefix(
         return None;
     }
     idx += 1;
-    idx = skip_trivia(tokens, idx);
+    skip_trivia(tokens, &mut idx);
 
     if !matches_token(tokens, idx, SyntaxKind::K_TRANSFORMER) {
         return None;
     }
     idx += 1;
-    idx = skip_trivia(tokens, idx);
+    skip_trivia(tokens, &mut idx);
 
     if !matches_token(tokens, idx, SyntaxKind::T_IDENT) {
         return None;
     }
     let ident_span = tokens.get(idx)?.1.clone();
     idx += 1;
-    idx = skip_trivia(tokens, idx);
+    skip_trivia(tokens, &mut idx);
 
     Some((ident_span, idx))
 }
@@ -210,14 +211,15 @@ fn missing_output_signature_span_impl(
     // fall back to the original parser errors instead of reclassifying as "missing
     // output signature".
     let (next_idx, decl_end) = skip_balanced_parens(tokens, idx)?;
-    idx = skip_trivia(tokens, next_idx);
+    idx = next_idx;
+    skip_trivia(tokens, &mut idx);
 
     if !matches_token(tokens, idx, SyntaxKind::T_COLON) {
         return Some(start..declaration_error_end(src, decl_end));
     }
     let colon_end = tokens.get(idx).map_or(decl_end, |(_, span)| span.end);
     idx += 1;
-    idx = skip_trivia(tokens, idx);
+    skip_trivia(tokens, &mut idx);
 
     if matches_token(tokens, idx, SyntaxKind::T_IDENT) {
         None
@@ -259,20 +261,6 @@ fn line_end_at(src: &str, start: usize) -> usize {
         .unwrap_or(src.len())
 }
 
-fn skip_trivia(tokens: &[(SyntaxKind, Span)], mut idx: usize) -> usize {
-    while let Some((kind, _span)) = tokens.get(idx) {
-        if should_stop_skipping_trivia(*kind) {
-            break;
-        }
-        idx += 1;
-    }
-    idx
-}
-
-const fn should_stop_skipping_trivia(kind: SyntaxKind) -> bool {
-    !matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
-}
-
 fn is_lowercase_ident(ident: &str) -> bool {
     ident
         .chars()
@@ -284,8 +272,4 @@ fn extract_transformer_name_span(st: &State<'_>, start: usize) -> Option<Span> {
     let tokens = st.stream.tokens();
     let (ident_span, _idx) = skip_extern_transformer_prefix(tokens, start)?;
     Some(ident_span)
-}
-
-fn matches_token(tokens: &[(SyntaxKind, Span)], idx: usize, expected: SyntaxKind) -> bool {
-    tokens.get(idx).is_some_and(|(kind, _)| *kind == expected)
 }
