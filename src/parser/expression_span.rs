@@ -12,10 +12,9 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        delimiter::find_top_level_eq_span,
+        assignment::parse_rule_assignment,
         expression::parse_rule_body_expression,
-        pattern::parse_pattern,
-        span_utils::{shift_errors, trim_byte_range},
+        span_utils::shift_errors,
     },
 };
 
@@ -216,41 +215,11 @@ pub(crate) fn validate_expression(src: &str, span: Span) -> Result<(), Expressio
     // Rule bodies allow pattern assignments that the expression parser on its
     // own would reject. Validate their shape here so syntax errors still
     // surface during span scanning.
-    if let Some(eq_span) = find_top_level_eq_span(text) {
-        let lhs_full = text.get(..eq_span.start).unwrap_or("");
-        let (lhs_start, lhs_end) = trim_byte_range(lhs_full);
-        let lhs_trimmed = lhs_full.get(lhs_start..lhs_end).unwrap_or("");
-        if lhs_trimmed.is_empty() {
-            return Err(ExpressionError::Parse(vec![Simple::custom(
-                span.clone(),
-                "expected pattern before '=' in rule literal",
-            )]));
-        }
-        if let Err(errs) = parse_pattern(lhs_trimmed) {
-            return Err(ExpressionError::Parse(shift_errors(
-                errs,
-                base_offset.saturating_add(lhs_start),
-            )));
-        }
-        let rhs_full = text.get(eq_span.end..).unwrap_or("");
-        let (rhs_start, rhs_end) = trim_byte_range(rhs_full);
-        let rhs_trimmed = rhs_full.get(rhs_start..rhs_end).unwrap_or("");
-        if rhs_trimmed.is_empty() {
-            return Err(ExpressionError::Parse(vec![Simple::custom(
-                span.clone(),
-                "expected expression after '=' in rule literal",
-            )]));
-        }
-        return parse_rule_body_expression(rhs_trimmed)
-            .map(|_| ())
-            .map_err(|errs| {
-                ExpressionError::Parse(shift_errors(
-                    errs,
-                    base_offset
-                        .saturating_add(eq_span.end)
-                        .saturating_add(rhs_start),
-                ))
-            });
+    if parse_rule_assignment(text, &span)
+        .map_err(ExpressionError::Parse)?
+        .is_some()
+    {
+        return Ok(());
     }
     parse_rule_body_expression(text)
         .map(|_| ())

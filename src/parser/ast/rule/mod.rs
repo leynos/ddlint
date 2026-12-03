@@ -37,12 +37,7 @@ use super::{
     Pattern,
     rule_head::{RuleHead, first_head_text, parse_rule_heads},
 };
-use crate::{
-    DdlogLanguage,
-    Span,
-    SyntaxKind,
-    parser::{delimiter::find_top_level_eq_span, span_utils::trim_byte_range},
-};
+use crate::{DdlogLanguage, Span, SyntaxKind};
 
 /// Typed wrapper for a rule declaration.
 #[derive(Debug, Clone)]
@@ -353,36 +348,6 @@ pub struct RuleAggregation {
     pub key: Expr,
     /// Origin of the aggregation syntax.
     pub source: AggregationSource,
-}
-
-#[derive(Debug)]
-pub(crate) struct AssignmentParts {
-    pub(crate) pattern: String,
-    pub(crate) value: String,
-    pub(crate) pattern_offset: usize,
-    pub(crate) value_offset: usize,
-}
-
-/// Split a literal on a single top-level `=` into pattern/value parts.
-///
-/// Only `=` tokens at delimiter depth zero are treated as assignments; equality
-/// tests must use `==` (`T_EQEQ`) or occur inside delimiters.
-pub(crate) fn split_assignment(raw: &str) -> Option<AssignmentParts> {
-    let eq_span = find_top_level_eq_span(raw)?;
-    let lhs_full = raw.get(..eq_span.start).unwrap_or("");
-    let (lhs_start, lhs_end) = trim_byte_range(lhs_full);
-    let pattern = lhs_full.get(lhs_start..lhs_end).unwrap_or("").to_owned();
-
-    let rhs_full = raw.get(eq_span.end..).unwrap_or("");
-    let (rhs_start, rhs_end) = trim_byte_range(rhs_full);
-    let value = rhs_full.get(rhs_start..rhs_end).unwrap_or("").to_owned();
-
-    Some(AssignmentParts {
-        pattern,
-        value,
-        pattern_offset: lhs_start,
-        value_offset: eq_span.end.saturating_add(rhs_start),
-    })
 }
 
 /// Convert a Rowan text range to a byte-offset span.
