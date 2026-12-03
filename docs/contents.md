@@ -28,6 +28,9 @@
 
 ## External tool references
 
+- [Coordinating-conjunction rule validation](./vale-coordinating-conjunction-validation.md):
+  Labelled technical prose examples for the Vale comma rule.
+
 - [OrthoConfig user's guide, v0.12.0](./ortho-config-users-guide.md): Imported
   application guide for the exact dependency version used by the planned CLI.
   The byte-preserved guide's `developers-guide.md` links resolve to local
