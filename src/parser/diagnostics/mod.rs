@@ -6,5 +6,7 @@
 //! not yet have individual codes.
 
 mod code;
+mod parse;
 
 pub use code::{DiagnosticCategory, DiagnosticCode};
+pub use parse::{DiagnosticSeverity, ParseDiagnostic, ParseDiagnosticKind};
