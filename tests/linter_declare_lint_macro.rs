@@ -49,7 +49,7 @@ ddlint::declare_lint! {
         name: "macro-dual-rule",
         group: "test",
         level: error,
-        target_kinds: [SyntaxKind::N_RELATION_DECL, SyntaxKind::K_RELATION],
+        target_kinds: [SyntaxKind::N_RELATION_DECL, SyntaxKind::K_RELATION, SyntaxKind::K_RELATION],
         fn check_node(&self, node, _ctx, diagnostics) {
             diagnostics.push(LintDiagnostic::new(
                 self.name(),
@@ -125,18 +125,31 @@ fn macro_generated_token_rule_runs_end_to_end(source: &str) {
 }
 
 #[rstest]
-fn macro_generated_rule_matches_sequential_dispatch(source: &str) {
+#[case(1)]
+#[case(4)]
+fn macro_generated_rule_matches_sequential_dispatch(source: &str, #[case] rule_count: usize) {
     let mut store = CstRuleStore::new();
-    store.register(Box::new(MacroDualRule));
+    for _ in 0..rule_count {
+        store.register(Box::new(MacroDualRule));
+    }
 
     let parsed = parse(source);
-    assert_eq!(parsed.errors(), []);
+    assert_eq!(parsed.errors(), [], "the dispatch fixture should parse");
 
-    let expected = sequential_dispatch(source, &MacroDualRule);
-    let runner = Runner::new(&store, source, &parsed, RuleConfig::new());
-    let actual = runner.run();
+    let expected: Vec<_> = sequential_dispatch(source, &MacroDualRule)
+        .into_iter()
+        .flat_map(|diagnostic| std::iter::repeat_n(diagnostic, rule_count))
+        .collect();
+    let actual = Runner::new(&store, source, &parsed, RuleConfig::new()).run();
 
-    assert_eq!(actual, expected);
+    assert!(
+        !expected.is_empty(),
+        "the fixture should visit rule targets"
+    );
+    assert_eq!(
+        actual, expected,
+        "each registered rule should see every targeted element exactly once"
+    );
 }
 
 #[rstest]
