@@ -149,11 +149,9 @@ where
             if !matches!(self.ts.peek_kind(), Some(SyntaxKind::T_COMMA)) {
                 break;
             }
-            let (_, comma_span) = self.ts.next_tok()?;
+            self.ts.next_tok()?;
             if matches!(self.ts.peek_kind(), Some(SyntaxKind::T_RPAREN)) {
-                self.ts
-                    .push_error(comma_span, "unexpected trailing comma in argument list");
-                return None;
+                break;
             }
         }
         Some(args)
@@ -179,15 +177,13 @@ mod tests {
     }
 
     #[test]
-    fn trailing_argument_comma_is_rejected() {
-        let errors = parse_expression("f(1,)").expect_err("trailing comma should fail");
-
-        assert!(errors.iter().any(|error| matches!(
-            error.reason(),
-            SimpleReason::Custom(message)
-                if message == "unexpected trailing comma in argument list"
-        )));
-        assert!(errors.iter().any(|error| error.span() == (3..4)));
+    fn trailing_argument_comma_preserves_the_argument_list() {
+        let plain = parse_expression("f(1)").expect("call without a trailing comma should parse");
+        let trailing = parse_expression("f(1,)").expect("call with a trailing comma should parse");
+        assert_eq!(
+            trailing, plain,
+            "a trailing comma should leave the AST unchanged"
+        );
     }
 
     #[test]
