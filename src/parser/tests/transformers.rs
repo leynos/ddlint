@@ -19,7 +19,7 @@ use crate::test_util::{
 #[allow_fixture_expansion_lints]
 #[fixture]
 fn transformer_single_io() -> &'static str {
-    "extern transformer normalize(input: UnnormalizedData): NormalizedData"
+    "extern transformer normalize(value: UnnormalizedData): NormalizedData"
 }
 
 #[allow_fixture_expansion_lints]
@@ -70,10 +70,8 @@ fn transformer_dup_inputs() -> &'static str {
     "extern transformer dup_inputs(foo: Bar, foo: Baz): Out"
 }
 
-#[allow_fixture_expansion_lints]
-#[fixture]
-fn transformer_reserved_names() -> &'static str {
-    "extern transformer reserved(transformer: Type, extern: Type): out"
+fn transformer_contextual_names() -> &'static str {
+    "extern transformer contextual(on: string, value: Type): out"
 }
 
 #[allow_fixture_expansion_lints]
@@ -85,7 +83,7 @@ fn transformer_non_extern() -> &'static str { "transformer local(input: InputTyp
 fn transformer_non_extern_malformed() -> &'static str { "transformer local(input: InputType)" }
 
 #[rstest]
-#[case(transformer_single_io(), "normalize", vec![("input", "UnnormalizedData")], vec!["NormalizedData".into()])]
+#[case(transformer_single_io(), "normalize", vec![("value", "UnnormalizedData")], vec!["NormalizedData".into()])]
 #[case(
     transformer_multi_io(),
     "correlate",
@@ -171,10 +169,51 @@ fn transformer_duplicate_input_names(transformer_dup_inputs: &str) {
 }
 
 #[rstest]
-fn transformer_reserved_keyword_names(transformer_reserved_names: &str) {
-    let t = parse_transformer(transformer_reserved_names).expect("expected a single transformer");
-    let names: Vec<_> = t.inputs().into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, vec!["transformer", "extern"]);
+#[case("transformer")]
+#[case("extern")]
+#[case("var")]
+#[case("async")]
+#[case("string")]
+#[case("input")]
+fn transformer_rejects_reserved_argument_names(#[case] name: &str) {
+    let source = format!(
+        "extern transformer normalise(value: Box<Pair<A, B>>, {name}: Value): Result\nrelation \
+         Next(x: u32)"
+    );
+    let start = source
+        .find(&format!("{name}:"))
+        .expect("test has a named argument");
+    let parsed = crate::parse(source.as_str());
+    assert_parse_error(
+        parsed.errors(),
+        ErrorPattern::from("reserved transformer argument name"),
+        start,
+        start + name.len(),
+    );
+    assert!(
+        parsed.root().transformers().is_empty(),
+        "invalid transformer must not be exposed"
+    );
+    assert_eq!(
+        parsed.root().relations().len(),
+        1,
+        "the following relation must survive"
+    );
+}
+
+#[test]
+fn transformer_accepts_contextual_argument_names() {
+    let transformer = parse_transformer(transformer_contextual_names())
+        .expect("the transformer should accept contextual names");
+    assert_eq!(
+        transformer
+            .inputs()
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["on", "value"],
+        "contextual keywords should retain their identifier spelling"
+    );
 }
 
 #[rstest]

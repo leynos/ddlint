@@ -9,7 +9,7 @@ use rstest::rstest;
 #[test]
 fn parses_apply_items_in_program() {
     let src = concat!(
-        "extern transformer normalise(input: User): Normalised\n",
+        "extern transformer normalise(value: User): Normalised\n",
         "apply normalise(User) -> (Normalised)\n",
     );
     let parsed = parse(src);
@@ -29,8 +29,8 @@ fn parses_apply_items_in_program() {
 }
 
 #[rstest]
-#[case("extern transformer normalise(input: User):")]
-#[case("extern transformer normalise(input: User)")]
+#[case("extern transformer normalise(value: User):")]
+#[case("extern transformer normalise(value: User)")]
 fn transformer_missing_output_signature_cases(#[case] src: &str) {
     let parsed = parse(src);
 

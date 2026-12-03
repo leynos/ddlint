@@ -179,6 +179,13 @@ assert_eq!(function.return_type().as_deref(), Some("u32"));
 assert_eq!(function.parameters().len(), 1);
 ```
 
+### Transformer argument names
+
+Use names such as `value` or `source` for transformer arguments. VMware DDlog
+reserves names such as `input`, `extern`, and `string`. Rename these arguments
+at their declarations and in any downstream code that refers to them. The
+contextual word `on` remains available as an argument name.
+
 ## Block expressions and collection literals
 
 Outside a struct literal such as `Name { field: 1 }`, braces form a block

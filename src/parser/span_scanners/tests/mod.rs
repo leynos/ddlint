@@ -171,7 +171,7 @@ fn collect_rule_spans_handles_adjacent_exclusions() {
 fn collect_rule_spans_skips_multiple_disjoint_exclusions() {
     let src = "\
 import foo
-extern transformer normalise(input: Data): Data
+extern transformer normalise(value: Data): Data
 R1(x) :- A(x).
 function greet(name: string): string { }
 R2(x) :- B(x).
@@ -308,7 +308,7 @@ fn parse_tokens_skips_non_rule_constructs_when_scanning_rules() {
         "input relation Log(id: u32) primary key (id)\n",
         "index I_Log(id: u32) on Log[id]\n",
         "function f(): u32 { return 1; }\n",
-        "extern transformer normalise(input: Log): Log\n",
+        "extern transformer normalise(value: Log): Log\n",
         "Rule(x) :- Log(x).\n"
     );
 
