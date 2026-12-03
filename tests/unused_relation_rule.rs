@@ -6,10 +6,6 @@ use rstest::rstest;
 mod support;
 use support::run_unused_relation_rule;
 
-fn run_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
-    run_unused_relation_rule(source)
-}
-
 #[rstest]
 #[case(
     concat!(
@@ -84,7 +80,7 @@ fn unused_relation_rule_matches_expected_messages(
     #[case] source: &str,
     #[case] expected_messages: Vec<&str>,
 ) {
-    let diagnostics = run_rule(source);
+    let diagnostics = run_unused_relation_rule(source);
     let actual_messages: Vec<_> = diagnostics
         .iter()
         .map(ddlint::linter::LintDiagnostic::message)
