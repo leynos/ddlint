@@ -41,6 +41,10 @@ pub use syntax_utils::parse_parenthesized_list;
 pub use tokenizer::{Span, tokenize_with_trivia, tokenize_without_trivia};
 
 /// Executes the Rust examples in the user's guide as doctests.
-#[cfg(doctest)]
+///
+/// The guide includes an observability example, so the carrier is compiled only
+/// for the all-features doctest run that enables it; a default-feature doctest
+/// run would otherwise fail on that fence.
+#[cfg(all(doctest, feature = "observability"))]
 #[doc = include_str!("../docs/users-guide.md")]
 struct UsersGuideExamples;

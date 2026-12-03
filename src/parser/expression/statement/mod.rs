@@ -240,7 +240,14 @@ impl<'a> StatementParser<'a> {
 
     /// Parse a pattern over the exact token range `start..end`.
     pub(super) fn parse_pattern_range(&mut self, start: usize, end: usize) -> Option<Pattern> {
-        let span = self.span_of(start, end)?;
+        let Some(span) = self.span_of(start, end) else {
+            let span = self
+                .tokens
+                .get(start)
+                .map_or_else(|| self.eof_span(), |(_, span)| span.start..span.start);
+            self.report(span, "expected a pattern in the statement");
+            return None;
+        };
         let text = self.src.get(span.clone())?;
         match parse_pattern(text) {
             Ok(pattern) => Some(pattern),

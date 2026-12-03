@@ -147,6 +147,10 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
     src: "for (R if ) Out(1)",
     expected: "expected an expression in the statement",
 })]
+#[case(DiagnosticCase {
+    src: "for (R(x)) = 1 in B(x)",
+    expected: "expected a pattern in the statement",
+})]
 fn malformed_statements_report_one_targeted_diagnostic(#[case] case: DiagnosticCase) {
     assert_single_diagnostic(&case);
 }

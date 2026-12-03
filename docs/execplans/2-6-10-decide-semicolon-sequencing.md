@@ -199,8 +199,8 @@ another.
 
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
-at the final implementation head): the pull request reached 100 code files and
-5,320 net code lines, over both code triggers (75 files, 3,000 lines);
+at the final implementation head): the pull request reached 101 code files and
+5,446 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 11 files and 785 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 100 code files and 5,320 net lines.
+  tolerance outcome was re-measured at 101 code files and 5,446 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -378,6 +378,14 @@ by commit.
   `cfg(doctest)` carrier runs the guide's Rust fences as doctests. The
   specification records zero-or-more rule cardinality, and the rule-body `for`
   example braces its call body.
+
+- [x] (2026-12-03T05:00Z) Second formal-review round. An empty assignment
+  pattern now reports a zero-width diagnostic instead of dropping the
+  statement. The documentation loader recognizes tilde fences and requires the
+  closing fence to use the opener's marker and length, with unit tests for
+  both. The CLI test crate validates the users' guide's TOML fences through the
+  same loader, and the guide doctest carrier compiles only for the all-features
+  run that enables its observability example.
 
 ## Surprises & discoveries
 
