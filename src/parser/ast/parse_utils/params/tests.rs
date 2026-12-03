@@ -1,4 +1,7 @@
 //! Tests for parameter parsing helpers.
+//!
+//! Collect CST tokens from declarations and verify the name–type pairs and
+//! delimiter diagnostics produced by the AST parameter reader.
 
 use fixture_lints::allow_fixture_expansion_lints;
 use rowan::{SyntaxElement, TextRange};
