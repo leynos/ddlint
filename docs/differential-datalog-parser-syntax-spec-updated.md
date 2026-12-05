@@ -200,7 +200,7 @@ BlockBody  ::= Expr (';' Expr)* ';'?
   consumed for recovery, so one diagnostic is reported per stray separator.
 - Implementation status: `implemented` for the `;` rule (roadmap item
   `2.6.10`, register item 16,
-  [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+  [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 - The block is represented as `Expr::Block(BlockExpr)`. `statements` holds the
   items followed by `;`, and `value` holds the final item when it is not.
   Consequently `{ e }` is a block whose value is `e`, while `( e )` remains the
@@ -256,7 +256,7 @@ tracked by register item 23 and roadmap item `2.6.16`.
 Implementation status: the deletion of `;` is `implemented`; the remaining
 operator-table alignment is `scheduled` (roadmap item `2.6.16`, register item
 23). See roadmap item `2.6.10` and register item 16 for the sequencing work, and
-[ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md).
+[ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md).
 
 ______________________________________________________________________
 
@@ -424,7 +424,7 @@ RhsTerm ::= Atom Delay? | Condition | Assignment | StatementExpr
   type `()`.
 - Implementation status: `implemented` for the rule-body `for` clause
   (roadmap item `2.6.10`, register item 16,
-  [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+  [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ### 5.9 Atoms
 
@@ -499,7 +499,7 @@ forms.
   bodies. Misuse must be reported with a clear diagnostic.
 
 Implementation status: `implemented` (roadmap item `2.6.10`, register items 8
-and 16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+and 16, [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ### 5.11 Conditions and assignments in the rule right-hand side (RHS)
 
@@ -563,7 +563,7 @@ rejected with `FOR_POSTFIX_ERROR` rather than silently parsing as a call on the
 loop. `match` arms, closure bodies, and `return` values remain full expressions.
 
 Implementation status: `implemented` (roadmap item `2.6.10`, register item 16,
-[ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+[ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ______________________________________________________________________
 
@@ -660,7 +660,7 @@ Rule-body `for` loops are unaffected by top-level desugaring: they are
 expression clauses (sections 5.8 and 5.10).
 
 Implementation status: `implemented` (roadmap item `2.6.10`, register items 8
-and 16, [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md)).
+and 16, [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ______________________________________________________________________
 

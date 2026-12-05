@@ -257,7 +257,7 @@ split parser library surfaces defined in
   tails are terms. The grammar accepts `for (a in A(a))`; the upstream
   validator, not the grammar, rejects it, and that scope check is owned by
   roadmap item 4.1.5. See docs/parser-conformance-register.md items 8 and 16,
-  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md, and
+  docs/adrs/adr-0010-semicolon-sequencing-and-for-statements.md, and
   docs/execplans/2-6-8-decide-brace-group-extension-policy.md Appendix A.
 - [ ] 2.6.11. Decide whether to adopt upstream struct-literal and struct-pattern
   syntax (`C{.f = e}` and positional `C{e}`) in place of `C { f: e }`,
@@ -288,11 +288,11 @@ split parser library surfaces defined in
   left-associative, `:` and `as` as tightest postfix operators, `++` in its own
   row below the shifts, bitwise operators below the comparisons, and one row
   per prefix operator. See docs/parser-conformance-register.md item 23 and
-  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md.
+  docs/adrs/adr-0010-semicolon-sequencing-and-for-statements.md.
 - [ ] 2.6.17. Extract `group_by` from nested rule-clause expressions as
   upstream `extractGroupBy` does, rejecting a second occurrence in the same
   expression. See docs/parser-conformance-register.md item 24 and
-  docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md.
+  docs/adrs/adr-0010-semicolon-sequencing-and-for-statements.md.
 
 ### 2.7. Split parser crate foundation
 

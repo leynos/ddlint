@@ -7,7 +7,7 @@
 
 use super::{
     StatementParser,
-    delimiter::{TokenView, matching_delimiter, scan_top_level},
+    delimiter::{TokenView, matching_delimiter, scan_top_level, updated_depth},
 };
 use crate::{
     Span,
@@ -189,17 +189,6 @@ impl StatementParser<'_> {
             return false;
         }
         self.kind_at(index + 2) == Some(SyntaxKind::T_EQ)
-    }
-}
-
-/// Bracket depth after `kind`.
-const fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
-    match kind {
-        Some(SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACE | SyntaxKind::T_LBRACKET) => depth + 1,
-        Some(SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACE | SyntaxKind::T_RBRACKET) => {
-            depth.saturating_sub(1)
-        }
-        _ => depth,
     }
 }
 

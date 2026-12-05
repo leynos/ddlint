@@ -262,7 +262,7 @@ This register tracks parser behaviour against the syntax specification.
   (rejecting `for (a in A(a))`), and treats a rule-body `for` as an expression
   loop over a collection. Upstream `if`/`for` branches are terms, so
   `{ if c { a } else { b } ++ x }` also differs. The target, decided in
-  [ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md), is to
+  [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md), is to
   align all five: `;` only as a block separator, upstream's atom header and
   statement body with `convertStatement` lowering, expression-clause rule-body
   `for`, no expression `for` guard, no postfix on a `for`, and terms for `if`

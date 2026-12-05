@@ -6,7 +6,7 @@ Accepted on 17 November 2026. Braces are normative block expressions, bracket
 map literals replace brace map literals, and a scoped parser state keeps `;`
 from escaping a block item.
 
-Amended by ADR-0009 (2026-12-01): `BinaryOp::Seq` is deleted, so `BG-D3` no
+Amended by ADR-0010 (2026-12-01): `BinaryOp::Seq` is deleted, so `BG-D3` no
 longer names a live operator and `BG-D11`'s propagation through control-flow
 tails has no operator left to suppress.
 
@@ -267,9 +267,9 @@ in `docs/roadmap.md`:
 
 ## Amendments
 
-### Amended by ADR-0009 (2026-12-01)
+### Amended by ADR-0010 (2026-12-01)
 
-[ADR 009](adr-0009-semicolon-sequencing-and-for-statements.md) aligns `;`
+[ADR 0010](adr-0010-semicolon-sequencing-and-for-statements.md) aligns `;`
 sequencing with upstream by deleting `BinaryOp::Seq`; `;` is a block-item
 separator and nothing else. Two decisions above are affected, and the original
 text is retained as history.

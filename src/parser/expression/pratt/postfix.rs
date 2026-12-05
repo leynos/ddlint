@@ -3,7 +3,7 @@
 //! `parse_postfix` dispatches `(`, `[`, `.`, `-<`, and `'` postfix forms to
 //! dedicated helpers, coordinating diff-marker tracking across the full chain.
 
-use super::Pratt;
+use super::{super::statement::delimiter::is_access_follower, Pratt};
 use crate::{
     Span,
     SyntaxKind,
@@ -97,15 +97,11 @@ where
             return false;
         }
         match self.ts.peek_nth(1) {
-            Some((SyntaxKind::T_NUMBER, _)) => false,
-            Some((SyntaxKind::T_IDENT, span)) => {
-                let name = self.ts.slice(&span);
-                !name
-                    .chars()
-                    .next()
-                    .is_some_and(|first| first.is_ascii_lowercase() || first == '_')
+            Some((kind, span)) => {
+                let text = self.ts.slice(&span);
+                !is_access_follower(kind, &text)
             }
-            _ => true,
+            None => true,
         }
     }
 

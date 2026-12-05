@@ -214,6 +214,10 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
     expected: crate::parser::error_messages::TOP_LEVEL_FOR_ATOM_ERROR,
 })]
 #[case(DiagnosticCase {
+    src: "for (A(a)) &",
+    expected: crate::parser::error_messages::STATEMENT_EXPECTED_ERROR,
+})]
+#[case(DiagnosticCase {
     src: "for (R(x) if return true) Out(x)",
     expected: crate::parser::error_messages::RETURN_IN_RULE_BODY_ERROR,
 })]
@@ -247,6 +251,17 @@ fn a_statement_after_a_rule_on_the_same_line_is_scanned() {
 })]
 fn malformed_statements_report_one_targeted_diagnostic(#[case] case: DiagnosticCase) {
     assert_single_diagnostic(&case);
+}
+
+#[test]
+fn a_rejected_attributed_statement_does_not_emit_nested_rules() {
+    let src = "#[derive(Foo)]\nfor (A(a))\nfor (B(b)) C(b)";
+    let parsed = parse_err(src);
+    assert!(
+        parsed.semantic_rules().is_empty(),
+        "an attributed statement should not lower its nested for, got {:?}",
+        parsed.semantic_rules()
+    );
 }
 
 #[test]

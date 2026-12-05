@@ -249,6 +249,7 @@ impl StatementParser<'_> {
     /// returns `None` so the caller can try another form.
     fn try_parse_insert_atom(&mut self) -> Option<Expr> {
         let start_span = self.peek_span()?;
+        let before = self.diagnostics.len();
         let slice = self.tokens.get(self.cursor..self.limit)?;
         let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
         pratt.set_in_block_item(true);
@@ -259,7 +260,12 @@ impl StatementParser<'_> {
             .and_then(|prefix| pratt.parse_postfix(prefix));
         let mut errors = pratt.ts.take_errors();
         self.diagnostics.append(&mut errors);
-        let expr = parsed?;
+        let Some(expr) = parsed else {
+            if self.diagnostics.len() == before {
+                self.report(start_span, STATEMENT_EXPECTED_ERROR);
+            }
+            return None;
+        };
         if !is_atom(&expr) {
             self.report(start_span, STATEMENT_EXPECTED_ERROR);
             return None;

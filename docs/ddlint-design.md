@@ -257,15 +257,15 @@ remain scheduled. This is pre-release syntax work: the specification records
 the change and no migration guidance is provided.
 
 Sequencing and rule-level `for` continue that alignment.
-[ADR 009](adrs/adr-0009-semicolon-sequencing-and-for-statements.md) records that
-`;` is a block-item separator and nothing else; that a top-level `for` takes
-upstream's atom header and lowers upstream's statement grammar into rules; that
-a rule-body `for` is an expression clause declaring nothing for later clauses;
-that an expression `for` has no guard and takes no postfix form; and that `if`
-and `for` tails parse as terms. The statement tree is private and transient, as
-upstream's is, so no statement node is added to the CST. Lowering is a pure
-structural recursion whose lemmas are checked by tests and recorded as not
-proved (section 6).
+[ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md) records
+that `;` is a block-item separator and nothing else; that a top-level `for`
+takes upstream's atom header and lowers upstream's statement grammar into
+rules; that a rule-body `for` is an expression clause declaring nothing for
+later clauses; that an expression `for` has no guard and takes no postfix form;
+and that `if` and `for` tails parse as terms. The statement tree is private and
+transient, as upstream's is, so no statement node is added to the CST. Lowering
+is a pure structural recursion whose lemmas are checked by tests and recorded
+as not proved (section 6).
 
 Relation declarations use the same CST-backed boundary. The `Relation` wrapper
 models the declaration preamble with `RelationRole` (`Input`, `Output`, or

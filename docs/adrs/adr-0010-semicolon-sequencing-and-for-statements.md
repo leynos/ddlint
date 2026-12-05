@@ -1,4 +1,4 @@
-# Architectural decision record (ADR) 0009: `;` sequencing and `for` statements
+# Architectural decision record (ADR) 0010: `;` sequencing and `for` statements
 
 ## Status
 

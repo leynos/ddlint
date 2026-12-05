@@ -200,7 +200,7 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 103 code files and
-5,935 net code lines, over both code triggers (75 files, 3,000 lines);
+5,956 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 12 files and 794 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 103 code files and 5,935 net lines.
+  tolerance outcome was re-measured at 103 code files and 5,956 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -442,6 +442,16 @@ by commit.
   forms; the seed was removed. The tolerance text now records the documentation
   measurement of 12 files and 794 net lines.
 
+- [x] (2026-12-05T19:45Z) Formal-review round on `e862c563`. A dangling prefix
+  operator in an insert head now reports the missing operand; an attributed
+  statement claims its full extent so a nested `for` is not scanned as an
+  independent statement; the semicolon sequencing record is renumbered ADR 0010
+  because main added ADR 0009 for the OrthoConfig migration; and the plan
+  distinguishes the pattern scan from the value probe and qualifies the extent
+  invariant for multiline locations. The access-dot predicate and delimiter
+  depth helper are shared rather than duplicated, and the guide's
+  `test-support` dependency now carries a version.
+
 ## Surprises & discoveries
 
 - Observation: upstream has no terminating `.` after a top-level `for`
@@ -532,16 +542,16 @@ by commit.
   so the statement's end is a line boundary for the relation and rule scanners.
   The pre-scan recognizes a candidate `for` at delimiter depth zero and at a
   line start, which excludes one inside a function body or attribute.
-- Assignment scan boundary. Decision: an assignment's search for a depth-zero
-  `in` ends at a depth-zero statement boundary: a non-access `.`, `;`, `,`,
-  `}`, a rule's `:-`, an `else`, or a line-start `for`. A field-access dot is
-  part of the expression, so `x.f in B(a)` still finds its separator.
-  Rationale: at depth zero those tokens separate block items, match arms,
-  branches, or statements, so an `in` beyond them belongs to another statement;
-  separators inside the statement's own nested braces sit at a deeper depth and
-  do not end the scan. A match arm's comma and an `else` keyword bound the
-  search to the current branch, and a line-start `for` bounds it to the current
-  statement.
+- Assignment recognition. Decision: an assignment is recognized by Pratt
+  probes, not by a token-level `in` search. The pattern form scans for a
+  depth-zero `=` only up to a statement boundary (a non-access `.`, `;`, `,`,
+  `}`, `:-`, `else`, or `for`); once a candidate `=` is found, the value is
+  parsed as an expression and the form commits only when `in` follows. The
+  expression form parses the condition as an expression and commits only when
+  `in` follows. Rationale: a `for` inside a value or condition stays part of
+  that expression, while a `for` after a completed insert starts the next
+  statement. Separators inside the statement's own nested braces sit at a
+  deeper depth and do not end the pattern scan.
 - Rendered rules use s-expressions. Deviation: the plan's BDD tables show
   source-like rules (`B(a) :- A(a)`), but the AST has no source printer, so
   `test_util::render_semantic_rule` renders s-expressions
@@ -728,7 +738,7 @@ by commit.
   3.3.6. Rationale: see `Formal verification decision`. Date/Author:
   2026-11-23, planning agent; accepted by the user on 2026-11-30.
 - SF-D10. Decision: record the decisions in
-  `docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md`, referenced
+  `docs/adrs/adr-0010-semicolon-sequencing-and-for-statements.md`, referenced
   from `docs/ddlint-design.md` and indexed in `docs/contents.md`, and amend
   ADR-0006 with an `Amended by ADR-0009 (YYYY-MM-DD)` banner in its Status
   section and an `## Amendments` section (`BG-D3` named `BinaryOp::Seq`, and
@@ -1167,7 +1177,10 @@ rules.
   is visible outside that loop's body.
 - `INV-EXTENT` (`REQ-FTL-STMT`): a well-formed top-level statement's extent
   ends at its last token, and the next declaration, on the same or a later
-  line, parses exactly as it would without the statement before it.
+  line, parses exactly as it would without the statement before it. Exception:
+  a location expression that continues onto the next line absorbs the following
+  tokens, so a declaration written there is not parsed as it would be
+  standalone; the extent and recovery tests exclude that case.
 - `INV-COVER` (`REQ-FTL-STMT`): every non-trivia token of a program lies in a
   declaration span, a statement extent, or a diagnostic span; nothing is
   silently dropped.
@@ -1762,7 +1775,7 @@ explodeMatchCases l = map (map (\(a,b) -> (l !! a, if a == b then eTrue else eFa
 ```
 
 `EP-M1` evidence:
-`docs/adrs/adr-0009-semicolon-sequencing-and-for-statements.md` (Status,
+`docs/adrs/adr-0010-semicolon-sequencing-and-for-statements.md` (Status,
 decisions `SF-D1` to `SF-D16`, consequences, risks), the ADR-0006
 `## Amendments` section, the specification target grammar, register items 8,
 16, 23, and 24, roadmap items 2.6.16 and 2.6.17, and the corrected

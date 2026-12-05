@@ -14,7 +14,7 @@
 
 mod assignment;
 mod block;
-mod delimiter;
+pub(super) mod delimiter;
 mod dispatch;
 mod header;
 mod model;

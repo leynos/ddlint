@@ -80,12 +80,18 @@ impl PreScan<'_> {
     /// Parse the statement at the cursor and advance past it.
     fn read_statement(&mut self, span: Span) {
         if let Some(attribute_span) = preceding_attribute(self.tokens, self.index) {
-            self.statements.push(TopLevelStatement {
-                span,
-                tree: None,
-                diagnostics: vec![Simple::custom(attribute_span, STATEMENT_ATTRIBUTE_ERROR)],
-            });
-            self.index += 1;
+            // Parse the attributed statement only to claim its extent, so a
+            // nested `for` in its body is not scanned as an independent
+            // statement. Its diagnostics are replaced by the attribute error.
+            let mut statement =
+                parse_top_level_statement(self.tokens, self.src, self.index, self.tokens.len());
+            if statement.tree.is_none() {
+                statement.span.end = self.recovery_end(statement.span.end);
+            }
+            statement.tree = None;
+            statement.diagnostics = vec![Simple::custom(attribute_span, STATEMENT_ATTRIBUTE_ERROR)];
+            self.advance_past(&statement, span);
+            self.statements.push(statement);
             return;
         }
         let mut statement =
