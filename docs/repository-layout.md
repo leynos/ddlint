@@ -141,9 +141,9 @@ modules share, including delimiter and block-state rules, live in the
 
 - Owns block item parsing: `parse_block`, `parse_block_items`,
   `finish_block`, and the private `classify_block_follow` classifier.
-- Reads every item at `BLOCK_ITEM_MIN_BP` so an item cannot swallow the
-  following `;`, and owns the empty-item and missing-separator diagnostics
-  through `error_messages.rs` constants.
+- Reads every item at `parse_expr(0)` and consumes `;` as the block-item
+  separator, and owns the empty-item and missing-separator diagnostics through
+  `error_messages.rs` constants.
 - Should remain the only place that maps `ItemPosition` and the next token to
   a block action; callers should not duplicate that classification.
 

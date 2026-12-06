@@ -20,13 +20,13 @@ section. The conventions those modules share are recorded below.
   order for blocks. `sema` and rule-body classification must handle
   `Expr::Block` and `Expr::Group` in dedicated arms rather than unwrapping
   either variant generically, because only the block carries statements.
-- `BLOCK_ITEM_MIN_BP` is owned by `precedence.rs` and is the sole minimum
-  binding power for block items. Block state is entered through
-  `with_block_item_scope` and restored through `with_nested_delimiter_scope`;
-  every new delimiter context must use the latter rather than reading the
-  ambient `;` flag. A `for` guard uses `with_guard_expression_scope`, which
-  clears the `;` state and keeps the struct-literal guard active, so `ident {`
-  there is not a struct literal.
+- Block items parse at `parse_expr(0)`; `;` is a block-item separator only,
+  never an operator. Block state is entered through `with_block_item_scope` and
+  restored through `with_nested_delimiter_scope`; every new delimiter context
+  must use the latter rather than reading the ambient `;` flag. An expression
+  `for` takes no guard; `with_guard_expression_scope` is used only to consume
+  and report a forbidden guard in `parse_for_expression`
+  (`src/parser/expression/control_flow.rs`).
 - `test_util::block` mirrors `BlockExpr` construction for tests. Keep it in
   step with the AST rather than reimplementing block construction in a test.
 - Parse a rule-body literal with `parse_rule_body_expression`, never
@@ -38,6 +38,20 @@ section. The conventions those modules share are recorded below.
   helper-stage logic to `rule.rs`.
 - Prefer `Relation::role()` and `Relation::kind()` for new relation-aware
   logic. Use `is_input()` and `is_output()` only as predicate conveniences.
+- Top-level statements own their tree and extents. `parse_top_level_statements`
+  in `src/parser/expression/statement/prescan.rs` runs before the span scanners
+  and records each `TopLevelStatement`; `collect_rule_spans` consumes those
+  extents rather than rescanning statement bodies. `ScopeKind::ForStatement` and
+  `ScopeOrigin::TopLevelForStatement` in `src/sema/loop_scope.rs` and
+  `src/sema/model.rs` give every rule of one statement a shared binder scope.
+- The expression Pratt's `in_block_item` flag makes a depth-zero `;` end the
+  current item, and its statement-mode flag leaves a terminating dot for the
+  statement parser; neither flag may be replaced by a token rescan.
+- `parse_tokens_full` and `TokenScan` in `src/parser/mod.rs` produce the
+  diagnostic span set, while `RuleScan` in `src/parser/span_scanners/rules.rs`
+  carries rule spans, expression spans, and diagnostics. `test_util::semantic`
+  is the only renderer used by statement tests; do not add a second source
+  printer.
 - Prefer `Relation::body()` over combining `columns()` and `element_type()`
   when code must branch on relation body shape.
 - Keep postfix dispatch in `postfix.rs`; add new postfix behaviour there only

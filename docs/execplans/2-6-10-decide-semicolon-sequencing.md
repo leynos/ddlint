@@ -201,7 +201,7 @@ Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 103 code files and
 5,971 net code lines, over both code triggers (75 files, 3,000 lines);
-documentation stayed within budget at 12 files and 794 net lines, and
+documentation stayed within budget at 15 files and 886 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
 statement parser's seven modules, the four-module lowering property, its
@@ -451,6 +451,15 @@ by commit.
   invariant for multiline locations. The access-dot predicate and delimiter
   depth helper are shared rather than duplicated, and the guide's
   `test-support` dependency now carries a version.
+
+- [x] (2026-12-06T10:00Z) Pre-merge documentation check. The repository's
+  unreleased-changelog convention requires breaking-change entries and
+  before/after shapes for removed APIs, as the existing v0.2.0 migration guide
+  does. The earlier no-migration note is amended for this unreleased cycle:
+  `CHANGELOG.md` lists the removed items, the v0.2.0 guide gains a sequencing
+  and control-flow section, and the users' guide links it. Developer-facing
+  notes replace the removed `BLOCK_ITEM_MIN_BP`/`BP_SEQ` descriptions with
+  `parse_expr(0)` and document the statement pipeline's internal APIs.
 
 ## Surprises & discoveries
 

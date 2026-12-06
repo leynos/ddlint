@@ -161,8 +161,8 @@ conformance register.
 ### Block expressions and the `;` state
 
 - `T_LBRACE` always dispatches to `parse_block`. `parse_block_items` reads each
-  item at `BLOCK_ITEM_MIN_BP` (`BP_SEQ + 1`), so an item cannot absorb the
-  following `;` through the sequencing operator.
+  item at `parse_expr(0)` and consumes `;` as the block-item separator, so an
+  item cannot absorb it as an operator.
 - `classify_block_follow` maps the item position (`Opening`, `AfterItem`,
   `AfterSeparator`) and the next token to the next action, which keeps the
   empty-item and missing-separator diagnostics in one place.
@@ -170,9 +170,10 @@ conformance register.
   `with_nested_delimiter_scope` wraps every nested delimiter context -
   parentheses, brackets, braces, call arguments, and match arms - so a `;`
   inside those delimiters keeps its sequencing meaning. A `for` guard uses
-  `with_guard_expression_scope`, which clears the `;` state and keeps the
-  struct-literal guard active, so `ident {` there is not a struct literal. This
-  is the `BG-D11` invariant and the subject of `V-B2` to `V-B4`.
+  `with_guard_expression_scope`, which clears the `;` state while a forbidden
+  expression-`for` guard is consumed; expression `for` loops take no guard, so
+  `ident {` there is not a struct literal. This is the `BG-D11` invariant and
+  the subject of `V-B2` to `V-B4`.
 - `BlockExpr::from_items` returns `None` exactly for an empty item list that
   ends with `;`, which is the `{ ; }`-style empty item already rejected by
   `classify_block_follow`.

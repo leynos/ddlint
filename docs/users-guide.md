@@ -30,9 +30,9 @@ against regression.
 
 ### Unreleased behaviour changes
 
-Three library changes are not yet in a release. None of them removes an API, so
-no code migration is required for them, but results observed through the
-previous release can change:
+These library changes are not yet in a release. Some remove or change public
+items, so code that names them must change, and results observed through the
+previous release can also change:
 
 - Public methods listed under [Const-capable APIs](#const-capable-apis) can now
   be evaluated in `const` items. Existing calls are unaffected.
@@ -66,7 +66,14 @@ Braces in expression-prefix position now parse as `Expr::Block`, which adds an
 `Expr` variant and so affects code that matches `Expr` exhaustively. `Expr` has
 no `#[non_exhaustive]` attribute, so such a match must gain a `Block` arm to
 compile. `BinaryOp::Seq` is removed, so `Expr::Group` now carries only
-parenthesized groups; `Expr::MapLit` still carries bracket maps.
+parenthesized groups; `Expr::MapLit` still carries bracket maps. The rule-body
+`for` API is also removed: `RuleBodyTerm::ForLoop`, `RuleForLoop`,
+`Rule::flattened_body_terms`, `SemanticRule::patterns`, the guard field on
+`Expr::ForLoop`, `lower_top_level_for`, and `UseOrigin::ForIterable` and
+`UseOrigin::ForGuard` no longer exist. Rule-body loops are expressions, and
+top-level `for` statements provide the relational form. The
+[v0.2.0 migration guide](./v0-2-0-migration-guide.md#sequencing-and-control-flow-grammar)
+shows the before-and-after call shapes.
 
 ## Planned CLI configuration
 

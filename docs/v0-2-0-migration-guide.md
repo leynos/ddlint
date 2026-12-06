@@ -109,6 +109,61 @@ match expression.parse() {
 }
 ```
 
+## Sequencing and control-flow grammar
+
+The semicolon is no longer an expression operator. It separates items only
+inside a block:
+
+```rust
+// Before: a sequencing expression.
+let sequence = a; b;
+
+// After: a block sequences its items, and the final item is the value.
+let sequence = { a; b };
+```
+
+A semicolon outside braces reports `SEMICOLON_OUTSIDE_BLOCK_ERROR` once per
+separator and is consumed for recovery. `BinaryOp::Seq` is removed, so matches
+on `BinaryOp` lose that variant, and `Expr::Group` now carries only
+parenthesized groups.
+
+An expression `for` takes no guard, and both control-flow forms take a single
+term as their body:
+
+```rust
+// Before
+let guarded = for (x in xs if x > 0) { f(x) };
+let call = for (x in xs) f(x);
+
+// After: test inside the body, and brace a non-term body.
+let guarded = for (x in xs) { if x > 0 { f(x) } else { 0 } };
+let call = for (x in xs) { f(x) };
+```
+
+The `if` condition, both `if` branches, and the `for` body are terms. A
+trailing operator therefore applies to the whole expression:
+`if (c) { a } else { b } ++ x` is `(if (c) { a } else { b }) ++ x`.
+Parenthesize a non-term condition and brace a non-term branch or body.
+
+A relational loop is now a top-level `for` statement, which lowers by
+`convertStatement`:
+
+```rust
+// Before: a rule-body for flattened into relational clauses.
+Output(x) :- Source(x), for (y in Items(x)) Inner(y).
+
+// After: a statement over an atom header.
+for (Source(x)) for (y in Items(x)) Output(x)
+```
+
+`RuleBodyTerm::ForLoop`, `RuleForLoop`, `Rule::flattened_body_terms`,
+`SemanticRule::patterns`, the guard field on `Expr::ForLoop`,
+`UseOrigin::ForIterable`, and `UseOrigin::ForGuard` are removed. A rule-body
+`for` is an ordinary expression clause; use `SemanticRule::body()` terms,
+`UseOrigin::Variable` for its bindings, and the ordinary relation-use origin
+for its iterable. `lower_top_level_for` becomes `lower_top_level_statements`,
+and `test_util::for_loop` takes `(pattern, iterable, body)` without a guard.
+
 ## Scanner behaviour changes
 
 Three observable changes accompany the API:
