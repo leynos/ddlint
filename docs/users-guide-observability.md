@@ -10,7 +10,7 @@ Enable the supplied adapter in the application dependency:
 <!-- tested-example: users-guide-observability-dependency -->
 ```toml
 [dependencies]
-ddlint = { version = "0.1.0", features = ["observability"] }
+ddlint = { path = "../ddlint", features = ["observability"] }
 ```
 
 Initialize the application's tracing subscriber and metrics recorder, then

@@ -361,7 +361,7 @@ No terminating `.` is written.
 
 The example uses `test_util`, which is compiled only under `cfg(test)` or with
 the `test-support` feature, so its dependency needs
-`ddlint = { version = "0.1.0", features = ["test-support"] }`.
+`ddlint = { path = "../ddlint", features = ["test-support"] }`.
 
 <!-- tested-example: users-guide-top-level-for-lowering -->
 ```rust

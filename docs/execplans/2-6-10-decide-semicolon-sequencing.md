@@ -557,10 +557,9 @@ by commit.
   `test_util::render_semantic_rule` renders s-expressions
   (`(call B a) :- (call A a)`). The semantic content is identical; the feature
   tables use the renderer's spelling.
-- Bare-atom header. Deviation: the plan's BDD row `for (x in xs) Out(x)` is
-  listed as an atom error, but `SF-D5` accepts a bare relation name (`R`
-  matches every record), so `xs` is a valid atom. The row uses
-  `for (a + b) Out(x)` instead, which is genuinely not an atom.
+- Bare-atom header. The plan's BDD row `for (x in xs) Out(x)` is an atom
+  error because a header atom's terminal name must begin with an upper-case
+  character. The table uses `for (a + b) Out(x)` as a clearer non-atom case.
 
 - EP-M0. Decision: implement EP-M4 as planned. Evidence, from a temporary
   `#[cfg(test)]` module over `tokenize_without_trivia` that was deleted after
@@ -836,8 +835,9 @@ Lessons and deviations, recorded for the next reader:
 - The BDD tables and snapshots render rules as s-expressions, because the AST
   has no source printer. The plan's source-like spellings were idealized; the
   semantic content is identical.
-- The plan's row `for (x in xs) Out(x)` cannot be an atom error, because
-  `SF-D5` accepts a bare relation name. `for (a + b) Out(x)` is used instead.
+- The plan's row `for (x in xs) Out(x)` is an atom error because the header
+  atom's terminal name must be upper-case; the table also uses
+  `for (a + b) Out(x)` as a clearer non-atom case.
 - `mapsplice` cannot parse this roadmap: the pre-existing top-level
   `- [x] 2.6.6.1.` addendum violates its grammar. Roadmap items 2.6.16 and
   2.6.17 were inserted with a direct edit and validated by the Markdown gates.

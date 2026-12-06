@@ -258,16 +258,17 @@ This register tracks parser behaviour against the syntax specification.
   (`src/parser/expression/control_flow.rs`, `src/parser/expression/prefix.rs`,
   `src/parser/expression/pratt/postfix.rs`).
 - Spec/target behaviour: upstream DDlog has `;` only inside block expressions,
-  parses a top-level `for` header as an atom with an optional `v in` binder
-  (rejecting `for (a in A(a))`), and treats a rule-body `for` as an expression
-  loop over a collection. Upstream `if`/`for` branches are terms, so
-  `{ if c { a } else { b } ++ x }` also differs. The target, decided in
+  parses a top-level `for` header as an atom with an optional `v in` binder,
+  and treats a rule-body `for` as an expression loop over a collection. Upstream
+  `if`/`for` branches are terms, so `{ if c { a } else { b } ++ x }` also
+  differs. The target, decided in
   [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md), is to
   align all five: `;` only as a block separator, upstream's atom header and
-  statement body with `convertStatement` lowering, expression-clause rule-body
-  `for`, no expression `for` guard, no postfix on a `for`, and terms for `if`
-  and `for` tails. Sections 3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 record the
-  target grammar.
+  statement body with `convertStatement` lowering (`for (a in A(a))` parses;
+  the duplicate declaration is a scope error owned by roadmap 4.1.5),
+  expression-clause rule-body `for`, no expression `for` guard, no postfix on a
+  `for`, and terms for `if` and `for` tails. Sections 3.4, 4, 5.8, 5.10, 5.13,
+  6.5, and 10 record the target grammar.
 - Decision status: `implemented`.
 - Roadmap item: `docs/roadmap.md` item `2.6.10`.
 

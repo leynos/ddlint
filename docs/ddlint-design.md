@@ -265,7 +265,7 @@ later clauses; that an expression `for` has no guard and takes no postfix form;
 and that `if` and `for` tails parse as terms. The statement tree is private and
 transient, as upstream's is, so no statement node is added to the CST. Lowering
 is a pure structural recursion whose lemmas are checked by tests and recorded
-as not proved (section 6).
+as not proved (section 2.6).
 
 Relation declarations use the same CST-backed boundary. The `Relation` wrapper
 models the declaration preamble with `RelationRole` (`Input`, `Output`, or
