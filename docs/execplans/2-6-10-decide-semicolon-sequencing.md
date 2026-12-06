@@ -201,7 +201,7 @@ Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 103 code files and
 5,971 net code lines, over both code triggers (75 files, 3,000 lines);
-documentation stayed within budget at 15 files and 885 net lines, and
+documentation stayed within budget at 15 files and 886 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
 statement parser's seven modules, the four-module lowering property, its

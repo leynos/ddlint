@@ -130,14 +130,14 @@ parenthesized groups.
 An expression `for` takes no guard, and both control-flow forms take a single
 term as their body:
 
-```rust
+```ddlog
 // Before
-let guarded = for (x in xs if x > 0) { f(x) };
-let call = for (x in xs) f(x);
+for (x in xs if x > 0) { f(x) }
+for (x in xs) f(x)
 
 // After: test inside the body, and brace a non-term body.
-let guarded = for (x in xs) { if (x > 0) { f(x) } else { 0 } };
-let call = for (x in xs) { f(x) };
+for (x in xs) { if (x > 0) { f(x) } else { 0 } }
+for (x in xs) { f(x) }
 ```
 
 The `if` condition, both `if` branches, and the `for` body are terms. A
