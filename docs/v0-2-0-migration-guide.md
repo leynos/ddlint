@@ -41,6 +41,7 @@ strings become comparisons against borrowed names.
 
 Before:
 
+<!-- tested-example: migration-example-00 -->
 ```rust,no_run
 let names: Option<Vec<String>> = relation.primary_key()?;
 if let Some(names) = names {
@@ -50,6 +51,7 @@ if let Some(names) = names {
 
 After:
 
+<!-- tested-example: migration-example-01 -->
 ```rust,no_run
 if let Some(key) = relation.primary_key()? {
     assert_eq!(key.binder_names(), ["row"]);
@@ -59,6 +61,7 @@ if let Some(key) = relation.primary_key()? {
 Callers that need owned names, such as a value stored in a struct, bind the
 `PrimaryKey` and map the borrowed names themselves:
 
+<!-- tested-example: migration-example-02 -->
 ```rust,no_run
 let key = relation.primary_key()?.expect("primary key clause");
 let owned: Vec<String> = key
@@ -73,6 +76,7 @@ let owned: Vec<String> = key
 Previously a caller had to search the source for each name. With a `PrimaryKey`
 in hand, every binder and the clause itself carry source-absolute spans:
 
+<!-- tested-example: migration-example-03 -->
 ```rust,no_run
 for binder in key.binders() {
     assert_eq!(src.get(binder.span()), Some(binder.name()));
@@ -86,6 +90,7 @@ A clause may carry an expression after the binder list, as in
 `primary key (row) (row.author, row.title)`. The scanner preserves it as CST
 text, so no caller needs to re-scan for it.
 
+<!-- tested-example: migration-example-04 -->
 ```rust,no_run
 let key = relation.primary_key()?.expect("clause");
 assert_eq!(key.binder_names(), ["row"]);
@@ -98,6 +103,7 @@ Parsing the expression is a separate, lazy step. `parse()` reports errors at
 source-absolute spans and never hides the binders, so a caller can report a
 malformed expression while still using the binder list:
 
+<!-- tested-example: migration-example-05 -->
 ```rust,no_run
 match expression.parse() {
     Ok(expr) => println!("{expr:?}"),
@@ -112,14 +118,11 @@ match expression.parse() {
 ## Sequencing and control-flow grammar
 
 The semicolon is no longer an expression operator. It separates items only
-inside a block:
+inside a block.
 
-```rust
-// Before: a sequencing expression.
-let sequence = a; b;
-
-// After: a block sequences its items, and the final item is the value.
-let sequence = { a; b };
+<!-- tested-example: migration-expression-block -->
+```ddlog
+{ a; b; c }                       // a block sequences its items
 ```
 
 A semicolon outside braces reports `SEMICOLON_OUTSIDE_BLOCK_ERROR` once per
@@ -130,13 +133,11 @@ parenthesized groups.
 An expression `for` takes no guard, and both control-flow forms take a single
 term as their body:
 
+<!-- tested-example: migration-expression-guard -->
 ```ddlog
-// Before
-for (x in xs if x > 0) { f(x) }
-for (x in xs) f(x)
-
-// After: test inside the body, and brace a non-term body.
+for (x in xs if x > 0) { f(x) }   // error: a `for` body is a single term
 for (x in xs) { if (x > 0) { f(x) } else { 0 } }
+for (x in xs) f(x)                // error: a `for` body is a single term
 for (x in xs) { f(x) }
 ```
 
@@ -148,21 +149,22 @@ Parenthesize a non-term condition and brace a non-term branch or body.
 A relational loop is now a top-level `for` statement, which lowers by
 `convertStatement`:
 
-```rust
-// Before: a rule-body for flattened into relational clauses.
-Output(x) :- Source(x), for (y in Items(x)) Inner(y).
-
-// After: each relation literal becomes a for header, in the same order.
-for (Source(x)) for (y in Items(x, y)) for (Inner(y)) Output(x)
+<!-- tested-example: migration-sequencing-relational-loop -->
+```ddlog
+Output(x) :- Source(x), for (y in Items(x)) Inner(y).   // error: brace the loop body
+for (Source(x)) for (Item(x, y)) for (Inner(y)) Output(x)
 ```
 
 `RuleBodyTerm::ForLoop`, `RuleForLoop`, `Rule::flattened_body_terms`,
 `SemanticRule::patterns`, the guard field on `Expr::ForLoop`,
 `UseOrigin::ForIterable`, and `UseOrigin::ForGuard` are removed. A rule-body
-`for` is an ordinary expression clause; use `SemanticRule::body()` terms,
-`UseOrigin::Variable` for its bindings, and the ordinary relation-use origin
-for its iterable. `lower_top_level_for` becomes `lower_top_level_statements`,
-and `test_util::for_loop` takes `(pattern, iterable, body)` without a guard.
+`for` is an ordinary expression clause: inspect it through `Rule::body_terms()`
+and its `RuleBodyTerm::Expression` variant. Its bindings record
+`UseOrigin::Variable` uses, and its iterable is walked as variable uses rather
+than a relation read. `lower_top_level_for` and its replacement,
+`lower_top_level_statements`, are crate-internal (`pub(crate)`), so downstream
+crates need no change there. `test_util::for_loop` takes
+`(pattern, iterable, body)` without a guard.
 
 ## Scanner behaviour changes
 
