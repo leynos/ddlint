@@ -200,7 +200,7 @@ another.
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
 at the final implementation head): the pull request reached 103 code files and
-5,956 net code lines, over both code triggers (75 files, 3,000 lines);
+5,971 net code lines, over both code triggers (75 files, 3,000 lines);
 documentation stayed within budget at 12 files and 794 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
@@ -326,7 +326,7 @@ by commit.
   semantic-rule field table (statement index, source span, head span, and
   body-term spans) were added; the design records the proof recommendation
   (roadmap 3.3.7) and the binder-identity limitation (roadmap 3.3.5). The
-  tolerance outcome was re-measured at 103 code files and 5,956 net lines.
+  tolerance outcome was re-measured at 103 code files and 5,971 net lines.
 - [x] (2026-12-02T01:30Z) `EP-M7` close-out: lowering lemmas and the
   `SemanticBodyTerm` contract recorded in `docs/ddlint-design.md`; the
   extension procedure recorded in `docs/developers-guide.md`; register items 8
@@ -740,7 +740,7 @@ by commit.
 - SF-D10. Decision: record the decisions in
   `docs/adrs/adr-0010-semicolon-sequencing-and-for-statements.md`, referenced
   from `docs/ddlint-design.md` and indexed in `docs/contents.md`, and amend
-  ADR-0006 with an `Amended by ADR-0009 (YYYY-MM-DD)` banner in its Status
+  ADR-0006 with an `Amended by ADR-0010 (YYYY-MM-DD)` banner in its Status
   section and an `## Amendments` section (`BG-D3` named `BinaryOp::Seq`, and
   `BG-D11`'s propagation through `if` and `for` tails becomes moot), as the
   documentation style guide prescribes. ADR-0007 stays with the lexical-scope
@@ -816,7 +816,7 @@ Delivered. All seven milestones are complete and every decision in `SF-D1` to
   `convertStatement` lowering into ordered, spanned `SemanticRule`s. Sema puts
   the statement's binders in one statement scope, so a multi-rule statement
   reports each binder once.
-- Documentation, register, roadmap, and ADR-0009 agree with the code.
+- Documentation, register, roadmap, and ADR-0010 agree with the code.
 
 Acceptance evidence, per criterion: `make test` (unit, integration, BDD,
 trybuild, and doctests), `make lint` (interrograte, Clippy, rustdoc,

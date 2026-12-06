@@ -262,6 +262,19 @@ fn a_rejected_attributed_statement_does_not_emit_nested_rules() {
         "an attributed statement should not lower its nested for, got {:?}",
         parsed.semantic_rules()
     );
+
+    let same_line_src = "#[derive(Foo)]\nfor (A(a)) B(a) for (C(c)) D(c)";
+    let same_line = parse_err(same_line_src);
+    let rendered: Vec<String> = same_line
+        .semantic_rules()
+        .iter()
+        .map(render_semantic_rule)
+        .collect();
+    assert_eq!(
+        rendered,
+        ["(call D c) :- (call C c)"],
+        "the same-line statement after an attributed one should lower"
+    );
 }
 
 #[test]

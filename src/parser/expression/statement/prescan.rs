@@ -88,9 +88,11 @@ impl PreScan<'_> {
             if statement.tree.is_none() {
                 statement.span.end = self.recovery_end(statement.span.end);
             }
+            // Advance before clearing the tree: a successfully parsed
+            // statement keeps its same-line boundary for the next `for`.
+            self.advance_past(&statement, span);
             statement.tree = None;
             statement.diagnostics = vec![Simple::custom(attribute_span, STATEMENT_ATTRIBUTE_ERROR)];
-            self.advance_past(&statement, span);
             self.statements.push(statement);
             return;
         }
