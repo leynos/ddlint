@@ -170,10 +170,10 @@ conformance register.
   `with_nested_delimiter_scope` wraps every nested delimiter context -
   parentheses, brackets, braces, call arguments, and match arms - so a `;`
   inside those delimiters keeps its sequencing meaning. A `for` guard uses
-  `with_guard_expression_scope`, which clears the `;` state while a forbidden
-  expression-`for` guard is consumed; expression `for` loops take no guard, so
-  `ident {` there is not a struct literal. This is the `BG-D11` invariant and
-  the subject of `V-B2` to `V-B4`.
+  `with_guard_expression_scope`, which clears the block-item context so a
+  forbidden expression-`for` guard cannot absorb a `;`; expression `for` loops
+  take no guard, so `ident {` there is not a struct literal. This is the
+  `BG-D11` invariant and the subject of `V-B2` to `V-B4`.
 - `BlockExpr::from_items` returns `None` exactly for an empty item list that
   ends with `;`, which is the `{ ; }`-style empty item already rejected by
   `classify_block_follow`.

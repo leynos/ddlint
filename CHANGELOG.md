@@ -17,11 +17,10 @@
   branches, and the `for` body are terms; an expression `for` takes no guard
   and rejects every postfix form. `BinaryOp::Seq`, `RuleBodyTerm::ForLoop`,
   `RuleForLoop`, `Rule::flattened_body_terms`, `SemanticRule::patterns`, the
-  guard field on `Expr::ForLoop`, `lower_top_level_for`, and
-  `UseOrigin::ForIterable`/`ForGuard` are removed; `Expr::Group` covers only
-  parentheses. Rule-body loops are expression clauses, and relational loops use
-  the new top-level `for` statement. `test_util::for_loop` takes
-  `(pattern, iterable, body)`. The
+  guard field on `Expr::ForLoop`, and `UseOrigin::ForIterable`/`ForGuard` are
+  removed; `Expr::Group` covers only parentheses. Rule-body loops are
+  expression clauses, and relational loops use the new top-level `for`
+  statement. `test_util::for_loop` takes `(pattern, iterable, body)`. The
   [v0.2.0 migration guide](docs/v0-2-0-migration-guide.md) shows the
   before-and-after shapes.
 

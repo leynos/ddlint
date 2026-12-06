@@ -136,7 +136,7 @@ let guarded = for (x in xs if x > 0) { f(x) };
 let call = for (x in xs) f(x);
 
 // After: test inside the body, and brace a non-term body.
-let guarded = for (x in xs) { if x > 0 { f(x) } else { 0 } };
+let guarded = for (x in xs) { if (x > 0) { f(x) } else { 0 } };
 let call = for (x in xs) { f(x) };
 ```
 
@@ -152,8 +152,8 @@ A relational loop is now a top-level `for` statement, which lowers by
 // Before: a rule-body for flattened into relational clauses.
 Output(x) :- Source(x), for (y in Items(x)) Inner(y).
 
-// After: a statement over an atom header.
-for (Source(x)) for (y in Items(x)) Output(x)
+// After: each relation literal becomes a for header, in the same order.
+for (Source(x)) for (y in Items(x, y)) for (Inner(y)) Output(x)
 ```
 
 `RuleBodyTerm::ForLoop`, `RuleForLoop`, `Rule::flattened_body_terms`,

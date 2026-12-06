@@ -47,11 +47,11 @@ section. The conventions those modules share are recorded below.
 - The expression Pratt's `in_block_item` flag makes a depth-zero `;` end the
   current item, and its statement-mode flag leaves a terminating dot for the
   statement parser; neither flag may be replaced by a token rescan.
-- `parse_tokens_full` and `TokenScan` in `src/parser/mod.rs` produce the
-  diagnostic span set, while `RuleScan` in `src/parser/span_scanners/rules.rs`
-  carries rule spans, expression spans, and diagnostics. `test_util::semantic`
-  is the only renderer used by statement tests; do not add a second source
-  printer.
+- `parse_tokens_full` and `TokenScan` in `src/parser/span_scanner.rs` produce
+  the diagnostic span set, while `RuleScan` in
+  `src/parser/span_scanners/rules.rs` carries rule spans, expression spans, and
+  diagnostics. `test_util::semantic` is the only renderer used by statement
+  tests; do not add a second source printer.
 - Prefer `Relation::body()` over combining `columns()` and `element_type()`
   when code must branch on relation body shape.
 - Keep postfix dispatch in `postfix.rs`; add new postfix behaviour there only
