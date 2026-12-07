@@ -25,6 +25,11 @@ mod support;
 use assign::assignment_statement;
 use support::is_at_line_start;
 
+#[path = "rules_boundary.rs"]
+mod boundary;
+
+use boundary::statement_boundary;
+
 fn rule_decl() -> impl Parser<SyntaxKind, Span, Error = Simple<SyntaxKind>> {
     let ws = inline_ws().repeated().ignored();
 
@@ -312,26 +317,6 @@ pub(crate) struct RuleScan {
     pub(crate) errors: Vec<Simple<SyntaxKind>>,
 }
 
-/// The recorded statement that starts at `start`, if any.
-///
-/// Statements are recorded in source order, so the lookup is a binary search.
-fn recorded_statement(
-    statements: &[TopLevelStatement],
-    start: usize,
-) -> Option<&TopLevelStatement> {
-    debug_assert!(
-        statements.windows(2).all(|window| match window {
-            [first, second] => first.span.start <= second.span.start,
-            _ => true,
-        }),
-        "statements must be sorted by start offset"
-    );
-    statements
-        .binary_search_by_key(&start, |statement| statement.span.start)
-        .ok()
-        .and_then(|position| statements.get(position))
-}
-
 /// Collect rule spans, skipping the extents of already parsed statements.
 ///
 /// `statements` were parsed before the other scanners ran so their ends could
@@ -364,9 +349,9 @@ pub(crate) fn collect_rule_spans(
             continue;
         }
 
-        if let Some(statement) = recorded_statement(statements, span.start) {
-            st.stream.skip_until(statement.span.end.max(span.end));
-            statement_boundary_pending = statement.tree.is_some();
+        if let Some(boundary) = statement_boundary(statements, span.start) {
+            st.stream.skip_until(boundary.end.max(span.end));
+            statement_boundary_pending = boundary.has_tree;
             continue;
         }
 

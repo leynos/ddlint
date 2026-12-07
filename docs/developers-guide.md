@@ -68,10 +68,29 @@ section. The conventions those modules share are recorded below.
 - Keep typed consumer-facing relation metadata in `ast/relation.rs`, and
   inspection-only CST traversal in `ast/relation/inspect.rs`.
 - Route reserved-token diagnostics through `src/parser/reserved_tokens.rs`.
-  That module owns the parser-internal messages and the `rejection_for`
-  predicate for unsupported legacy tokens. The canonical public policy table
-  lives in `docs/differential-datalog-parser-syntax-spec-updated.md` section
-  `9.1`; avoid duplicating it in code comments or local scanner modules.
+- `Pratt::parse_term` and `starts_term` in
+  `src/parser/expression/prefix.rs` own upstream's term grammar. The `elhs`
+  probe checkpoints the token stream, rewinds when no `=`, and reuses the
+  parsed prefix rather than parsing a group twice.
+- `is_access_follower` in `src/parser/expression/statement/delimiter.rs` is the
+  single access-dot rule shared by the statement extent scanners and Pratt's
+  postfix loop; a dot followed by a number or a lower-case/underscore name is
+  an access, and every other following token makes it a terminator.
+- `collect_relation_spans_with_boundaries` in
+  `src/parser/span_scanners/relations/mod.rs` owns the statement-boundary
+  contract for relation scanning: scanner work stops at each recorded statement
+  boundary and never treats a statement body as a declaration.
+- `walk_for_loop_scope` in `src/sema/loop_scope.rs` walks expression loops;
+  the statement-scope collector in `src/sema/semantic_rules.rs` declares a
+  statement's binders once and links each lowered rule to that scope.
+- `TokenStream::checkpoint` and `rewind` in
+  `src/parser/expression/token_stream.rs` must restore tokens, diagnostics, and
+  `last_end` together; `retain_errors_from` keeps only diagnostics matching the
+  caller's predicate, so a speculative parse cannot leave stale errors. That
+  module owns the parser-internal messages and the `rejection_for` predicate
+  for unsupported legacy tokens. The canonical public policy table lives in
+  `docs/differential-datalog-parser-syntax-spec-updated.md` section `9.1`;
+  avoid duplicating it in code comments or local scanner modules.
 - Keep expected-token types private to parser test fixtures:
   `ExpectedReservedToken` pairs lexemes with diagnostic constants, and
   `ReservedTokenScenario` owns `SourceText` plus that expectation;
@@ -311,10 +330,11 @@ matching an intermediate representation.
 
 A top-level `for` statement is parsed by `src/parser/expression/statement/` and
 lowered by `src/parser/top_level_for/lowering.rs`. The statement tree is
-private and transient, matching upstream's `Statement`; the rules scanner
-normally drives `parse_top_level_statement`, and the pre-scan in
-`statement/prescan.rs` locates statements before the other scanners so a
-declaration after a statement is still found.
+private and transient, matching upstream's `Statement`.
+`parse_top_level_statements` in `statement/prescan.rs` calls
+`parse_top_level_statement`; `parse_tokens_full` runs the pre-scan before the
+span scanners, and the rules scanner consumes the recorded extents. This keeps
+a declaration after a statement scannable.
 
 A new statement form must extend three things together, in one change:
 

@@ -227,10 +227,8 @@ impl StatementParser<'_> {
     /// caller commits them only when the expected separator follows.
     fn speculate_expr(&self, start: usize) -> Option<(Expr, usize, Vec<Simple<SyntaxKind>>)> {
         let slice = self.tokens.get(start..self.limit)?;
-        let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
-        pratt.set_in_block_item(true);
+        let mut pratt = Pratt::new_statement_block_item(slice.iter().cloned(), self.src);
         pratt.enable_rule_body();
-        pratt.set_statement_mode();
         pratt.set_eof_end(self.range_end(self.limit));
         let expr = pratt.parse_expr(0)?;
         let consumed = pratt.last_consumed_end();

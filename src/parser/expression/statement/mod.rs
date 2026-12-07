@@ -134,7 +134,7 @@ impl<'a> StatementParser<'a> {
 
     pub(super) fn kind_at(&self, index: usize) -> Option<SyntaxKind> {
         #[cfg(test)]
-        super::token_stream::record_scan_visit();
+        super::test_support::record_visit();
         self.tokens.get(index).map(|(kind, _)| *kind)
     }
 
@@ -224,10 +224,8 @@ impl<'a> StatementParser<'a> {
             return None;
         }
         let slice = self.tokens.get(start..end)?;
-        let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
+        let mut pratt = Pratt::new_statement(slice.iter().cloned(), self.src);
         pratt.enable_rule_body();
-        pratt.set_statement_mode();
-        pratt.set_statement_mode();
         pratt.set_eof_end(self.range_end(end));
         let expr = pratt.parse_complete();
         self.diagnostics.extend(pratt.ts.take_errors());
@@ -237,8 +235,7 @@ impl<'a> StatementParser<'a> {
     /// Parse one atom (prefix and postfix forms only) over `start..end`.
     pub(super) fn parse_atom_range(&mut self, start: usize, end: usize) -> Option<Expr> {
         let slice = self.tokens.get(start..end)?;
-        let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
-        pratt.set_statement_mode();
+        let mut pratt = Pratt::new_statement(slice.iter().cloned(), self.src);
         pratt.set_eof_end(self.range_end(end));
         let expr = pratt
             .parse_prefix()

@@ -199,9 +199,9 @@ another.
 
 Tolerance outcome (2026-12-02, measured with
 `git diff --numstat "$(git merge-base HEAD origin/main)" -- . ':!docs/execplans/'`
-at the final implementation head): the pull request reached 103 code files and
-5,974 net code lines, over both code triggers (75 files, 3,000 lines);
-documentation stayed within budget at 15 files and 888 net lines, and
+at the final implementation head): the pull request reached 104 code files and
+5,971 net code lines, over both code triggers (75 files, 3,000 lines);
+documentation stayed within budget at 15 files and 908 net lines, and
 configuration and dependencies are unchanged. The overage is concentrated in
 new test infrastructure the file-size and duplication gates force apart: the
 statement parser's seven modules, the four-module lowering property, its
@@ -277,12 +277,12 @@ by commit.
 - [x] (2026-11-23T20:45Z) Draft pull request #473 opened.
 - [x] (2026-11-30) User decisions applied: one pull request (`SF-D15`), no
   Verus proof (`SF-D9`), no statement CST node, aligning with upstream
-  (`SF-D12`), ADR-0009 (`SF-D10`); branch rebased onto `a6352231`.
+  (`SF-D12`), ADR-0010 (`SF-D10`); branch rebased onto `a6352231`.
 - [x] (2026-12-01T00:00Z) Plan approved by the user; implementation begun.
 - [x] (2026-12-01T18:00Z) `EP-M0` extent and backtracking probe. Both
   questions answered Go (see `Decision log`); the prototype was deleted.
 - [x] (2026-12-01T14:00Z) `EP-M1` decision records, specification targets,
-  register, roadmap. ADR-0009 written; ADR-0006 amended; specification sections
+  register, roadmap. ADR-0010 written; ADR-0006 amended; specification sections
   3.4, 4, 5.8, 5.10, 5.13, 6.5, and 10 carry target notes; register items 8 and
   16 set to `scheduled` and items 23 and 24 added; roadmap 2.6.16 and 2.6.17
   added; `docs/haskell-parser-analysis.md` corrected.
@@ -460,6 +460,17 @@ by commit.
   and control-flow section, and the users' guide links it. Developer-facing
   notes replace the removed `BLOCK_ITEM_MIN_BP`/`BP_SEQ` descriptions with
   `parse_expr(0)` and document the statement pipeline's internal APIs.
+
+- [x] (2026-12-07T12:30Z) Architecture review. Statement-mode and block-item
+  state are confined to `Pratt::new_statement` and
+  `Pratt::new_statement_block_item` instead of public setters; the test-only
+  visit counter moved to `expression/test_support.rs`; and the rules scanner's
+  statement-boundary lookup moved to `rules_boundary.rs` with direct unit
+  tests. The compile-time fixture covers the new public const accessors, the
+  developer guide records the pre-scan call path, scope-origin owner, term
+  probe, access-dot predicate, relation-boundary contract, loop scopes, and
+  token-stream checkpoint contract, and the plan's semicolon references use ADR
+  0010.
 
 ## Surprises & discoveries
 
@@ -1007,7 +1018,7 @@ items 8, 9, and 16 (and new 23 and 24); `docs/roadmap.md` 2.6.10 (and new
 2.6.16 and 2.6.17); `docs/parser-implementation-notes.md`;
 `docs/ddlint-design.md`; `docs/users-guide.md`; `docs/developers-guide.md`;
 `docs/haskell-parser-analysis.md`; `docs/contents.md`; ADR-0006; and the new
-ADR-0009.
+ADR-0010.
 
 ### Tooling
 
@@ -1036,7 +1047,7 @@ modules keep every file under 400 lines:
 `src/parser/expression/statement/{mod,header,dispatch,block}.rs`,
 `src/sema/semantic_rules.rs`, and `src/sema/loop_scope.rs`. Estimated net code:
 `EP-M2` +150, `EP-M3` -50, `EP-M4` +900, `EP-M5` +600, `EP-M6` +250, `EP-M7` 0,
-about 1,850 to 2,000 net. Documentation estimate: ADR-0009 240, ADR-0006
+about 1,850 to 2,000 net. Documentation estimate: ADR-0010 240, ADR-0006
 amendment 20, specification 280, register 90, roadmap 25, notes 70, design 100,
 users' guide 150, developers' guide 50, Haskell analysis 20, contents 3, about
 1,050 net.
@@ -1047,7 +1058,7 @@ Skills: `execplans`; `rust-router`, then `rust-state-machines` for the
 statement parser and lowering, `rust-unit-testing` and `proptest` for tests,
 `rust-errors` for diagnostic constants, and `rust-verification` and `verus` for
 the proof decision; `hexagonal-architecture` (the parser stays a pure core);
-`arch-decision-records` for ADR-0009; `mapsplice` for inserting roadmap 2.6.16
+`arch-decision-records` for ADR-0010; `mapsplice` for inserting roadmap 2.6.16
 and 2.6.17; `addressing-whitaker-findings` for `make lint`; `commit-message`;
 `codegraph-mcp` (unavailable during drafting; use `rg`); `firecrawl-mcp` for
 upstream sources; and `en-gb-oxendict-style`. Documents:
@@ -1520,9 +1531,9 @@ chain. Record results in `Decision log`; delete the probe.
 
 ### `EP-M1` decision records, specification targets, register, roadmap
 
-Assigned: `REQ-DOC`, `SF-D10`, `SF-D11`. Write ADR-0009 recording `SF-D1` to
+Assigned: `REQ-DOC`, `SF-D10`, `SF-D11`. Write ADR-0010 recording `SF-D1` to
 `SF-D8`, `SF-D12`, `SF-D14`, and `SF-D16` with upstream evidence; amend
-ADR-0006; index ADR-0009 in `docs/contents.md`; reference it from
+ADR-0006; index ADR-0010 in `docs/contents.md`; reference it from
 `docs/ddlint-design.md`. In the specification, add target notes (implementation
 status: scheduled) to sections 3.4, 4, 5.8, 5.10, 5.13, and 6.5 stating the
 decided behaviour. Update register items 8 and 16 to `scheduled`, add items 23
@@ -1550,7 +1561,7 @@ assertions, fix the `for_loops.rs` associativity comments, and replace `(a; b)`
 items in the block generators with `{ a; b }`. Refactor: keep
 `BLOCK_ITEM_MIN_BP` if any test fails without it. Update specification sections
 3.4 and 4, register item 16's `;` paragraph, the users' guide (including the
-`Expr::Group` correction), and ADR-0009's status line; add the `@SF-D1`
+`Expr::Group` correction), and ADR-0010's status line; add the `@SF-D1`
 scenarios.
 
 ### `EP-M3` rule-body `for` is an expression clause
@@ -1980,7 +1991,7 @@ support only.
   per-milestone commit series (`SF-D15`), so the per-pull-request file limit
   and the stalled-stack risk are gone; `SF-D9` (no Verus proof) is accepted;
   `SF-D12` now aligns with upstream, which keeps no statement node, so
-  `N_FOR_STATEMENT` and its probe question are dropped; the ADR is ADR-0009,
+  `N_FOR_STATEMENT` and its probe question are dropped; the ADR is ADR-0010,
   because ADR-0007 stays with the lexical-scope work and `main` renumbered the
   ortho-config ADR to 0008; under the standing upstream-fidelity policy,
   register items 23 and 24 are scheduled alignment items rather than open

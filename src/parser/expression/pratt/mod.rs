@@ -175,11 +175,21 @@ where
     /// Parse subsequent expressions as rule-body terms.
     pub(super) const fn enable_rule_body(&mut self) { self.in_rule_body = true; }
 
-    /// Treat a depth-zero `;` as a block-item terminator during the parse.
-    pub(super) const fn set_in_block_item(&mut self, value: bool) { self.in_block_item = value; }
+    /// Construct a parser for an expression slot in a statement.
+    #[must_use]
+    pub(super) fn new_statement(tokens: I, src: &str) -> Pratt<'_, I> {
+        let mut pratt = Self::new(tokens, src);
+        pratt.statement_mode = true;
+        pratt
+    }
 
-    /// End the expression at a dot that has no following field name.
-    pub(super) const fn set_statement_mode(&mut self) { self.statement_mode = true; }
+    /// Construct a parser for a statement that is itself a block item.
+    #[must_use]
+    pub(super) fn new_statement_block_item(tokens: I, src: &str) -> Pratt<'_, I> {
+        let mut pratt = Self::new_statement(tokens, src);
+        pratt.in_block_item = true;
+        pratt
+    }
 
     /// Whether a dot without a following field name ends the expression.
     pub(super) const fn in_statement(&self) -> bool { self.statement_mode }

@@ -251,9 +251,7 @@ impl StatementParser<'_> {
         let start_span = self.peek_span()?;
         let before = self.diagnostics.len();
         let slice = self.tokens.get(self.cursor..self.limit)?;
-        let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
-        pratt.set_in_block_item(true);
-        pratt.set_statement_mode();
+        let mut pratt = Pratt::new_statement_block_item(slice.iter().cloned(), self.src);
         pratt.set_eof_end(self.range_end(self.limit));
         let parsed = pratt
             .parse_prefix()
@@ -291,9 +289,7 @@ impl StatementParser<'_> {
         let mark_span = marker_span.clone();
         self.bump();
         let slice = self.tokens.get(self.cursor..self.limit)?;
-        let mut pratt = Pratt::new(slice.iter().cloned(), self.src);
-        pratt.set_in_block_item(true);
-        pratt.set_statement_mode();
+        let mut pratt = Pratt::new_statement_block_item(slice.iter().cloned(), self.src);
         pratt.set_eof_end(self.range_end(self.limit));
         let parsed = pratt.parse_expr(0);
         let errors = pratt.ts.take_errors();
