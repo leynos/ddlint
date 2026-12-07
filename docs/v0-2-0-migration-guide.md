@@ -135,7 +135,7 @@ term as their body:
 
 <!-- tested-example: migration-expression-guard -->
 ```ddlog
-for (x in xs if x > 0) { f(x) }   // error: a `for` body is a single term
+for (x in xs if x > 0) { f(x) }   // error: an expression `for` takes no guard
 for (x in xs) { if (x > 0) { f(x) } else { 0 } }
 for (x in xs) f(x)                // error: a `for` body is a single term
 for (x in xs) { f(x) }

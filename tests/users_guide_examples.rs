@@ -46,14 +46,28 @@ fn ddlog_examples_parse_as_documented() {
 }
 
 #[test]
-fn text_fences_have_content() {
-    for examples in guide_examples() {
-        for example in examples.iter().filter(|example| example.language == "text") {
-            assert!(
-                example.source.lines().any(|line| !line.trim().is_empty()),
-                "text example {} should have content",
-                example.id
-            );
-        }
-    }
+fn text_examples_match_their_contracts() {
+    let examples: Vec<DocExample> = guide_examples().into_iter().flatten().collect();
+    let text = |identifier: &str| {
+        examples
+            .iter()
+            .find(|example| example.id == identifier)
+            .map_or("", |example| example.source.trim())
+    };
+    assert_eq!(
+        text("users-guide-config-precedence"),
+        "defaults < files < environment < command line",
+        "the precedence example should state the documented source order"
+    );
+    let spec = include_str!("../docs/differential-datalog-parser-syntax-spec-updated.md");
+    let production = spec
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("RelationDecl ::="))
+        .expect("the specification should define RelationDecl");
+    assert_eq!(
+        text("users-guide-relation-grammar"),
+        production,
+        "the relation grammar example should match the specification"
+    );
 }
