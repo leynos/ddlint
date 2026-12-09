@@ -12,7 +12,7 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        delimiter::find_top_level_eq_span,
+        delimiter::{find_top_level_eq_span, is_access_dot},
         expression::parse_rule_body_expression,
         pattern::parse_pattern,
         span_utils::{shift_errors, trim_byte_range},
@@ -24,13 +24,16 @@ use crate::{
 /// The function walks the token slice starting at `start_idx` and ending when
 /// the byte offset `end` is reached. Each literal span is trimmed to exclude
 /// trivia so downstream consumers can parse expressions without re-trimming.
+/// `src` classifies an access dot such as `y.f` as part of the literal rather
+/// than as the rule terminator.
 #[must_use]
 pub(crate) fn rule_body_literal_spans(
     tokens: &[(SyntaxKind, Span)],
+    src: &str,
     start_idx: usize,
     end: usize,
 ) -> Vec<Span> {
-    let Some((body_start, body_end)) = locate_body_bounds(tokens, start_idx, end) else {
+    let Some((body_start, body_end)) = locate_body_bounds(tokens, src, start_idx, end) else {
         return Vec::new();
     };
 
@@ -74,6 +77,7 @@ impl DelimiterDepths {
 
 fn locate_body_bounds(
     tokens: &[(SyntaxKind, Span)],
+    src: &str,
     start_idx: usize,
     end: usize,
 ) -> Option<(usize, usize)> {
@@ -92,7 +96,7 @@ fn locate_body_bounds(
 
         match kind {
             SyntaxKind::T_IMPLIES if at_top_level => body_start = Some(idx + 1),
-            SyntaxKind::T_DOT if at_top_level => {
+            SyntaxKind::T_DOT if at_top_level && !is_access_dot(tokens, src, idx) => {
                 body_end = Some(idx);
                 break;
             }

@@ -20,7 +20,7 @@ fn parse_rule_statement_input(src: &str) -> (Option<()>, Vec<chumsky::error::Sim
     // The production statement parser stops at a rule separator, so the tests
     // add `end()` themselves: without it a parser that accepts only a prefix
     // would pass, hiding a scanner that never reaches the statement's tail.
-    let parser = rule_statement(ws).then_ignore(end());
+    let parser = rule_statement(ws, src).then_ignore(end());
     let stream = Stream::from_iter(0..src.len(), tokens.into_iter());
     parser.parse_recovery(stream)
 }
@@ -142,4 +142,57 @@ fn rule_statement_reports_errors(#[case] src: &str) {
             "expected errors for {src}, but parser reported none",
         );
     }
+}
+
+/// A terminator dot after a body term ends the rule.
+///
+/// The atom grammar consumes a scoped name such as `y.f` as one term. Without
+/// the access-dot check it also consumes a rule terminator and the following
+/// head (`x.` newline `C(y)`), merging two declarations into one rule span.
+#[test]
+fn a_terminator_dot_after_a_body_term_ends_the_rule() {
+    let src = "A(x) :- B(x), x.\nC(y) :- D(y).";
+    let tokens = tokenize(src);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let texts: Vec<&str> = collected
+        .spans
+        .iter()
+        .filter_map(|span| src.get(span.clone()))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        texts,
+        ["A(x) :- B(x), x.", "C(y) :- D(y)."],
+        "each rule must keep its own span"
+    );
+    assert!(
+        collected.errors.is_empty(),
+        "unexpected errors: {:?}",
+        collected.errors
+    );
+}
+
+/// An access dot still keeps a scoped body term whole.
+#[rstest]
+#[case("R(x) :- S(xs), y.f.", "y.f")]
+#[case("R(x) :- S(xs), y. f.", "y. f")]
+fn an_access_dot_keeps_a_scoped_body_term_whole(#[case] src: &str, #[case] term: &str) {
+    let tokens = tokenize(src);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    assert_eq!(collected.spans.len(), 1, "expected one rule for {src:?}");
+    assert!(
+        collected.errors.is_empty(),
+        "unexpected errors for {src:?}: {:?}",
+        collected.errors
+    );
+    let terms: Vec<&str> = collected
+        .expressions
+        .iter()
+        .filter_map(|span| src.get(span.clone()))
+        .map(str::trim)
+        .collect();
+    assert!(
+        terms.contains(&term),
+        "expected {term:?} in {terms:?} for {src:?}"
+    );
 }

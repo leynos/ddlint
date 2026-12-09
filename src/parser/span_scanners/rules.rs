@@ -30,12 +30,12 @@ mod boundary;
 
 use boundary::statement_boundary;
 
-fn rule_decl() -> impl Parser<SyntaxKind, Span, Error = Simple<SyntaxKind>> {
+fn rule_decl(src: &str) -> impl Parser<SyntaxKind, Span, Error = Simple<SyntaxKind>> + '_ {
     let ws = inline_ws().repeated().ignored();
 
-    let atom_p = atom();
+    let atom_p = atom(src);
 
-    let statement = rule_statement(ws.clone());
+    let statement = rule_statement(ws.clone(), src);
 
     let body = statement
         .separated_by(just(SyntaxKind::T_COMMA).padded_by(ws.clone()))
@@ -94,17 +94,23 @@ fn rule_decl() -> impl Parser<SyntaxKind, Span, Error = Simple<SyntaxKind>> {
         .map_with_span(|_, sp: Span| sp)
 }
 
-pub(super) fn rule_statement(
-    ws_parser: impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + 'static,
-) -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone {
+/// Shorthand for the boxed statement parsers in this scanner.
+///
+/// The rule-body grammar borrows its source and its recursive statement
+/// parser, so every boxed alternative must carry the caller's lifetime instead
+/// of the inferred `'static` default.
+type BoxedStmt<'a> = BoxedParser<'a, SyntaxKind, (), Simple<SyntaxKind>>;
+
+pub(super) fn rule_statement<'a>(
+    ws_parser: impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + 'a,
+    src: &'a str,
+) -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + 'a {
     recursive(|stmt| {
         let ws = ws_parser.clone();
-        let pad = |p: BoxedParser<'static, SyntaxKind, (), Simple<SyntaxKind>>| {
-            p.padded_by(ws.clone()).boxed()
-        };
+        let pad = |p: BoxedStmt<'a>| -> BoxedStmt<'a> { p.padded_by(ws.clone()).boxed() };
 
-        let skip_stmt = just(SyntaxKind::K_SKIP).ignored().boxed();
-        let atom_stmt = atom().boxed();
+        let skip_stmt: BoxedStmt<'a> = just(SyntaxKind::K_SKIP).ignored().boxed();
+        let atom_stmt: BoxedStmt<'a> = atom(src).boxed();
 
         let condition = balanced_block(SyntaxKind::T_LPAREN, SyntaxKind::T_RPAREN)
             .or(filter(|kind: &SyntaxKind| *kind != SyntaxKind::T_LBRACE)
@@ -114,7 +120,7 @@ pub(super) fn rule_statement(
                 .ignored())
             .boxed();
 
-        let if_stmt = just(SyntaxKind::K_IF)
+        let if_stmt: BoxedStmt<'a> = just(SyntaxKind::K_IF)
             .then_ignore(pad(condition.clone()))
             .then(pad(stmt.clone().boxed()))
             .then(
@@ -128,7 +134,7 @@ pub(super) fn rule_statement(
 
         let header_expr = for_header(ws.clone());
 
-        let for_stmt = just(SyntaxKind::K_FOR)
+        let for_stmt: BoxedStmt<'a> = just(SyntaxKind::K_FOR)
             .then_ignore(pad(header_expr.boxed()))
             .then(pad(stmt.clone().boxed()))
             .ignored()
@@ -252,7 +258,7 @@ fn parse_rule_at_line_start(
     }
 
     let start_idx = st.stream.cursor();
-    let parser = rule_decl();
+    let parser = rule_decl(st.stream.src());
     let (maybe_rule_span, parse_errors) = st.parse_span(parser, span.start);
 
     let Some(rule_span) = maybe_rule_span else {
@@ -271,7 +277,8 @@ fn parse_rule_at_line_start(
         st.extra.extend(errs);
     }
 
-    for literal_span in rule_body_literal_spans(st.stream.tokens(), start_idx, end) {
+    for literal_span in rule_body_literal_spans(st.stream.tokens(), st.stream.src(), start_idx, end)
+    {
         if let Err(err) = validate_expression(st.stream.src(), literal_span.clone()) {
             match err {
                 ExpressionError::Parse(errs) => {

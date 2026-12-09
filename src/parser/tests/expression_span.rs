@@ -54,7 +54,7 @@ fn validate_expression_allows_return_in_a_rule_body_closure() {
 fn splits_rule_body_literals() {
     let src = "R(x) :- A(x), if cond(x) { B(x) } else { C(x) }.";
     let tokens = tokenize(src);
-    let spans = rule_body_literal_spans(&tokens, 0, src.len());
+    let spans = rule_body_literal_spans(&tokens, src, 0, src.len());
     assert_eq!(spans.len(), 2);
     let first = spans
         .first()
@@ -70,11 +70,32 @@ fn splits_rule_body_literals() {
     assert_eq!(second.trim(), "if cond(x) { B(x) } else { C(x) }");
 }
 
+/// A depth-zero access dot belongs to its literal, while the next dot is the
+/// rule terminator. Without the access check the splitter would end the body at
+/// `y` and drop the field and the rest of the term.
+#[rstest]
+#[case("R(x) :- S(xs), y.f.", "y.f")]
+#[case("R(x) :- S(xs), y. f.", "y. f")]
+fn a_top_level_access_dot_stays_in_its_literal(#[case] src: &str, #[case] expected: &str) {
+    let tokens = tokenize(src);
+    let spans = rule_body_literal_spans(&tokens, src, 0, src.len());
+    let literals: Vec<&str> = spans
+        .iter()
+        .filter_map(|span| src.get(span.clone()))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        literals,
+        ["S(xs)", expected],
+        "the access dot must not end the literal for {src:?}"
+    );
+}
+
 #[test]
 fn fact_rules_have_no_body_spans() {
     let src = "SystemAlert(\"ok\").";
     let tokens = tokenize(src);
-    let spans = rule_body_literal_spans(&tokens, 0, src.len());
+    let spans = rule_body_literal_spans(&tokens, src, 0, src.len());
     assert_eq!(spans.len(), 0);
 }
 
@@ -126,7 +147,7 @@ fn depth_tracking_ignores_delimiters_inside_nested_structures(
     #[case] expected: &[&str],
 ) {
     let tokens = tokenize(src);
-    let spans = rule_body_literal_spans(&tokens, 0, src.len());
+    let spans = rule_body_literal_spans(&tokens, src, 0, src.len());
 
     assert_eq!(
         spans.len(),

@@ -94,35 +94,3 @@ pub(super) fn updated_depth(kind: Option<SyntaxKind>, depth: usize) -> usize {
     }
     depth
 }
-
-/// Whether the `.` at `index` is a field or tuple-index access.
-///
-/// Access requires a following lower-case identifier or a number; whitespace
-/// after the dot is allowed, as in upstream's lexer. A dotted upper-case name
-/// is a module path, not an access.
-pub(super) fn is_access_dot(tokens: &[(SyntaxKind, crate::Span)], src: &str, index: usize) -> bool {
-    let Some((SyntaxKind::T_DOT, _)) = tokens.get(index) else {
-        return false;
-    };
-    let Some((next_kind, next_span)) = tokens.get(index + 1) else {
-        return false;
-    };
-    let text = src.get(next_span.clone()).unwrap_or("");
-    is_access_follower(*next_kind, text)
-}
-
-/// Whether `kind` with source `text` can follow an access dot.
-///
-/// A number, or an identifier starting with a lower-case letter or `_`, is a
-/// field or tuple index; every other token makes the dot a terminator. Shared
-/// by the statement extent scanners and the Pratt postfix loop.
-pub(crate) fn is_access_follower(kind: SyntaxKind, text: &str) -> bool {
-    match kind {
-        SyntaxKind::T_NUMBER => true,
-        SyntaxKind::T_IDENT => text
-            .chars()
-            .next()
-            .is_some_and(|first| first.is_ascii_lowercase() || first == '_'),
-        _ => false,
-    }
-}

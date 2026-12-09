@@ -3,12 +3,13 @@
 //! `parse_postfix` dispatches `(`, `[`, `.`, `-<`, and `'` postfix forms to
 //! dedicated helpers, coordinating diff-marker tracking across the full chain.
 
-use super::{super::statement::delimiter::is_access_follower, Pratt};
+use super::Pratt;
 use crate::{
     Span,
     SyntaxKind,
     parser::{
         ast::Expr,
+        delimiter::is_access_follower,
         error_messages::FOR_POSTFIX_ERROR,
         expression::qualified::is_qualified_function_callee,
     },

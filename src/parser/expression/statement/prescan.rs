@@ -8,8 +8,12 @@
 
 use chumsky::error::Simple;
 
-use super::{TopLevelStatement, delimiter::is_access_dot, parse_top_level_statement};
-use crate::{Span, SyntaxKind, parser::error_messages::STATEMENT_ATTRIBUTE_ERROR};
+use super::{TopLevelStatement, parse_top_level_statement};
+use crate::{
+    Span,
+    SyntaxKind,
+    parser::{delimiter::is_access_dot, error_messages::STATEMENT_ATTRIBUTE_ERROR},
+};
 
 /// Parse every top-level `for` statement in `tokens`.
 pub(crate) fn parse_top_level_statements(
