@@ -41,9 +41,13 @@ section. The conventions those modules share are recorded below.
 - Top-level statements own their tree and extents. `parse_top_level_statements`
   in `src/parser/expression/statement/prescan.rs` runs before the span scanners
   and records each `TopLevelStatement`; `collect_rule_spans` consumes those
-  extents rather than rescanning statement bodies. `ScopeKind::ForStatement` and
-  `ScopeOrigin::TopLevelForStatement` in `src/sema/loop_scope.rs` and
-  `src/sema/model.rs` give every rule of one statement a shared binder scope.
+  extents rather than rescanning statement bodies. `StatementBoundary` in
+  `src/parser/span_scanners/rules_boundary.rs` reports the recorded end and
+  whether the statement produced a tree, so a malformed statement's recovery
+  span is skipped rather than rescanned as a declaration.
+  `ScopeKind::ForStatement` and `ScopeOrigin::TopLevelForStatement` in
+  `src/sema/loop_scope.rs` and `src/sema/model.rs` give every rule of one
+  statement a shared binder scope.
 - The expression Pratt's `in_block_item` flag makes a depth-zero `;` end the
   current item, and its statement-mode flag leaves a terminating dot for the
   statement parser; neither flag may be replaced by a token rescan.
@@ -72,10 +76,11 @@ section. The conventions those modules share are recorded below.
   `src/parser/expression/prefix.rs` own upstream's term grammar. The `elhs`
   probe checkpoints the token stream, rewinds when no `=`, and reuses the
   parsed prefix rather than parsing a group twice.
-- `is_access_follower` in `src/parser/expression/statement/delimiter.rs` is the
-  single access-dot rule shared by the statement extent scanners and Pratt's
-  postfix loop; a dot followed by a number or a lower-case/underscore name is
-  an access, and every other following token makes it a terminator.
+- `is_access_follower` in `src/parser/delimiter.rs` is the single access-dot
+  rule shared by the statement extent scanners, Pratt's postfix loop, and the
+  rule scanner's atom grammar; a dot followed by a number or a
+  lower-case/underscore name is an access, and every other following token
+  makes it a terminator.
 - `collect_relation_spans_with_boundaries` in
   `src/parser/span_scanners/relations/mod.rs` owns the statement-boundary
   contract for relation scanning: scanner work stops at each recorded statement
@@ -85,10 +90,12 @@ section. The conventions those modules share are recorded below.
   statement's binders once and links each lowered rule to that scope.
 - `TokenStream::checkpoint` and `rewind` in
   `src/parser/expression/token_stream.rs` must restore tokens, diagnostics, and
-  `last_end` together; `retain_errors_from` keeps only diagnostics matching the
-  caller's predicate, so a speculative parse cannot leave stale errors. That
-  module owns the parser-internal messages and the `rejection_for` predicate
-  for unsupported legacy tokens. The canonical public policy table lives in
+  `last_end` together; `retain_errors_from` keeps the first `len` diagnostics
+  and applies the caller's predicate only to later ones, so a speculative parse
+  cannot leave stale errors. `src/parser/reserved_tokens.rs` exclusively owns
+  `rejection_for` and the reserved-token compatibility diagnostics, while
+  `src/parser/error_messages.rs` owns the parser-internal message constants.
+  The canonical public policy table lives in
   `docs/differential-datalog-parser-syntax-spec-updated.md` section `9.1`;
   avoid duplicating it in code comments or local scanner modules.
 - Keep expected-token types private to parser test fixtures:
@@ -309,6 +316,32 @@ spans only for its Cargo JSON reader. Keep that boundary local to this policy
 contract; other validation commands should use their own supported diagnostic
 formats rather than depend on its specimen-specific checks.
 
+`take_token_visits` in `src/parser/expression/test_support.rs` exposes the
+test-only counter that the statement-scaling property drains; the module is
+gated by `#[cfg(test)]`, so no production build carries the counter.
+
+### Documented example ownership
+
+`tests/support/doc_examples.rs` is the single loader for marked examples in
+published documents. Each consumer includes that file through Cargo's `#[path]`
+attribute, so the integration test, the CLI test, and the behaviour-driven
+scenario read one implementation rather than a copy.
+
+Every fence in a published guide needs a
+`<!-- tested-example: <identifier> -->` marker on the line immediately before
+it, as required by the
+[documentation style guide](documentation-style-guide.md#users-guide). The
+loader rejects an unmarked fence, an unterminated fence, a marker without an
+identifier, and a repeated identifier.
+
+`check_ddlog_examples` checks each `ddlog` fence line by line. Blank lines and
+comment-only lines are skipped; a line containing `// error:` must be rejected,
+and every other line must parse. An example identifier containing `expression`
+or `control-flow` is parsed as an expression, and every other identifier is
+parsed as a declaration in a program. The consumers are
+`tests/users_guide_examples.rs`, `cli/tests/users_guide_examples.rs`, and the
+published-guide scenario in `tests/top_level_for_statements_bdd.rs`.
+
 ### Rule-behaviour setup ownership
 
 The rule-behaviour integration target owns its fallible rule extractor and
@@ -333,8 +366,11 @@ lowered by `src/parser/top_level_for/lowering.rs`. The statement tree is
 private and transient, matching upstream's `Statement`.
 `parse_top_level_statements` in `statement/prescan.rs` calls
 `parse_top_level_statement`; `parse_tokens_full` runs the pre-scan before the
-span scanners, and the rules scanner consumes the recorded extents. This keeps
-a declaration after a statement scannable.
+span scanners, and the rules scanner consumes the recorded extents. A
+successfully parsed statement ends at its last token, so a declaration after it
+on the same line stays scannable. A malformed statement instead recovers to the
+next line-start declaration or the end of input, so a declaration inside that
+recovery span is skipped rather than misread as a separate declaration.
 
 A new statement form must extend three things together, in one change:
 

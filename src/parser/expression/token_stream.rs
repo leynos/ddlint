@@ -149,7 +149,8 @@ where
         self.errors.extend(errors);
     }
 
-    /// Keep only the diagnostics from the first `len` that satisfy `keep`.
+    /// Keep the first `len` diagnostics and only later ones that satisfy
+    /// `keep`.
     ///
     /// Speculative parses use this to discard follow-on errors from the text
     /// they recover over, while retaining diagnostics that describe an

@@ -472,6 +472,23 @@ by commit.
   token-stream checkpoint contract, and the plan's semicolon references use ADR
   0010.
 
+- [x] (2026-12-08T19:40Z) Formal-review round on `a462f5ff`. The pattern scan
+  now ends at a depth-zero `in`, so `for (R(x)) true in var y = 1 in Out(y)`
+  parses the condition and the nested assignment instead of rejecting
+  `true in var y` as a pattern. The rule scanner's atom grammar consults
+  `is_access_follower` against the source, so a terminator dot followed by an
+  upper-case head (`x.` newline `C(y)`) ends the rule while `y.f` and `y. f`
+  stay one term; the predicate moved to `src/parser/delimiter.rs` for its third
+  consumer. Regression tests pin both defects and the term-level `elhs` probe's
+  dotted lvalue: `for (x in xs) acc.f = x` reads `acc.f` as a field access, and
+  the rule-body form reports exactly one `ASSIGNMENT_TARGET_ERROR`; with
+  `extend_lvalue_fields` returning its input unchanged the expression test
+  fails. The developer guide corrects the retained-diagnostics and legacy-token
+  ownership descriptions, qualifies declaration recovery, and records the
+  documented-example loader, `StatementBoundary`, and the test-only visit
+  counter. The `SF-D6` amendment is closed: its assignment clause now names the
+  depth-zero `in` boundary as the accepted probe behaviour.
+
 ## Surprises & discoveries
 
 - Observation: upstream has no terminating `.` after a top-level `for`
@@ -687,8 +704,10 @@ by commit.
      by `in`, then a statement. It is recognized by Pratt probes: a
      depth-0 `=` before the next statement boundary selects the pattern form,
      and otherwise the expression form is tried; each probe commits only when
-     `in` follows its value (so `var` patterns work before 2.6.12). If no such
-     `in` exists, the parser rewinds.
+     `in` follows its value (so `var` patterns work before 2.6.12). The
+     pattern scan also ends at a depth-0 `in`, so `true in var y = 1 in
+     Out(y)` reads `true` as the condition and leaves the nested assignment to
+     the body parser. If no such `in` exists, the parser rewinds.
   6. Insert: a `HeaderAtom`-style head atom (`&`, name, delay, diff mark,
      arguments) with an optional `'@' Expr` location; head atoms accept and
      reject exactly what rule heads do (a `&` head lowers through the shared
