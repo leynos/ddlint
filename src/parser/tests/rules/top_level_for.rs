@@ -121,6 +121,9 @@ fn assert_single_diagnostic(case: &DiagnosticCase) {
         "(call B a) :- (call A a)",
         "(call C a) :- (call A a), true",
     ] })]
+#[case(RenderCase { src: "for (R(x)) true in var y = 1 in Out(y)", expected: &[
+        "(call Out y) :- (call R x), true, var y = 1",
+    ] })]
 fn lowers_statement_forms_to_rules(#[case] case: RenderCase) {
     assert_eq!(
         rendered_rules(case.src),

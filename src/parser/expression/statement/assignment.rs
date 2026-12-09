@@ -13,9 +13,12 @@ use super::{
     Statement,
     StatementParser,
     StatementTerm,
-    delimiter::{TokenView, is_access_dot, updated_depth},
+    delimiter::{TokenView, updated_depth},
 };
-use crate::{SyntaxKind, parser::ast::Expr};
+use crate::{
+    SyntaxKind,
+    parser::{ast::Expr, delimiter::is_access_dot},
+};
 
 /// Outcome of trying one assignment form.
 enum AssignmentProbe {
@@ -28,6 +31,10 @@ enum AssignmentProbe {
 }
 
 /// Whether `kind` cannot belong to a candidate pattern assignment.
+///
+/// A depth-zero `in` ends the pattern scan: it separates the condition from
+/// an assignment body, as in `true in var y = 1 in Out(y)`, so the expression
+/// probe parses the condition and the body parser owns the nested assignment.
 fn ends_assignment_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> bool {
     if kind == SyntaxKind::T_DOT {
         return !is_access_dot(view.tokens, view.src, index);
@@ -35,6 +42,7 @@ fn ends_assignment_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> 
     matches!(
         kind,
         SyntaxKind::K_FOR
+            | SyntaxKind::K_IN
             | SyntaxKind::T_SEMI
             | SyntaxKind::T_COMMA
             | SyntaxKind::T_RBRACE
