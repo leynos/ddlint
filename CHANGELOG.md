@@ -24,6 +24,17 @@
   [v0.2.0 migration guide](docs/v0-2-0-migration-guide.md) shows the
   before-and-after shapes.
 
+- Change semantic rule accessors. `SemanticRule::body()` returns
+  `&[SemanticBodyTerm]` instead of `&[Expr]`; match on
+  `SemanticBodyTerm::Literal`, `Condition`, and `Assignment` to recover the
+  former expression terms. `SemanticRuleSpec` and `SemanticRule::new` are no
+  longer public, so downstream code reads rules through
+  `Parsed::semantic_rules()` accessors instead of constructing them.
+  `BLOCK_ITEM_MIN_BP` is no longer re-exported from the AST façade; block items
+  parse at `parse_expr(0)`. The
+  [v0.2.0 migration guide](docs/v0-2-0-migration-guide.md#semantic-rule-accessors)
+  shows the before-and-after shapes.
+
 - Change `Relation::primary_key()` to return
   `Result<Option<PrimaryKey>, RelationParseErrors>` instead of
   `Result<Option<Vec<String>>, RelationParseErrors>`. `PrimaryKey` exposes

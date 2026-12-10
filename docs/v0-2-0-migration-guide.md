@@ -166,6 +166,50 @@ than a relation read. `lower_top_level_for` and its replacement,
 crates need no change there. `test_util::for_loop` takes
 `(pattern, iterable, body)` without a guard.
 
+## Semantic rule accessors
+
+`SemanticRule::body()` returns structured body terms rather than bare
+expressions. Match on `SemanticBodyTerm` to recover the parts of the old view.
+
+Before:
+
+<!-- tested-example: migration-semantic-rule-body -->
+```rust,no_run
+let body: &[Expr] = rule.body();
+```
+
+After:
+
+<!-- tested-example: migration-semantic-rule-body-after -->
+```rust,no_run
+use ddlint::parser::ast::SemanticBodyTerm;
+
+let body = rule.body();
+for term in body {
+    match term {
+        SemanticBodyTerm::Literal(literal) => {
+            let atom: &Expr = literal.atom();
+            let binder: Option<&str> = literal.binder();
+        }
+        SemanticBodyTerm::Condition { expr, span } => {}
+        SemanticBodyTerm::Assignment { assignment, span } => {}
+    }
+}
+```
+
+`SemanticLiteral` exposes `binder()`, `atom()`, and `span()`;
+`SemanticBodyTerm::span()` returns a term's source span, and
+`test_util::render_semantic_term` prints one term in the s-expression style.
+
+`SemanticRuleSpec` and `SemanticRule::new` are no longer public. Downstream
+code must not construct `SemanticRule` values directly; read the accessors on
+the rules returned by `Parsed::semantic_rules()`. Calls to
+`SemanticRule::new(...)` and imports of `SemanticRuleSpec` stop compiling.
+
+`BLOCK_ITEM_MIN_BP` is no longer re-exported from the AST façade. Block items
+parse at binding power zero, so a custom expression parser that used the
+constant should call `parse_expr(0)`.
+
 ## Scanner behaviour changes
 
 Three observable changes accompany the API:
