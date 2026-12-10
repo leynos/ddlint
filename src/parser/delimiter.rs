@@ -76,14 +76,21 @@ pub(crate) fn is_access_follower(kind: SyntaxKind, text: &str) -> bool {
 /// Access requires a following number or lower-case identifier; whitespace and
 /// comments after the dot are allowed, as in upstream's lexer. A dotted
 /// upper-case name is a module path, not an access, so its dot terminates the
-/// rule or statement.
-pub(crate) fn is_access_dot(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool {
+/// rule or statement. The lookahead stops at the byte offset `end`, so a dot at
+/// the end of one rule cannot borrow the next rule's first token.
+pub(crate) fn is_access_dot(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+    index: usize,
+    end: usize,
+) -> bool {
     let Some((SyntaxKind::T_DOT, _)) = tokens.get(index) else {
         return false;
     };
     let Some((next_kind, next_span)) = tokens
         .iter()
         .skip(index + 1)
+        .take_while(|(_, span)| span.start < end)
         .find(|(kind, _)| !matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT))
     else {
         return false;

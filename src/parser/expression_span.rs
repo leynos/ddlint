@@ -96,7 +96,7 @@ fn locate_body_bounds(
 
         match kind {
             SyntaxKind::T_IMPLIES if at_top_level => body_start = Some(idx + 1),
-            SyntaxKind::T_DOT if at_top_level && !is_access_dot(tokens, src, idx) => {
+            SyntaxKind::T_DOT if at_top_level && !is_access_dot(tokens, src, idx, end) => {
                 body_end = Some(idx);
                 break;
             }

@@ -91,6 +91,29 @@ fn a_top_level_access_dot_stays_in_its_literal(#[case] src: &str, #[case] expect
     );
 }
 
+/// The access-dot lookahead must not read the next rule's first token.
+///
+/// With the terminator dot as the last token inside the bound, the next rule's
+/// lower-case head would otherwise make the dot look like a field access and
+/// drag the terminator into the previous literal.
+#[test]
+fn an_access_lookahead_stops_at_the_rule_boundary() {
+    let first_rule = "R(x) :- A(x), x.";
+    let src = format!("{first_rule}\nfoo(y) :- B(y).");
+    let tokens = tokenize(&src);
+    let spans = rule_body_literal_spans(&tokens, &src, 0, first_rule.len());
+    let literals: Vec<&str> = spans
+        .iter()
+        .filter_map(|span| src.get(span.clone()))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        literals,
+        ["A(x)", "x"],
+        "the terminator dot must not join the next rule"
+    );
+}
+
 #[test]
 fn fact_rules_have_no_body_spans() {
     let src = "SystemAlert(\"ok\").";

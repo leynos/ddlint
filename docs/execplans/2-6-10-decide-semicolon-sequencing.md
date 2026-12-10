@@ -489,6 +489,17 @@ by commit.
   counter. The `SF-D6` amendment is closed: its assignment clause now names the
   depth-zero `in` boundary as the accepted probe behaviour.
 
+- [x] (2026-12-09T16:45Z) Second formal-review round on `06732351`. The
+  access-dot lookahead now stops at the rule's byte end, so a terminator dot
+  cannot borrow the next rule's lower-case head and pull itself into the
+  literal; `an_access_lookahead_stops_at_the_rule_boundary` covers the
+  adjacent-rule case. The same bound is threaded through the statement parser as
+  `TokenView::end`. The developer guide names `src/sema/scope_origin.rs` as
+  the owner of `ScopeKind` and `ScopeOrigin` (created from
+  `src/sema/semantic_rules.rs`) and records that the rule scanner's atom
+  accepts only identifiers after a dot, leaving `x.0` rather than consuming a
+  numeric tuple index.
+
 ## Surprises & discoveries
 
 - Observation: upstream has no terminating `.` after a top-level `for`

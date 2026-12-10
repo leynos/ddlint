@@ -56,11 +56,15 @@ pub(super) fn matching_delimiter(
     None
 }
 
-/// The token slice and source an access check needs.
+/// The token slice, source, and byte bound an access check needs.
+///
+/// The bound is the end of the statement being parsed, so an access-dot
+/// lookahead cannot read the next statement's first token.
 #[derive(Clone, Copy)]
 pub(super) struct TokenView<'a> {
     pub(super) tokens: &'a [(SyntaxKind, crate::Span)],
     pub(super) src: &'a str,
+    pub(super) end: usize,
 }
 
 /// Index of the first depth-zero `wanted` token in `start..end`.

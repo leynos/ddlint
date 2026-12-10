@@ -37,7 +37,7 @@ enum AssignmentProbe {
 /// probe parses the condition and the body parser owns the nested assignment.
 fn ends_assignment_scan(view: TokenView<'_>, index: usize, kind: SyntaxKind) -> bool {
     if kind == SyntaxKind::T_DOT {
-        return !is_access_dot(view.tokens, view.src, index);
+        return !is_access_dot(view.tokens, view.src, index, view.end);
     }
     matches!(
         kind,
@@ -214,6 +214,7 @@ impl StatementParser<'_> {
         let view = TokenView {
             tokens: self.tokens,
             src: self.src,
+            end: self.range_end(self.limit),
         };
         let mut depth = 0usize;
         for index in self.cursor..self.limit {

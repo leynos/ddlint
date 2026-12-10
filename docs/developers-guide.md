@@ -46,8 +46,9 @@ section. The conventions those modules share are recorded below.
   whether the statement produced a tree, so a malformed statement's recovery
   span is skipped rather than rescanned as a declaration.
   `ScopeKind::ForStatement` and `ScopeOrigin::TopLevelForStatement` in
-  `src/sema/loop_scope.rs` and `src/sema/model.rs` give every rule of one
-  statement a shared binder scope.
+  `src/sema/scope_origin.rs`, created by the collector in
+  `src/sema/semantic_rules.rs`, give every rule of one statement a shared
+  binder scope.
 - The expression Pratt's `in_block_item` flag makes a depth-zero `;` end the
   current item, and its statement-mode flag leaves a terminating dot for the
   statement parser; neither flag may be replaced by a token rescan.
@@ -80,7 +81,9 @@ section. The conventions those modules share are recorded below.
   rule shared by the statement extent scanners, Pratt's postfix loop, and the
   rule scanner's atom grammar; a dot followed by a number or a
   lower-case/underscore name is an access, and every other following token
-  makes it a terminator.
+  makes it a terminator. The rule scanner's atom grammar accepts only
+  identifiers after a dot, so `x.0` is left rather than consumed as a numeric
+  tuple index.
 - `collect_relation_spans_with_boundaries` in
   `src/parser/span_scanners/relations/mod.rs` owns the statement-boundary
   contract for relation scanning: scanner work stops at each recorded statement

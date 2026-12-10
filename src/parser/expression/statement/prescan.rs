@@ -159,7 +159,7 @@ impl OpenRule {
             return;
         };
         if self.depth == 0 {
-            self.update(*kind, is_access_dot(tokens, src, index));
+            self.update(*kind, is_access_dot(tokens, src, index, src.len()));
         }
         self.depth = depth_after(*kind, self.depth);
     }
@@ -211,7 +211,7 @@ fn is_line_start(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool
     let Some((_, span)) = tokens.get(index) else {
         return true;
     };
-    (*previous_kind == SyntaxKind::T_DOT && !is_access_dot(tokens, src, index - 1))
+    (*previous_kind == SyntaxKind::T_DOT && !is_access_dot(tokens, src, index - 1, src.len()))
         || src
             .get(previous_span.end..span.start)
             .is_some_and(|gap| gap.contains('\n'))

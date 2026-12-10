@@ -168,6 +168,7 @@ impl StatementParser<'_> {
                 TokenView {
                     tokens: self.tokens,
                     src: self.src,
+                    end: self.range_end(self.limit),
                 },
                 self.cursor,
                 brace_close,
