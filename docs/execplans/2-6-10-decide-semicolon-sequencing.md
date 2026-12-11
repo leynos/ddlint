@@ -512,8 +512,12 @@ by commit.
   surface. The v0.2.0 migration guide and the changelog's `Unreleased` breaking
   changes record the `SemanticRule::body()` return-type change with the
   `SemanticBodyTerm` pattern, the withdrawal of `SemanticRuleSpec` and
-  `SemanticRule::new`, and the `BLOCK_ITEM_MIN_BP` removal with `parse_expr(0)`
-  as the replacement.
+  `SemanticRule::new`, and that `test_util::render_semantic_term` needs the
+  `test-support` feature. A follow-up correction removes the earlier
+  `BLOCK_ITEM_MIN_BP` item: the constant and its AST-façade re-export were
+  `pub(crate)`, so no downstream API changed and no migration applies. The
+  relational-loop example is a faithful before/after pair with the same
+  relations and arity, naming the header binder and the insert statement.
 
 ## Surprises & discoveries
 

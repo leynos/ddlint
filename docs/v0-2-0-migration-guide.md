@@ -152,8 +152,14 @@ A relational loop is now a top-level `for` statement, which lowers by
 <!-- tested-example: migration-sequencing-relational-loop -->
 ```ddlog
 Output(x) :- Source(x), for (y in Items(x)) Inner(y).   // error: brace the loop body
-for (Source(x)) for (Item(x, y)) for (Inner(y)) Output(x)
+for (Source(x)) for (y in Items(x)) for (Inner(y)) Output(x)
 ```
+
+The rewritten statement keeps the same relations and arity. The rule-body `for`
+becomes a top-level `for` header, its binder `y` becomes that header's `in`
+binder over the same `Items(x)` iterable, the loop body `Inner(y)` becomes the
+next header atom, and the insert `Output(x)` stays the innermost statement.
+Lowering yields `Output(x) :- Source(x), y in Items(x), Inner(y)`.
 
 `RuleBodyTerm::ForLoop`, `RuleForLoop`, `Rule::flattened_body_terms`,
 `SemanticRule::patterns`, the guard field on `Expr::ForLoop`,
@@ -200,15 +206,12 @@ for term in body {
 `SemanticLiteral` exposes `binder()`, `atom()`, and `span()`;
 `SemanticBodyTerm::span()` returns a term's source span, and
 `test_util::render_semantic_term` prints one term in the s-expression style.
+The renderer is available only with the `test-support` feature.
 
 `SemanticRuleSpec` and `SemanticRule::new` are no longer public. Downstream
 code must not construct `SemanticRule` values directly; read the accessors on
 the rules returned by `Parsed::semantic_rules()`. Calls to
 `SemanticRule::new(...)` and imports of `SemanticRuleSpec` stop compiling.
-
-`BLOCK_ITEM_MIN_BP` is no longer re-exported from the AST façade. Block items
-parse at binding power zero, so a custom expression parser that used the
-constant should call `parse_expr(0)`.
 
 ## Scanner behaviour changes
 
