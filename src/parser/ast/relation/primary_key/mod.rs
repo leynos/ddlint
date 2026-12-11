@@ -1,10 +1,10 @@
 //! Typed access to spec-form primary-key clauses.
 //!
-//! `DDlog`'s specification allows an input relation to declare
-//! `primary key (binder, ...)` followed by an optional expression that selects
-//! the key from the bound row. The clause already lives in the relation's CST;
-//! this module exposes its binders, clause span, and expression text without
-//! adding a new node.
+//! Upstream `DDlog` reads a key clause as exactly one lowercase binder and a
+//! required expression that selects the key from the bound row
+//! (`Parse.hs`: `KeyExpr nopos <$> (parens varIdent) <*> expr`). The clause
+//! already lives in the relation's CST; this module exposes its binder, clause
+//! span, and expression text without adding a new node.
 
 mod clause;
 
@@ -19,16 +19,16 @@ use crate::{
 
 /// A spec-form primary-key clause on a relation declaration.
 ///
-/// The binders are the names written inside the parenthesized list. The
-/// optional expression is the source text that follows the list, such as
-/// `(row.author, row.title)`.
+/// A clause always carries one binder and one expression. The expression is
+/// captured as source text and parsed lazily, so a syntactically valid clause
+/// can still expose an expression whose tree is invalid.
 ///
 /// # Examples
 ///
 /// ```
 /// # use ddlint::parse;
 /// #
-/// # let parsed = parse("input relation Book(row: BookRow) primary key (row)");
+/// # let parsed = parse("input relation Book(row: BookRow) primary key (row) row.id");
 /// # let relation = parsed
 /// #     .root()
 /// #     .relations()
@@ -39,76 +39,25 @@ use crate::{
 /// #     .primary_key()
 /// #     .expect("valid key")
 /// #     .expect("key present");
-/// assert_eq!(key.binder_names(), ["row"]);
-/// assert!(key.expression().is_none());
+/// assert_eq!(key.binder().name(), "row");
+/// assert_eq!(key.expression().text(), "row.id");
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct PrimaryKey {
-    binders: Vec<PrimaryKeyBinder>,
+    binder: PrimaryKeyBinder,
     span: Span,
-    expression: Option<PrimaryKeyExpression>,
+    expression: PrimaryKeyExpression,
 }
 
 impl PrimaryKey {
-    /// Binders named in the clause's parenthesized list.
+    /// The single binder that names the row.
     ///
     /// # Examples
     ///
     /// ```
     /// # use ddlint::parse;
     /// #
-    /// # let parsed = parse("input relation R(x: u32, y: u32) primary key (x, y)");
-    /// # let relation = parsed
-    /// #     .root()
-    /// #     .relations()
-    /// #     .into_iter()
-    /// #     .next()
-    /// #     .expect("relation");
-    /// # let key = relation
-    /// #     .primary_key()
-    /// #     .expect("valid key")
-    /// #     .expect("key present");
-    /// assert_eq!(key.binders().len(), 2);
-    /// ```
-    #[must_use]
-    pub fn binders(&self) -> &[PrimaryKeyBinder] { &self.binders }
-
-    /// Binder names in declaration order.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use ddlint::parse;
-    /// #
-    /// # let parsed = parse("input relation R(x: u32) primary key (x) x.id");
-    /// # let relation = parsed
-    /// #     .root()
-    /// #     .relations()
-    /// #     .into_iter()
-    /// #     .next()
-    /// #     .expect("relation");
-    /// # let key = relation
-    /// #     .primary_key()
-    /// #     .expect("valid key")
-    /// #     .expect("key present");
-    /// assert_eq!(key.binder_names(), ["x"]);
-    /// ```
-    #[must_use]
-    pub fn binder_names(&self) -> Vec<&str> {
-        self.binders.iter().map(PrimaryKeyBinder::name).collect()
-    }
-
-    /// Span from the `primary` keyword through the end of the expression.
-    ///
-    /// When there is no expression, the span ends with the closing `)` of the
-    /// binder list.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use ddlint::parse;
-    /// #
-    /// # let src = "input relation R(x: u32) primary key (x)";
+    /// # let src = "input relation R(x: u32) primary key (x) x.id";
     /// # let parsed = parse(src);
     /// # let relation = parsed
     /// #     .root()
@@ -120,12 +69,36 @@ impl PrimaryKey {
     /// #     .primary_key()
     /// #     .expect("valid key")
     /// #     .expect("key present");
-    /// assert_eq!(&src[key.span()], "primary key (x)");
+    /// assert_eq!(&src[key.binder().span()], "x");
+    /// ```
+    #[must_use]
+    pub const fn binder(&self) -> &PrimaryKeyBinder { &self.binder }
+
+    /// Span from the `primary` keyword through the end of the expression.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use ddlint::parse;
+    /// #
+    /// # let src = "input relation R(x: u32) primary key (x) x.id";
+    /// # let parsed = parse(src);
+    /// # let relation = parsed
+    /// #     .root()
+    /// #     .relations()
+    /// #     .into_iter()
+    /// #     .next()
+    /// #     .expect("relation");
+    /// # let key = relation
+    /// #     .primary_key()
+    /// #     .expect("valid key")
+    /// #     .expect("key present");
+    /// assert_eq!(&src[key.span()], "primary key (x) x.id");
     /// ```
     #[must_use]
     pub fn span(&self) -> Span { self.span.clone() }
 
-    /// Expression that selects the key from the binders, if written.
+    /// Expression that selects the key from the bound row.
     ///
     /// # Examples
     ///
@@ -143,10 +116,10 @@ impl PrimaryKey {
     /// #     .primary_key()
     /// #     .expect("valid key")
     /// #     .expect("key present");
-    /// assert_eq!(key.expression().map(|expr| expr.text()), Some("row.id"));
+    /// assert_eq!(key.expression().text(), "row.id");
     /// ```
     #[must_use]
-    pub const fn expression(&self) -> Option<&PrimaryKeyExpression> { self.expression.as_ref() }
+    pub const fn expression(&self) -> &PrimaryKeyExpression { &self.expression }
 }
 
 /// A single binder in a primary-key clause.
@@ -156,7 +129,7 @@ impl PrimaryKey {
 /// ```
 /// # use ddlint::parse;
 /// #
-/// # let src = "input relation R(row: Row) primary key (row)";
+/// # let src = "input relation R(row: Row) primary key (row) row.id";
 /// # let parsed = parse(src);
 /// # let relation = parsed
 /// #     .root()
@@ -168,7 +141,7 @@ impl PrimaryKey {
 /// #     .primary_key()
 /// #     .expect("valid key")
 /// #     .expect("key present");
-/// # let binder = key.binders().first().expect("binder");
+/// # let binder = key.binder();
 /// assert_eq!(binder.name(), "row");
 /// assert_eq!(&src[binder.span()], "row");
 /// ```
@@ -190,7 +163,7 @@ impl PrimaryKeyBinder {
     /// ```
     /// # use ddlint::parse;
     /// #
-    /// # let src = "input relation R(x: u32) primary key (x)";
+    /// # let src = "input relation R(x: u32) primary key (x) x.id";
     /// # let parsed = parse(src);
     /// # let relation = parsed
     /// #     .root()
@@ -202,14 +175,14 @@ impl PrimaryKeyBinder {
     /// #     .primary_key()
     /// #     .expect("valid key")
     /// #     .expect("key present");
-    /// # let binder = key.binders().first().expect("binder");
+    /// # let binder = key.binder();
     /// assert_eq!(&src[binder.span()], "x");
     /// ```
     #[must_use]
     pub fn span(&self) -> Span { self.span.clone() }
 }
 
-/// Source text of the expression that follows a primary-key binder list.
+/// Source text of the expression that follows a primary-key binder group.
 ///
 /// The text is bounded by non-trivia tokens, so surrounding whitespace and
 /// trailing comments are excluded while interior trivia is kept verbatim.
@@ -230,7 +203,7 @@ impl PrimaryKeyBinder {
 /// #     .primary_key()
 /// #     .expect("valid key")
 /// #     .expect("key present");
-/// # let expression = key.expression().expect("expression");
+/// # let expression = key.expression();
 /// assert_eq!(expression.text(), "(row.a, row.b)");
 /// ```
 #[derive(Debug, Clone, PartialEq)]
@@ -263,7 +236,7 @@ impl PrimaryKeyExpression {
     /// #     .primary_key()
     /// #     .expect("valid key")
     /// #     .expect("key present");
-    /// # let expression = key.expression().expect("expression");
+    /// # let expression = key.expression();
     /// assert_eq!(&src[expression.span()], expression.text());
     /// ```
     #[must_use]
@@ -294,8 +267,11 @@ impl PrimaryKeyExpression {
     /// #     .primary_key()
     /// #     .expect("valid key")
     /// #     .expect("key present");
-    /// # let expression = key.expression().expect("expression");
-    /// let sexpr = expression.parse().expect("valid expression").to_sexpr();
+    /// let sexpr = key
+    ///     .expression()
+    ///     .parse()
+    ///     .expect("valid expression")
+    ///     .to_sexpr();
     /// assert_eq!(sexpr, "(tuple (field row a) (field row b))");
     /// ```
     pub fn parse(&self) -> Result<Expr, Vec<Simple<SyntaxKind>>> {
@@ -308,14 +284,14 @@ impl Relation {
     ///
     /// `Ok(None)` means no primary-key clause is present, or that the body is
     /// the bracket form, which cannot carry one. For a keyed input relation the
-    /// returned [`PrimaryKey`] carries the binders and the optional
-    /// spec-form expression.
+    /// returned [`PrimaryKey`] carries the binder and the expression.
     ///
     /// # Errors
     ///
     /// Returns [`RelationParseErrors`] when a `primary key` clause is present
-    /// but its binder list cannot be interpreted, or when the relation body is
-    /// malformed or missing so the columns cannot be skipped.
+    /// but does not hold exactly one lowercase binder and a required
+    /// expression, or when the relation body is malformed or missing so the
+    /// columns cannot be skipped.
     ///
     /// # Examples
     ///
@@ -334,11 +310,8 @@ impl Relation {
     ///     .primary_key()
     ///     .expect("valid key")
     ///     .expect("key present");
-    /// assert_eq!(key.binder_names(), ["row"]);
-    /// assert_eq!(
-    ///     key.expression().map(|expr| expr.text()),
-    ///     Some("(row.author, row.title)")
-    /// );
+    /// assert_eq!(key.binder().name(), "row");
+    /// assert_eq!(key.expression().text(), "(row.author, row.title)");
     /// ```
     pub fn primary_key(&self) -> Result<Option<PrimaryKey>, RelationParseErrors> {
         clause::clause_of(&self.syntax)

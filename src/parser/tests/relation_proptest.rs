@@ -32,7 +32,6 @@ enum GeneratedBody {
 #[derive(Debug, Clone, Copy)]
 enum GeneratedPrimaryKey {
     Single,
-    Compound,
 }
 
 #[derive(Debug, Clone)]
@@ -76,16 +75,14 @@ impl GeneratedPrimaryKey {
     /// the rendered body.
     fn source(self) -> &'static str {
         match self {
-            Self::Single => " primary key (id)",
-            Self::Compound => " primary key (id, status)",
+            Self::Single => " primary key (id) id",
         }
     }
 
-    /// The binder names the accessor should report for this key form.
-    fn expected(self) -> Vec<&'static str> {
+    /// The binder name the accessor should report for this key form.
+    fn expected(self) -> &'static str {
         match self {
-            Self::Single => vec!["id"],
-            Self::Compound => vec!["id", "status"],
+            Self::Single => "id",
         }
     }
 }
@@ -149,10 +146,7 @@ fn generated_relation_strategy() -> impl Strategy<Value = GeneratedRelation> {
         ],
         prop_oneof![Just(GeneratedBody::Record), Just(GeneratedBody::Bracket)],
         any::<bool>(),
-        prop_oneof![
-            Just(GeneratedPrimaryKey::Single),
-            Just(GeneratedPrimaryKey::Compound),
-        ],
+        Just(GeneratedPrimaryKey::Single),
     )
         .prop_map(|(role, kind, body, is_ref, primary_key)| {
             let effective_primary_key = (role == GeneratedRole::Input
@@ -212,15 +206,10 @@ proptest! {
             }
         }
 
-        let expected_primary_key = generated.primary_key.map(|key| {
-            key.expected()
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        });
+        let expected_primary_key = generated.primary_key.map(|key| key.expected().to_owned());
         let actual_primary_key = relation
             .primary_key()
-            .map(|clause| clause.map(|key| super::helpers::owned_binder_names(&key)));
+            .map(|clause| clause.map(|key| key.binder().name().to_owned()));
         prop_assert_eq!(actual_primary_key, Ok(expected_primary_key));
     }
 }

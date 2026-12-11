@@ -100,9 +100,10 @@ ______________________________________________________________________
 function calls at parse time. A bare `name(…)` parses as a variable application
 and is disambiguated later during name resolution.
 
-These case classes describe the intended naming categories. The current parser
-uses the generic `T_IDENT` token for identifiers and does not enforce the
-initial-case distinction in every context.
+These case classes describe the intended naming categories. The parser uses the
+generic `T_IDENT` token for identifiers and does not yet enforce the
+initial-case distinction in every context. Primary-key binders are enforced as
+`LcName` (§5.5); transformer names already use the same restriction.
 
 ### 2.3 Reserved words and symbols
 
@@ -281,7 +282,7 @@ Attribute     ::= '#[' AttrBody ']'
 ### 5.2 Imports and types
 
 ```ebnf
-Import   ::= 'import' ScopedPath ('as' LcName)? ';'
+Import   ::= 'import' ScopedPath ('as' ScopedPath)?
 Typedef  ::= 'type' UcName TypeParams? '=' Type ';'
 Type     ::= UcName TypeArgs? | TupleType | MapType | VecType | Primitive
 
@@ -292,9 +293,13 @@ Primitive ::= 'bool' | 'i8' | 'u8' | 'i16' | … | 'u128'
             | 'f32' | 'f64' | 'string' | 'interned'
 ```
 
-The import alias uses the documented `LcName` category. The current parser
-accepts the generic identifier token here and does not enforce that case
-restriction.
+An import alias is a full `ScopedPath`, matching upstream `modname`, a
+`::`-separated module path: every segment may use either case, and the alias
+may be scoped (`import tinyset as TS::set`). The whole import is consumed; a
+trailing `::`, a bare `as`, and a keyword alias are errors. Imports follow the
+upstream whitespace-insensitive form, so a path or alias may continue on the
+next line. A trailing `;` is accepted as a statement terminator; statement-level
+`;` semantics are tracked as roadmap item `2.6.10`.
 
 `Map<K, V>` and `Vec<T>` are the upstream standard-library type constructors;
 the brace and bracket type syntaxes of earlier ddlint drafts are withdrawn (see
@@ -346,7 +351,7 @@ Role         ::= 'input' | 'output'
 Kind         ::= 'relation' | 'stream' | 'multiset'
 Fields       ::= Field (',' Field)* ','?
 Field        ::= LcName ':' Type
-PrimaryKey   ::= 'primary' 'key' '(' LcName (',' LcName)* ')' Expr?
+PrimaryKey   ::= 'primary' 'key' '(' LcName ')' Expr
 ```
 
 Notes:
@@ -358,17 +363,26 @@ Notes:
   keyword.
 - Absence of `Kind` means `relation`.
 - `PrimaryKey` is valid only on `input` relations with record bodies.
-- The `PrimaryKey` binder list accepts one or more comma-separated `LcName`
-  binders. Upstream DDlog accepts a single lambda-style binder; this grammar
-  additionally accepts compound binders. Any other form is rejected with
-  `D-REL-007`. The current parser accepts the generic identifier token here and
-  does not enforce that case restriction, so `primary key (Foo)` is accepted;
-  the gap is recorded in the conformance register and tracked as roadmap item
-  `2.6.9`.
-- The trailing `PrimaryKey` expression is optional. When present, the parser
-  preserves it as CST text; `PrimaryKeyExpression` bounds the non-trivia hull
-  after the binder list and parses it lazily with source-absolute error spans.
-  Binder names never depend on whether the expression parses.
+- The `PrimaryKey` binder is exactly one `LcName` (section 2.2), matching
+  upstream `key_expr = parens varIdent <*> expr`. A capitalized binder, an
+  empty group, any other group that is not a single identifier, and a missing
+  expression are all rejected with `D-REL-007`. The diagnostic anchors at the
+  binder when the group holds one identifier of the wrong case, at the group's
+  `(` for any other malformed group, and at the group's `)` when the expression
+  is missing. A malformed clause reports `D-REL-007` whatever the relation's
+  role or body; `D-REL-004` and `D-REL-006` apply only to well-formed clauses.
+- The key expression is required. It is preserved as CST text;
+  `PrimaryKeyExpression` bounds the non-trivia hull after the binder group and
+  parses it lazily with source-absolute error spans. The binder never depends
+  on whether the expression parses.
+- An expression may begin on the same line as the group or, when the next token
+  can start an expression, on a later line. After the group, whitespace and
+  comments are skipped; a newline in any skipped token makes the next token a
+  later-line token. On a later line, a token that can also begin a declaration
+  or rule (`&`, `for`, `function`, `index`, an identifier followed by `in`, or
+  a capitalized identifier or `::` path) is not treated as an expression. This
+  token-level decision approximates the upstream expression grammar; its known
+  mismatches are tracked in the conformance register and roadmap item `2.6.18`.
 - A `;` at the declaring nesting level ends the primary-key clause, so text
   after it is scanned as a new statement.
 - Bracket-wrapped primary-key clauses (`[primary key ...]`) are rejected.

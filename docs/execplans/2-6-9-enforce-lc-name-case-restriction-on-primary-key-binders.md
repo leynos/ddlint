@@ -5,7 +5,8 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (D5, D9, D10, and D11 on 2026-11-30; D7 on 2026-12-03)
+Status: COMPLETE (2026-12-11). Approved: D5, D9, D10, and D11 on 2026-11-30; D7
+on 2026-12-03.
 
 Branch: `2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders`
 
@@ -123,11 +124,36 @@ Times come from git commits (UTC) or, without a commit, the date.
   approved on condition it matches upstream; it does.
 - [x] (2026-12-03) User approved `D7`; the plan is approved for
   implementation.
-- [ ] `EP-M1` recovery, clause contract, accessor, and migration.
-- [ ] `EP-M2` property, enumeration, and seeded-fault evidence.
-- [ ] `EP-M3` imports.
-- [ ] `EP-M4` case-predicate consolidation.
-- [ ] `EP-M5` documentation and closure.
+- [x] `EP-M1` recovery, clause contract, accessor, and migration.
+  (2026-12-11) Implemented: `ident_case` and `primary_key_clause` modules,
+  skipped-range recovery, scanner/accessor agreement, the new `PrimaryKey` API,
+  fixture migration, specification sections 2.2 and 5.5, and register item 13.
+  `cargo check --all-targets --all-features` passes; the focused
+  `cargo test --lib primary_key` (141 tests), `cargo test --lib import` (28
+  tests), `cargo test --test primary_key_contract_bdd` (4 scenarios),
+  `cargo test --test relation_primary_key_bdd` (7 scenarios),
+  `cargo test --test parser_observability` (23 tests), and
+  `cargo test --test relation_form_grammar` (5 tests) runs pass (2026-12-11).
+  The full gates pass (2026-12-11); see `Artefacts and notes`.
+- [x] `EP-M2` property, enumeration, and seeded-fault evidence.
+  (2026-12-11) Implemented: binder-group enumeration (2,801 cases), the
+  expression-start table over every `D5` token class, the labelled agreement
+  properties, and the `L-LEX`/`INV-REFAC` property. All 11 seeded faults failed
+  their named tests, and the gates pass (2026-12-11).
+- [x] `EP-M3` imports.
+  (2026-12-11) Implemented: manual import scanner with full path/alias
+  consumption, `Import::alias()` returning the whole path, specification
+  section 5.2, register item 23, and the accepted/rejected tables. Gates pass
+  (2026-12-11).
+- [x] `EP-M4` case-predicate consolidation.
+  (2026-12-11) Implemented: `pattern/mod.rs` and `qualified.rs` use
+  `ident_case`; the transformer helper is untouched. Gates pass (2026-12-11).
+- [x] `EP-M5` documentation and closure.
+  (2026-12-11) Implemented: users' guide, implementation notes, developer's
+  guide, repository layout, design document, CHANGELOG, migration guide,
+  ADR-0002 amendment, register items 12 and 13, and the register's deviation
+  notes are updated. Roadmap item 2.6.9 is closed and the final checks pass
+  (2026-12-11).
 
 ## Surprises & discoveries
 
@@ -155,6 +181,33 @@ Times come from git commits (UTC) or, without a commit, the date.
   source. The scanner's control flow was misdescribed. Requested test libraries
   were omitted. An automaton bound was miscalculated: six plus six states needs
   length 10, not 7.
+- (2026-12-11) Imports need whitespace-insensitive continuation: upstream reads
+  a path or alias across newlines, so the import scanner skips all trivia when
+  looking for `::` or `as` and ends the declaration only at a newline that is
+  not followed by a continuation. A trailing `;` remains accepted; its
+  statement-level semantics stay with 2.6.10.
+- (2026-12-11) The shared clause module returns recovery extents on faults.
+  Without them the scanner cannot resume at the end of the line containing the
+  group's `)`, and a rejected clause leaks its expression or a phantom rule to
+  later scanners.
+- (2026-12-11) The accessor keeps a token-level prefix check for `primary`,
+  `key`, and `(` before calling the shared rules, so synthetic or malformed CST
+  nodes still report an error rather than a panic.
+- (2026-12-11) `Option::is_some_and` is not const on the pinned
+  `nightly-2026-11-09`, so `is_lc_name` and `is_uc_name` stay ordinary
+  functions; `eof_span` and the span shift remain const.
+- (2026-12-11) Recovery computes the skipped range before moving the stored
+  error out of `ParsedRelation`; otherwise the borrow checker rejects the
+  subsequent range query.
+- (2026-12-11) An import's trailing `;` ends the import statement and a
+  declaration that follows on the same line is left for the next scanner. This
+  mirrors relation `;` handling and keeps the trailing-semicolon semantics in
+  roadmap item `2.6.10`.
+- (2026-12-11) The `D5` later-line heuristic also swallows an undelimited
+  lowercase rule head on the next line, because only identifiers followed by
+  `in` and uppercase identifier paths are excluded. This is recorded with the
+  other `D5` mismatches in the register for roadmap item `2.6.18`; no test
+  relies on it.
 
 ## Decision log
 
@@ -189,7 +242,9 @@ Times come from git commits (UTC) or, without a commit, the date.
     - a valid later-line expression that starts with an excluded token is
       rejected;
     - an undelimited expression that continues across a newline is truncated;
-    - a block comment containing a newline cuts the expression short.
+    - a block comment containing a newline cuts the expression short;
+    - an undelimited lowercase rule head on a later line is read as the
+      expression.
 - D6. Import aliases follow upstream `modname`: any case, optionally scoped.
   The whole import must be consumed; trailing `::`, a bare `as`, and a keyword
   alias are errors.
@@ -226,7 +281,31 @@ Times come from git commits (UTC) or, without a commit, the date.
 
 ## Outcomes & retrospective
 
-Not started.
+Complete (2026-12-11). The shared clause rules, skipped-range recovery,
+`PrimaryKey` API, imports, case-predicate consolidation, tests, and
+documentation are delivered. Final budget, counting `src/` and `tests/`
+changes: code is 42 files and 1,418 net lines (limit 48 files and 1,500 lines);
+documentation is 11 files and 320 net lines (limit 16 files and 450 lines); the
+configuration changes are none. Two redundant accessor tests and one duplicated
+snapshot test were removed while trimming to the code budget; the contract
+table, generated agreement properties, and the BDD features cover the same
+behaviour.
+
+Every gate passes: `make check-fmt`; `make lint`, including interrogate,
+Clippy, rustdoc, the Clippy policy proof, Whitaker, spelling, YAML lint, and
+actionlint; `make markdownlint`; and `make nixie`. `make test` was completed as
+four staged equivalents of its three Cargo invocations because the host's
+two-hour background ceiling interrupted the monolithic run; all stages exited
+zero (1,059 unit tests, 555 integration tests, three trybuild suites, and 41
+doctests). All 11 seeded faults failed their named test and were reverted
+byte-for-byte, with the tree diff hash unchanged.
+
+Lessons: the accessor and the scanner must share one acceptance module or they
+drift; a fault should carry its recovery extent so the caller cannot resume in
+the wrong place; and imports are whitespace-insensitive, so continuation
+scanning must skip every trivia token, not only spaces. The remaining
+deviations (keyword binders, kind inference, placement, and `;`) are recorded
+in the register against roadmap items 2.6.10 and 2.6.16 to 2.6.20.
 
 ## Context and orientation
 
@@ -339,10 +418,17 @@ Requirements:
 - `REQ-DOCS`: documentation states the upstream contract.
 
 ```plaintext
-Parse.hs key_expr -> spec 5.5 -> REQ-BINDER, REQ-EXPR -> EP-M1 -> primary_key_contract
-ADR-0002 INV-AGREE -> REQ-AGREE -> EP-M1, EP-M2 -> clause_agreement_with_labels
-D11 -> REQ-RECOVER -> EP-M1 -> rejected_clause_does_not_leak
-Parse.hs imprt, modname -> spec 5.2 -> REQ-ALIAS -> EP-M3 -> import_forms
+Parse.hs key_expr -> spec 5.5 -> REQ-BINDER, REQ-EXPR -> EP-M1
+  -> src/parser/tests/relation_primary_key_contract.rs (primary_key_contract)
+ADR-0002 INV-AGREE -> REQ-AGREE -> EP-M1, EP-M2
+  -> src/parser/tests/relation_primary_key_clause_props.rs
+     (scanner_clause_agreement_with_labels, accessor_clause_agreement_with_labels)
+D11 -> REQ-RECOVER -> EP-M1
+  -> src/parser/tests/relation_terminators.rs
+     (rejected_clause_yields_one_error_and_leaks_no_tokens)
+Parse.hs imprt, modname -> spec 5.2 -> REQ-ALIAS -> EP-M3
+  -> src/parser/tests/imports.rs (import_aliases_preserve_the_whole_path,
+     malformed_imports_are_rejected)
 ```
 
 Approval of this plan authorizes a dated amendment to ADR-0002 that supersedes
@@ -518,9 +604,10 @@ Each commit below passes the gates.
    - Red: the contract table, the BDD feature, and the expression-start table.
    - Green:
      - add `src/parser/ident_case.rs`;
-     - add `src/parser/primary_key_clause.rs` with `binder_group(tokens, src) ->
-       Result<Span, BinderFault>` and `expression_starts(tokens, src, after) ->
-       bool`, the latter implementing `D5`;
+     - add `src/parser/primary_key_clause/mod.rs` with
+       `binder_group(tokens, src) -> Result<Span, BinderFault>` and
+       `expression_starts(tokens, src, after) -> bool`, the latter implementing
+       `D5`;
      - use both in `parse_primary_key_clause`, replacing
        `is_binder_identifier_list` and the optional-expression branch, with
        the `D3` anchors.
@@ -672,6 +759,36 @@ R(x: u32) ... (x) x.id                 D-REL-006; Unexpected "id"
 (x) x.id; output relation S(x: u32)    no errors; S kept
 ```
 
+Seeded-fault evidence (2026-12-11). Each fault was applied to the working tree,
+its named test failed, and the revert was verified byte-for-byte; the tree diff
+hash matched before and after the sequence.
+
+```plaintext
+ignore case                     is_lc_name -> true
+  FAILED case_08_capitalised_binder: expected 1 error, got 0
+accept two binders              classify drops the has_extra guard
+  FAILED binder_group_matches_the_token_label_oracle: "( a a )" Malformed vs Ok
+  FAILED case_09_second_binder: expected 1 error, got 0
+missing expression as present   expression_start returns Some(after) at EOF
+  FAILED case_17_missing_expression_at_end: expected 1 error, got 0
+search the current line only    next_significant stops at a newline
+  FAILED case_04_accepted_next_line_expression: expected 0 errors, got 2
+drop later-line exclusions      starts_declaration_or_rule guard disabled
+  FAILED case_20_missing_expression_before_rule: expected 1 error, got 0
+swap the anchors                Malformed anchored at `)`, NonLc at `(`
+  FAILED case_08_capitalised_binder and case_09_second_binder: span mismatch
+check the role first            bracket/role checks before the clause parse
+  FAILED case_23_malformed_output_clause: expected 1 error, got 2
+remove the skipped exclusion    merged_for_rule_scanning omits skipped
+  FAILED rejected_clause_yields_one_error_and_leaks_no_tokens: 4 of 4 cases
+remove the accessor prefix      parse_prefix ignores `key`
+  FAILED missing_key_keyword_is_error: clause accepted
+truncate the alias              Import::alias() stops at `::`
+  FAILED import_aliases_preserve_the_whole_path: cases 4-6
+accept a trailing `::`          parse_path ignores a failed segment
+  FAILED malformed_imports_are_rejected: cases 1-2
+```
+
 ## Interfaces and dependencies
 
 No new dependencies.
@@ -679,11 +796,15 @@ No new dependencies.
 - `ident_case`: `is_lc_name(&str) -> bool` and `is_uc_name(&str) -> bool`.
   This module owns identifier case policy for the parser.
 - `primary_key_clause`:
-  - `binder_group`, returning the binder span, or a fault `Malformed(Span)` or
-    `NonLc(Span)`;
-  - `expression_starts`.
+  - `binder_group`, returning `BinderGroup { binder, close, next }` or a
+    `BinderFault`. The fault carries the diagnostic anchor and, for a balanced
+    group, the closing `)` and the index after it so the scanner can resume at
+    the end of the group's line. Variants are `MissingOpen`, `Unclosed`,
+    `Malformed`, and `NonLc`.
+  - `expression_start`, returning the first expression token's index, and
+    `expression_starts`, returning whether one exists.
 
-  Only the relation scanner and the accessor call it.
+  Only the relation scanner and the accessor call this module.
 - `PrimaryKey`: `binder() -> &PrimaryKeyBinder`,
   `expression() -> &PrimaryKeyExpression` (a `const fn`), and `span()`.
 - `Import::alias() -> Option<String>`, which returns the full path.
@@ -700,3 +821,5 @@ No new dependencies.
   the uncompiled-test discovery (`D12`), and recovery-first ordering; and
   raised the budgets.
 - 2026-12-03: recorded the user's approval of `D7`; status set to `APPROVED`.
+- 2026-12-11: implementation completed; seeded-fault evidence, gate results,
+  budget figures, and roadmap closure recorded; status set to `COMPLETE`.

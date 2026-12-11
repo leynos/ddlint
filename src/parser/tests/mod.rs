@@ -16,6 +16,8 @@ mod imports;
 mod indexes;
 mod numeric_literals;
 mod operator_precedence;
+mod relation_primary_key_clause_props;
+mod relation_primary_key_contract;
 mod relation_primary_key_props;
 mod relation_primary_key_strategies;
 mod relation_proptest;

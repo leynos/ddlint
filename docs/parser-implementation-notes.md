@@ -354,16 +354,37 @@ Important invariants:
   `RelationKind`, `RelationBody`, keyword-presence predicates, and `is_ref()`.
   Existing `is_input()` and `is_output()` helpers are retained as derived
   compatibility conveniences.
-- Relation declarations preserve spec-form primary-key clauses such as
-  `primary key (row) (row.id)` as CST text after the binder list.
-  `Relation::primary_key()` returns
+- Relation declarations preserve primary-key clauses such as
+  `primary key (row) row.id` as CST text. `Relation::primary_key()` returns
   `Result<Option<PrimaryKey>, RelationParseErrors>`, and `PrimaryKey` exposes
-  `binders()`, `binder_names()`, `span()`, and `expression()`.
-  `PrimaryKeyExpression` bounds the non-trivia hull after the binder list and
-  parses it lazily, shifting chumsky errors by the expression start so they
-  address source-absolute spans. The binder parser binds the identifier token
-  alone, so surrounding trivia never enters a name or a span, and a depth-zero
-  `;` ends the clause.
+  `binder()`, `span()`, and `expression()`. A clause holds exactly one `LcName`
+  binder and a required expression, matching upstream
+  `key_expr = parens varIdent <*> expr`. `PrimaryKeyExpression` bounds the
+  non-trivia hull after the binder group and parses it lazily, shifting chumsky
+  errors by the expression start so they address source-absolute spans. The
+  binder span covers the identifier token alone, so surrounding trivia never
+  enters a name or a span, and a depth-zero `;` ends the clause.
+- The relation scanner and `Relation::primary_key()` share
+  `src/parser/primary_key_clause/mod.rs`: `binder_group` classifies the group
+  and `expression_start` decides whether a required expression follows. The
+  scanner therefore cannot accept a clause the accessor rejects, or the
+  reverse. A malformed clause reports `D-REL-007` and exposes no relation; the
+  scanner resumes at the end of the line containing the group's `)`. The
+  skipped range is excluded from rule and top-level `for` scanning but is not
+  part of `ParsedSpans`, so CST building creates no node for it. A recoverable
+  relation (`D-REL-004`, `D-REL-006`, or `D-REL-008`) keeps its declaration
+  span ending at the body and reports the suffix range as skipped.
+- Identifier case policy lives in `src/parser/ident_case.rs`
+  (`is_lc_name`, `is_uc_name`). The predicates inspect the first byte because
+  the lexer restricts the remainder to identifier characters. Pattern parsing
+  and qualified-call classification use the shared predicates; the transformer
+  scanner keeps its own helper until roadmap item `2.6.16` removes it.
+- Import scanning consumes a `::`-separated path and an optional `as` alias,
+  each of which may use any case and may itself be scoped. The scanner reads
+  imports as upstream whitespace-insensitive declarations, so a continuation
+  may appear on the next line, but a trailing `::`, a bare `as`, and a keyword
+  alias report one error and skip the line. `Import::alias()` returns the whole
+  alias path.
 - Transformer declarations require
   `extern transformer <lowercase-name>(params...): output(, output)*`.
   Transformer identifiers must be lowercase (start with a lowercase letter or

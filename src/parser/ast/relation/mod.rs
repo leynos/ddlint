@@ -20,7 +20,7 @@
 //! #         .next()
 //! #         .expect("relation missing")
 //! # }
-//! let rel = first_relation("input relation R(x: u32, y: string) primary key (x)");
+//! let rel = first_relation("input relation R(x: u32, y: string) primary key (x) x.id");
 //!
 //! assert_eq!(rel.name().as_deref(), Some("R"));
 //! assert!(rel.is_input());
@@ -32,7 +32,8 @@
 //!     ])
 //! );
 //! let key = rel.primary_key().expect("valid key").expect("key present");
-//! assert_eq!(key.binder_names(), ["x"]);
+//! assert_eq!(key.binder().name(), "x");
+//! assert_eq!(key.expression().text(), "x.id");
 //! ```
 
 mod inspect;
@@ -41,7 +42,7 @@ mod primary_key;
 pub use primary_key::{PrimaryKey, PrimaryKeyBinder, PrimaryKeyExpression};
 
 use super::AstNode;
-use crate::{DdlogLanguage, SyntaxKind};
+use crate::DdlogLanguage;
 
 /// Public error surface for malformed relation bodies, column lists, and
 /// primary-key clauses.
@@ -189,48 +190,6 @@ fn body_inspection_error(inspection: &inspect::BodyInspection) -> Result<(), Rel
         inspect::BodyInspection::MalformedBracket => Err(vec![MALFORMED_BRACKET_BODY.to_owned()]),
         inspect::BodyInspection::MissingDelimiter => Err(vec![MISSING_BODY_DELIMITER.to_owned()]),
         inspect::BodyInspection::Record | inspect::BodyInspection::Bracket(_) => Ok(()),
-    }
-}
-
-/// Render a chumsky `Simple` parse error as a human-readable diagnostic.
-///
-/// `SyntaxKind` has no `Display`, so `Simple`'s own `Display` is unavailable;
-/// this uses the `reason`/`expected`/`found` accessors with token symbols to
-/// avoid emitting `Debug` struct dumps into [`RelationParseErrors`].
-fn render_parse_error(err: &chumsky::error::Simple<SyntaxKind>) -> String {
-    use chumsky::error::SimpleReason;
-
-    match err.reason() {
-        SimpleReason::Custom(message) => message.clone(),
-        SimpleReason::Unclosed { delimiter, .. } => {
-            format!("unclosed {}", display_kind(*delimiter))
-        }
-        SimpleReason::Unexpected => {
-            let found = err
-                .found()
-                .map_or_else(|| "end of input".to_owned(), |kind| display_kind(*kind));
-            let mut expected: Vec<String> = err
-                .expected()
-                .filter_map(|kind| {
-                    kind.as_ref()
-                        .map(|expected_kind| display_kind(*expected_kind))
-                })
-                .collect();
-            expected.sort();
-            if expected.is_empty() {
-                format!("unexpected {found}")
-            } else {
-                format!("expected {} but found {found}", expected.join(" or "))
-            }
-        }
-    }
-}
-
-/// Render a single [`SyntaxKind`] as a token symbol, falling back to its name.
-fn display_kind(kind: SyntaxKind) -> String {
-    match crate::parser::lexer_helpers::token_display(kind) {
-        "" => format!("{kind:?}"),
-        symbol => format!("`{symbol}`"),
     }
 }
 

@@ -36,18 +36,39 @@ impl Import {
     }
 
     /// The alias assigned with `as`, if any.
+    ///
+    /// Upstream alias syntax is a full module path, so a scoped alias such as
+    /// `import tinyset as TS::set` is returned whole. The case of each segment
+    /// is preserved.
     #[must_use]
     pub fn alias(&self) -> Option<String> {
-        self.syntax
+        let mut alias = String::new();
+        let mut saw_identifier = false;
+        for element in self
+            .syntax
             .children_with_tokens()
             .skip_while(|e| !matches!(e.kind(), SyntaxKind::K_AS))
             .skip(1)
-            .find_map(|e| match e {
-                rowan::NodeOrToken::Token(t) if t.kind() == SyntaxKind::T_IDENT => {
-                    Some(t.text().to_owned())
+        {
+            match element {
+                rowan::NodeOrToken::Token(token) if token.kind() == SyntaxKind::T_IDENT => {
+                    alias.push_str(token.text());
+                    saw_identifier = true;
                 }
-                _ => None,
-            })
+                rowan::NodeOrToken::Token(token)
+                    if token.kind() == SyntaxKind::T_COLON_COLON && saw_identifier =>
+                {
+                    alias.push_str("::");
+                }
+                rowan::NodeOrToken::Token(token)
+                    if matches!(
+                        token.kind(),
+                        SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT
+                    ) => {}
+                _ => break,
+            }
+        }
+        saw_identifier.then_some(alias)
     }
 }
 
@@ -95,5 +116,29 @@ mod tests {
             .expect("import missing");
         assert_eq!(first.path(), "std::collections::HashMap");
         assert!(first.alias().is_none());
+    }
+
+    #[test]
+    fn parses_uppercase_alias() {
+        let parsed = parse("import tinyset as TS");
+        let first = parsed
+            .root()
+            .imports()
+            .first()
+            .cloned()
+            .expect("import missing");
+        assert_eq!(first.alias(), Some("TS".to_owned()));
+    }
+
+    #[test]
+    fn parses_scoped_alias_as_a_whole_path() {
+        let parsed = parse("import foo as a::B");
+        let first = parsed
+            .root()
+            .imports()
+            .first()
+            .cloned()
+            .expect("import missing");
+        assert_eq!(first.alias(), Some("a::B".to_owned()));
     }
 }

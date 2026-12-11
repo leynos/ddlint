@@ -245,12 +245,17 @@ is decided in favour of upstream, and only how to align remains open.
   bracket map literals are the only map form and `[]` is rejected. See
   docs/parser-conformance-register.md items 10 and 15 and
   docs/execplans/2-6-8-decide-brace-group-extension-policy.md.
-- [ ] 2.6.9. Align primary-key clauses and import aliases with upstream: a
+- [x] 2.6.9. Align primary-key clauses and import aliases with upstream: a
   clause is one parenthesized `LcName` binder followed by a required expression
   (`key_expr`), so `primary key (Foo)`, compound binders, and a missing
   expression report `D-REL-007`; an import alias is an any-case, optionally
-  scoped module name. See docs/parser-conformance-register.md item 13, the
-  section 5.2 import-alias note, and
+  scoped module name. Done: the scanner and the `PrimaryKey` accessor share
+  `ident_case` and `primary_key_clause`; a rejected clause reports one
+  `D-REL-007` and exposes no relation, while a well-formed clause on an output
+  or bracket body keeps `D-REL-006` or `D-REL-004`; the import scanner consumes
+  scoped paths and aliases across newlines, and `Import::alias()` returns the
+  whole path. See docs/parser-conformance-register.md item 13, the section 5.2
+  import-alias note, and
   docs/execplans/2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders.md.
 - [ ] 2.6.10. Decide how `;` sequencing and rule-level `for` align with
   upstream: `;` appears only inside block expressions upstream, a top-level

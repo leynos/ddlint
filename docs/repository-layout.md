@@ -116,9 +116,11 @@ Modules with child files use a directory entrypoint named `mod.rs`, keeping
 module implementations beside their children without changing Rust module paths.
 
 Relation primary-key suffix parsing and recovery live in the private
-`src/parser/span_scanners/relations/suffix.rs` child module. Its two parent
-entrypoints reuse the existing cursor helpers; the module belongs only to the
-relation scanner and adds no public API.
+`src/parser/span_scanners/relations/suffix.rs` child module. Its parent
+entrypoints reuse the existing cursor helpers. Clause acceptance policy lives in
+`src/parser/primary_key_clause/mod.rs`, which both the scanner and the typed
+accessor call; identifier case policy lives in `src/parser/ident_case.rs`. Both
+modules are crate-private and add no public API.
 
 ## Parser module ownership
 
@@ -207,12 +209,12 @@ modules share, including delimiter and block-state rules, live in the
   `Err(..)` rather than an empty `Fields` vector, so direct AST querying stays
   reliable for malformed or synthetic nodes.
 - Exposes `primary_key()` as the only supported way to read a key clause; it
-  returns `PrimaryKey`, whose `binders()`, `binder_names()`, `span()`, and
-  `expression()` cover the binder list, the clause span, and the optional
-  spec-form expression. `PrimaryKeyExpression::parse()` parses the preserved
-  text lazily with source-absolute error spans. Lint rules must not re-tokenize
-  relation declaration text themselves; extend this surface instead.
-  `Parsed::errors()` remains the parser-level diagnostic channel.
+  returns `PrimaryKey`, whose `binder()`, `span()`, and `expression()` cover
+  the single lowercase binder, the clause span, and the required expression.
+  `PrimaryKeyExpression::parse()` parses the preserved text lazily with
+  source-absolute error spans. Lint rules must not re-tokenize relation
+  declaration text themselves; extend this surface instead. `Parsed::errors()`
+  remains the parser-level diagnostic channel.
 
 ### `src/parser/span_scanners/relations/mod.rs`
 
@@ -224,6 +226,35 @@ modules share, including delimiter and block-state rules, live in the
 - Produces relation declaration spans for CST construction;
   `src/parser/ast/relation/mod.rs` then exposes the typed AST accessors over
   the resulting nodes.
+
+### `src/parser/primary_key_clause/mod.rs`
+
+- Owns the shared acceptance rules for a primary-key clause: `binder_group`
+  classifies the parenthesized group as one lowercase binder, a wrong-case
+  binder, or a malformed group, and `expression_start` decides whether the
+  required expression follows, including the later-line rules.
+- Called only by `src/parser/span_scanners/relations/suffix.rs` and
+  `src/parser/ast/relation/primary_key/clause.rs`. Both readers must use it so
+  the scanner and the accessor cannot disagree.
+- Reports faults as `BinderFault` values with the diagnostic anchor and the
+  recovery extent; it does not emit diagnostics itself.
+
+### `src/parser/ident_case.rs`
+
+- Owns `is_lc_name` and `is_uc_name`, the single definition of upstream
+  identifier case for the parser.
+- Callers pass the text of one identifier-shaped token. Remainder validation
+  belongs to the lexer, not to these predicates.
+
+### `src/parser/span_scanners/imports.rs`
+
+- Owns import span collection, path and alias parsing, and malformed-import
+  recovery.
+- Accepts a `::`-separated path and an optional `as` alias in any case, and a
+  scoped alias. Rejects a trailing `::`, a bare `as`, and a keyword alias, then
+  skips the import's line so later declarations survive.
+- `src/parser/ast/import.rs` exposes the path and the whole alias through
+  `Import::path()` and `Import::alias()`.
 
 ### `src/parser/span_scanners/relations/cursor.rs`
 

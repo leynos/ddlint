@@ -138,28 +138,6 @@ pub(super) fn skip_trivia_end(
     end
 }
 
-/// Return the cursor index just past inline whitespace and comments.
-///
-/// Unlike [`skip_trivia_end`], this stops at a newline-bearing token so a
-/// following declaration stays distinguishable. The index is returned instead
-/// of advancing a cursor because callers that find no following expression
-/// must leave the trivia for the relation span to own; advancing here would
-/// drop inline trivia from a keyed relation and make its span differ from the
-/// equivalent keyless relation.
-pub(super) fn inline_trivia_end(
-    tokens: &[(SyntaxKind, Span)],
-    src: &str,
-    mut cursor: usize,
-) -> usize {
-    while let Some((kind, span)) = tokens.get(cursor) {
-        if !is_trivia(*kind) || token_text(src, span).is_some_and(|text| text.contains('\n')) {
-            break;
-        }
-        cursor += 1;
-    }
-    cursor
-}
-
 /// Return whether a token kind is trivia for relation-scanner cursor movement.
 pub(super) const fn is_trivia(kind: SyntaxKind) -> bool {
     matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)

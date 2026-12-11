@@ -17,7 +17,7 @@ pub(super) mod utils;
 pub(super) use functions::collect_function_spans;
 pub(super) use imports::collect_import_spans;
 pub(super) use indexes::collect_index_spans;
-pub(super) use relations::collect_relation_spans;
+pub(super) use relations::{RelationScan, collect_relation_spans};
 pub(super) use rules::collect_rule_spans;
 pub(super) use transformers::collect_transformer_spans;
 pub(super) use typedefs::collect_typedef_spans;

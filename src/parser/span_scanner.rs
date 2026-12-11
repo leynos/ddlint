@@ -24,11 +24,18 @@ use super::{
 use crate::{Span, SyntaxKind};
 
 /// Scan the token stream and collect spans for each statement category.
+///
+/// Returns the accepted statement spans, the recovery ranges that later
+/// scanners must exclude, and any diagnostics.
 pub(super) fn parse_tokens(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     observer: &dyn ParseObserver,
-) -> (ParsedSpans, Vec<chumsky::error::Simple<SyntaxKind>>) {
+) -> (
+    ParsedSpans,
+    Vec<Span>,
+    Vec<chumsky::error::Simple<SyntaxKind>>,
+) {
     let scanned = scan_non_rule_spans(tokens, src, observer);
     let excluded_spans = scanned.merged_for_rule_scanning();
     let (rule_spans, expr_spans, rule_errors) = observe_rule_scan(observer, || {
@@ -59,6 +66,9 @@ struct NonRuleScanResults {
     imports: Vec<Span>,
     typedefs: Vec<Span>,
     relations: Vec<Span>,
+    /// Ranges skipped while recovering relations; excluded from later scans
+    /// but never recorded as CST nodes.
+    skipped: Vec<Span>,
     indexes: Vec<Span>,
     functions: Vec<Span>,
     transformers: Vec<Span>,
@@ -83,6 +93,7 @@ impl NonRuleScanResults {
             + self.imports.len()
             + self.typedefs.len()
             + self.relations.len()
+            + self.skipped.len()
             + self.indexes.len()
             + self.functions.len()
             + self.transformers.len()
@@ -93,6 +104,7 @@ impl NonRuleScanResults {
         spans.extend(self.imports.iter().cloned());
         spans.extend(self.typedefs.iter().cloned());
         spans.extend(self.relations.iter().cloned());
+        spans.extend(self.skipped.iter().cloned());
         spans.extend(self.indexes.iter().cloned());
         spans.extend(self.functions.iter().cloned());
         spans.extend(self.transformers.iter().cloned());
@@ -118,10 +130,7 @@ fn scan_non_rule_spans(
         observe_span_scan(observer, DiagnosticCategory::Typedef, || {
             collect_typedef_spans(tokens, src)
         });
-    let (relation_spans, relation_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Relation, || {
-            collect_relation_spans(tokens, src)
-        });
+    let relation_scan = observe_relation_scan(observer, || collect_relation_spans(tokens, src));
     let (index_spans, index_errors) =
         observe_span_scan(observer, DiagnosticCategory::Index, || {
             collect_index_spans(tokens, src)
@@ -142,7 +151,7 @@ fn scan_non_rule_spans(
     let mut errors = attribute_errors;
     errors.extend(import_errors);
     errors.extend(typedef_errors);
-    errors.extend(relation_errors);
+    errors.extend(relation_scan.errors);
     errors.extend(index_errors);
     errors.extend(function_errors);
     errors.extend(transformer_errors);
@@ -152,7 +161,8 @@ fn scan_non_rule_spans(
         attributes: attribute_spans,
         imports: import_spans,
         typedefs: typedef_spans,
-        relations: relation_spans,
+        relations: relation_scan.spans,
+        skipped: relation_scan.skipped,
         indexes: index_spans,
         functions: function_spans,
         transformers: transformer_spans,
@@ -161,25 +171,44 @@ fn scan_non_rule_spans(
     }
 }
 
+/// Observe a relation scan, reporting its diagnostics under the relation
+/// category while retaining its skipped ranges.
+fn observe_relation_scan(
+    observer: &dyn ParseObserver,
+    scan: impl FnOnce() -> crate::parser::span_scanners::RelationScan,
+) -> crate::parser::span_scanners::RelationScan {
+    observer.parse_attempt_started(DiagnosticCategory::Relation);
+    let result = scan();
+    complete_attempt(observer, DiagnosticCategory::Relation, &result.errors);
+    result
+}
+
 fn build_parsed_spans(
     observer: &dyn ParseObserver,
     input: SpanBuildInput,
-) -> (ParsedSpans, ScanErrors) {
-    let mut all_errors = input.scanned.errors;
-    all_errors.extend(input.errors);
+) -> (ParsedSpans, Vec<Span>, ScanErrors) {
+    let SpanBuildInput {
+        scanned,
+        rule_spans,
+        expr_spans,
+        errors,
+    } = input;
+    let skipped = scanned.skipped;
+    let mut all_errors = scanned.errors;
+    all_errors.extend(errors);
 
     observer.parse_attempt_started(DiagnosticCategory::SpanBuilder);
     let span_result = ParsedSpans::builder()
-        .attributes(input.scanned.attributes)
-        .imports(input.scanned.imports)
-        .typedefs(input.scanned.typedefs)
-        .relations(input.scanned.relations)
-        .indexes(input.scanned.indexes)
-        .functions(input.scanned.functions)
-        .transformers(input.scanned.transformers)
-        .applys(input.scanned.applys)
-        .rules(input.rule_spans)
-        .expressions(input.expr_spans)
+        .attributes(scanned.attributes)
+        .imports(scanned.imports)
+        .typedefs(scanned.typedefs)
+        .relations(scanned.relations)
+        .indexes(scanned.indexes)
+        .functions(scanned.functions)
+        .transformers(scanned.transformers)
+        .applys(scanned.applys)
+        .rules(rule_spans)
+        .expressions(expr_spans)
         .build();
 
     let spans = match span_result {
@@ -195,7 +224,7 @@ fn build_parsed_spans(
         }
     };
 
-    (spans, all_errors)
+    (spans, skipped, all_errors)
 }
 
 fn observe_span_scan(

@@ -58,11 +58,9 @@ fn exposed_key(inspection: &Inspection) -> StepResult<&PrimaryKey, String> {
     inspection.key.as_ref().ok_or_else(|| NO_KEY.to_owned())
 }
 
-/// The clause's expression, or an error when the key has none.
+/// The clause's expression.
 fn exposed_expression(inspection: &Inspection) -> StepResult<&PrimaryKeyExpression, String> {
-    exposed_key(inspection)?
-        .expression()
-        .ok_or_else(|| "the key has no expression".to_owned())
+    exposed_key(inspection).map(PrimaryKey::expression)
 }
 
 /// Scanner diagnostics as their custom messages.
@@ -140,12 +138,12 @@ fn expect_text(noun: &str, expected: &str, actual: &str) -> StepResult<(), Strin
     Err(format!("expected {noun} {expected:?}, got {actual:?}"))
 }
 
-/// Asserts the accessor's comma-joined binders match the feature text.
-#[then("the primary-key binders are {expected:string}")]
-fn primary_key_binders(world: &PrimaryKeyWorld, expected: &str) -> StepResult<(), String> {
+/// Asserts the accessor's binder matches the feature text.
+#[then("the primary-key binder is {expected:string}")]
+fn primary_key_binder(world: &PrimaryKeyWorld, expected: &str) -> StepResult<(), String> {
     let inspection = world.inspection()?;
-    let actual = exposed_key(&inspection)?.binder_names().join(", ");
-    expect_text("binders", expected, &actual)
+    let actual = exposed_key(&inspection)?.binder().name();
+    expect_text("binder", expected, actual)
 }
 
 /// Asserts the exact expression slice matches the feature text, pinning that
@@ -155,16 +153,6 @@ fn primary_key_expression_text(world: &PrimaryKeyWorld, expected: &str) -> StepR
     let inspection = world.inspection()?;
     let actual = exposed_expression(&inspection)?.text();
     expect_text("expression", expected, actual)
-}
-
-/// Pins that a list-form key exposes binders but no spec-form expression.
-#[then("the primary key has no expression")]
-fn primary_key_without_expression(world: &PrimaryKeyWorld) -> StepResult<(), String> {
-    let inspection = world.inspection()?;
-    if exposed_key(&inspection)?.expression().is_some() {
-        return Err("expected the primary key to have no expression".to_owned());
-    }
-    Ok(())
 }
 
 /// Parses the exposed expression and compares its s-expression, proving the
@@ -285,15 +273,13 @@ fn spec_form_key_exposes_typed_tuple_expression(world: PrimaryKeyWorld) {
     assert_inspection_recorded(world);
 }
 
-/// Covers the list-form key scenario: binders are exposed while the expression
-/// accessor stays `None`.
+/// Covers the multi-binder scenario: the clause is rejected and no relation
+/// is exposed.
 #[scenario(
     path = "tests/features/relation_primary_key.feature",
-    name = "List-form key has binders but no expression"
+    name = "More than one binder is rejected and not exposed"
 )]
-fn list_form_key_has_binders_but_no_expression(world: PrimaryKeyWorld) {
-    assert_inspection_recorded(world);
-}
+fn more_than_one_binder_is_rejected(world: PrimaryKeyWorld) { assert_inspection_recorded(world); }
 
 /// Pins that a trailing comment after the key is excluded from the exposed
 /// expression slice.

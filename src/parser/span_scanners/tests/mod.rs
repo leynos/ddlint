@@ -182,8 +182,9 @@ R2(x) :- B(x).
     assert_eq!(import_errors.len(), 0);
     let (typedef_spans, typedef_errors) = collect_typedef_spans(&tokens, src);
     assert_eq!(typedef_errors.len(), 0);
-    let (relation_spans, relation_errors) = collect_relation_spans(&tokens, src);
-    assert_eq!(relation_errors.len(), 0);
+    let relation_scan = collect_relation_spans(&tokens, src);
+    assert_eq!(relation_scan.errors.len(), 0);
+    let relation_spans = relation_scan.spans;
     let (index_spans, index_errors) = collect_index_spans(&tokens, src);
     assert_eq!(index_errors.len(), 0);
     let (function_spans, function_errors) = collect_function_spans(&tokens, src);
@@ -305,7 +306,7 @@ fn parse_tokens_skips_non_rule_constructs_when_scanning_rules() {
     let src = concat!(
         "import foo::bar\n",
         "type T = string\n",
-        "input relation Log(id: u32) primary key (id)\n",
+        "input relation Log(id: u32) primary key (id) id.id\n",
         "index I_Log(id: u32) on Log[id]\n",
         "function f(): u32 { return 1; }\n",
         "extern transformer normalise(input: Log): Log\n",
@@ -313,7 +314,7 @@ fn parse_tokens_skips_non_rule_constructs_when_scanning_rules() {
     );
 
     let tokens = tokenize(src);
-    let (spans, errors) = parse_tokens(
+    let (spans, _skipped, errors) = parse_tokens(
         &tokens,
         src,
         &crate::parser::observability::NoopParseObserver,

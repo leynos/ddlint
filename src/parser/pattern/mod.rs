@@ -12,6 +12,7 @@ use crate::{
     parser::{
         ast::{Pattern, PatternLiteral, StringLiteral},
         expression::parse_numeric_literal,
+        ident_case::{is_lc_name, is_uc_name},
         token_stream::TokenStream,
     },
 };
@@ -160,7 +161,7 @@ fn parse_primary_pattern(ts: &mut PatternTokenStream<'_>) -> Option<Pattern> {
 fn parse_identifier_pattern(ts: &mut PatternTokenStream<'_>) -> Option<Pattern> {
     let (_, span) = ts.next_tok()?;
     let name = ts.slice(&span);
-    if is_uppercase_ident(&name) {
+    if is_uc_name(&name) {
         if ts.peek_kind() == Some(SyntaxKind::T_LBRACE) {
             return parse_struct_pattern(ts, name);
         }
@@ -227,7 +228,7 @@ fn parse_var_pattern(ts: &mut PatternTokenStream<'_>, declared: bool) -> Option<
     }
 
     let name = ts.slice(&span);
-    if !is_lowercase_ident(&name) {
+    if !is_lc_name(&name) {
         ts.push_error(span, "expected a lower-case identifier in variable pattern");
         return None;
     }
@@ -297,7 +298,7 @@ fn parse_struct_field(ts: &mut PatternTokenStream<'_>) -> Option<(String, Patter
     }
 
     let field_name = ts.slice(&span);
-    if !is_lowercase_ident(&field_name) {
+    if !is_lc_name(&field_name) {
         ts.push_error(span, "expected lower-case field name in struct pattern");
         return None;
     }
@@ -327,20 +328,6 @@ fn parse_field_delimiter(ts: &mut PatternTokenStream<'_>) -> Option<bool> {
             None
         }
     }
-}
-
-fn is_uppercase_ident(ident: &str) -> bool {
-    ident
-        .chars()
-        .next()
-        .is_some_and(|ch| ch.is_ascii_uppercase())
-}
-
-fn is_lowercase_ident(ident: &str) -> bool {
-    ident
-        .chars()
-        .next()
-        .is_some_and(|ch| ch == '_' || ch.is_ascii_lowercase())
 }
 
 #[cfg(test)]

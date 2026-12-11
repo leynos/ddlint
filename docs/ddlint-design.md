@@ -264,11 +264,16 @@ are the canonical typed accessors; `role_keyword_present()` and
 `kind_keyword_present()` preserve explicit role and kind keyword presence.
 Existing `is_input()` and `is_output()` helpers remain as derived ergonomics
 for lint rules that only need role predicates. `Relation::primary_key()` adds
-typed access to the binder list and the optional spec-form expression through
+typed access to the single lowercase binder and the required expression through
 `PrimaryKey`, `PrimaryKeyBinder`, and `PrimaryKeyExpression`, without adding a
-CST node. ADR-002 records this syntax-layer modelling decision, its amendment
-for primary-key expression access, and its boundary with the semantic layer
-expected by ADR-001.
+CST node. The span scanner and the accessor share the acceptance rules in
+`primary_key_clause` and the case policy in `ident_case`, so they accept
+exactly the same clauses; a malformed clause reports `D-REL-007`, exposes no
+relation, and cannot leak tokens to later scanners. Import declarations use the
+upstream `modname` alias form: any case and an optional `::` scope, with
+malformed imports rejected and their line skipped. ADR-002 records this
+syntax-layer modelling decision, its amendment for primary-key expression
+access, and its boundary with the semantic layer expected by ADR-001.
 
 ### 2.1. Defining the DDlog `SyntaxKind`
 

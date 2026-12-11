@@ -1,15 +1,15 @@
 //! CST readers behind typed primary-key access.
 //!
 //! A spec-form key is stored in the relation CST as plain tokens: `primary`,
-//! `key`, a parenthesized binder list, and an optional trailing expression.
-//! These helpers locate those tokens and slice the source text that the public
-//! [`super::PrimaryKey`] view exposes. They stay private so the parser keeps a
-//! single, small public surface.
+//! `key`, a parenthesized binder group, and a required expression. These
+//! helpers locate those tokens and slice the source text that the public
+//! [`super::PrimaryKey`] view exposes. Acceptance is delegated to
+//! [`crate::parser::primary_key_clause`].
 
 use rowan::{SyntaxElement, SyntaxNode};
 
 use super::{
-    super::{RelationParseErrors, body_inspection_error, inspect, render_parse_error},
+    super::{RelationParseErrors, body_inspection_error, inspect},
     PrimaryKey,
     PrimaryKeyBinder,
     PrimaryKeyExpression,
@@ -20,16 +20,17 @@ use crate::{
     SyntaxKind,
     parser::{
         ast::{
-            parse_utils::{extract_delimited, is_trivia, primary_key_clause},
+            parse_utils::extract_delimited,
             rule::text_range_to_span,
             skip_whitespace_and_comments,
         },
         diagnostics::DiagnosticCode,
+        primary_key_clause::{binder_group, expression_start},
     },
     tokenize_with_trivia,
 };
 
-/// Diagnostic reported for an uninterpretable binder list.
+/// Diagnostic reported for an uninterpretable primary-key clause.
 const D_REL_007: &str = DiagnosticCode::RelationMalformedPrimaryKey.message_text();
 
 /// Read the primary-key clause of a record-body relation declaration.
@@ -57,12 +58,10 @@ pub(super) fn clause_of(
 
 /// Interpret the CST elements that follow a record body's closing `)`.
 ///
-/// Returns `Ok(None)` when the suffix does not begin with a `primary` keyword,
+/// Returns `Ok(None)` when the suffix does not begin with a `primary` token,
 /// which is the keyless case. A suffix that does begin with `primary` must
-/// carry an interpretable `primary key (...)` list, otherwise an error is
-/// returned. The optional expression is captured as source text without
-/// deciding whether it is a well-formed expression; callers that need the
-/// expression tree use [`PrimaryKeyExpression::parse`].
+/// carry one lowercase binder and an expression, otherwise an error is
+/// returned.
 fn interpret_suffix(
     elements: &[SyntaxElement<DdlogLanguage>],
 ) -> Result<Option<PrimaryKey>, RelationParseErrors> {
@@ -71,37 +70,196 @@ fn interpret_suffix(
     };
     let rest = concat_text(elements);
     let tokens = tokenize_with_trivia(&rest);
-    // No `primary` keyword after the columns means there is no clause; a
-    // trailing newline or comment must not be misread as a malformed one.
-    if first_non_trivia_text(&tokens, &rest) != Some("primary") {
+    let Some(prefix) = parse_prefix(&tokens, &rest)? else {
         return Ok(None);
-    }
-
-    let relative_binders = parse_binder_list(&rest)?;
-    let Some((close_index, close_span)) = binder_group_close(elements) else {
+    };
+    let group =
+        binder_group(&tokens, &rest, prefix.open).map_err(|_| vec![D_REL_007.to_owned()])?;
+    let Some(expression_index) = expression_start(&tokens, &rest, group.next) else {
         return Err(vec![D_REL_007.to_owned()]);
     };
-    let expression = expression_after(elements, close_index);
-    let primary_start = first_non_trivia_element(elements).map_or(rest_start, element_start);
-    let span_end = expression
-        .as_ref()
-        .map_or(close_span.end, |expr| expr.span.end);
-    let binders = relative_binders
-        .into_iter()
-        .map(|(name, span)| PrimaryKeyBinder {
-            name,
-            // Binder spans are relative to the suffix text, so they need the
-            // suffix's absolute start before they can address the source.
-            span: rest_start + span.start..rest_start + span.end,
-        })
-        .collect();
+    let expression = capture_expression(&tokens, &rest, expression_index)?;
+    let primary_start = rest_start + token_start(&tokens, prefix.primary);
 
-    Ok(Some(PrimaryKey {
-        binders,
-        span: primary_start..span_end,
+    Ok(Some(build_key(KeyParts {
+        rest: &rest,
+        rest_start,
+        primary_start,
+        binder: group.binder,
         expression,
-    }))
+    })?))
 }
+
+/// The validated parts needed to assemble a [`PrimaryKey`].
+struct KeyParts<'a> {
+    /// The clause suffix text, with spans relative to the relation suffix.
+    rest: &'a str,
+    /// Source offset of the suffix's first CST element.
+    rest_start: usize,
+    /// Source-absolute start of the `primary` token.
+    primary_start: usize,
+    /// Relative span of the binder name.
+    binder: Span,
+    /// The captured expression.
+    expression: CapturedExpression,
+}
+
+/// The clause prefix: the `primary` token and the binder group's `(`.
+struct ClausePrefix {
+    /// Token index of `primary`.
+    primary: usize,
+    /// Token index of the group's opening `(`.
+    open: usize,
+}
+
+/// Parse `primary key (` and return the token indices it occupies.
+///
+/// Returns `Ok(None)` when the suffix does not begin with `primary`.
+fn parse_prefix(
+    tokens: &[(SyntaxKind, Span)],
+    rest: &str,
+) -> Result<Option<ClausePrefix>, RelationParseErrors> {
+    let Some(primary) = next_significant(tokens, 0) else {
+        return Ok(None);
+    };
+    if token_text(rest, tokens.get(primary)) != Some("primary") {
+        return Ok(None);
+    }
+    let key = expect_word(tokens, rest, primary + 1, "key")?;
+    let open = expect_open(tokens, rest, key + 1)?;
+    Ok(Some(ClausePrefix { primary, open }))
+}
+
+/// Assemble the typed key once every part has been validated.
+fn build_key(parts: KeyParts<'_>) -> Result<PrimaryKey, RelationParseErrors> {
+    let KeyParts {
+        rest,
+        rest_start,
+        primary_start,
+        binder,
+        expression,
+    } = parts;
+    let binder_name = rest
+        .get(binder.clone())
+        .ok_or_else(|| vec![D_REL_007.to_owned()])?
+        .to_owned();
+    let binder_span = shift(&binder, rest_start);
+    let expression_span = shift(&expression.relative, rest_start);
+
+    Ok(PrimaryKey {
+        binder: PrimaryKeyBinder {
+            name: binder_name,
+            span: binder_span,
+        },
+        span: primary_start..expression_span.end,
+        expression: PrimaryKeyExpression {
+            text: expression.text,
+            span: expression_span,
+        },
+    })
+}
+
+/// A captured expression's text and relative span.
+struct CapturedExpression {
+    text: String,
+    relative: Span,
+}
+
+/// Capture the non-trivia hull of the expression at `first`.
+fn capture_expression(
+    tokens: &[(SyntaxKind, Span)],
+    rest: &str,
+    first: usize,
+) -> Result<CapturedExpression, RelationParseErrors> {
+    let last = tokens
+        .iter()
+        .rposition(|(kind, _)| !is_trivia_kind(*kind))
+        .ok_or_else(|| vec![D_REL_007.to_owned()])?;
+    let start = token_start(tokens, first);
+    let end = tokens
+        .get(last)
+        .map(|(_, span)| span.end)
+        .ok_or_else(|| vec![D_REL_007.to_owned()])?;
+    let text = rest
+        .get(start..end)
+        .ok_or_else(|| vec![D_REL_007.to_owned()])?
+        .to_owned();
+    Ok(CapturedExpression {
+        text,
+        relative: start..end,
+    })
+}
+
+/// Require the next significant token to be the identifier `expected`.
+fn expect_word(
+    tokens: &[(SyntaxKind, Span)],
+    rest: &str,
+    after: usize,
+    expected: &'static str,
+) -> Result<usize, RelationParseErrors> {
+    let Some(index) = next_significant(tokens, after) else {
+        return Err(vec![D_REL_007.to_owned()]);
+    };
+    let (kind, span) = tokens
+        .get(index)
+        .ok_or_else(|| vec![D_REL_007.to_owned()])?;
+    let found = rest.get(span.clone()).unwrap_or("<none>");
+    if *kind == SyntaxKind::T_IDENT && found == expected {
+        return Ok(index);
+    }
+    Err(vec![format!(
+        "expected `{expected}`, but found `{found}` at span {span:?}"
+    )])
+}
+
+/// Require the next significant token to be the binder group's `(`.
+fn expect_open(
+    tokens: &[(SyntaxKind, Span)],
+    rest: &str,
+    after: usize,
+) -> Result<usize, RelationParseErrors> {
+    let Some(index) = next_significant(tokens, after) else {
+        return Err(vec![D_REL_007.to_owned()]);
+    };
+    let (kind, span) = tokens
+        .get(index)
+        .ok_or_else(|| vec![D_REL_007.to_owned()])?;
+    if *kind == SyntaxKind::T_LPAREN {
+        return Ok(index);
+    }
+    let found = rest.get(span.clone()).unwrap_or("<none>");
+    Err(vec![format!(
+        "expected `(`, but found `{found}` at span {span:?}"
+    )])
+}
+
+/// Return the index of the next non-trivia token at or after `after`.
+fn next_significant(tokens: &[(SyntaxKind, Span)], after: usize) -> Option<usize> {
+    tokens
+        .iter()
+        .enumerate()
+        .skip(after)
+        .find(|(_, (kind, _))| !is_trivia_kind(*kind))
+        .map(|(index, _)| index)
+}
+
+/// Return the source text for the token at `index`.
+fn token_text<'a>(rest: &'a str, token: Option<&(SyntaxKind, Span)>) -> Option<&'a str> {
+    token.and_then(|(_, span)| rest.get(span.clone()))
+}
+
+/// Return the start offset of the token at `index`.
+fn token_start(tokens: &[(SyntaxKind, Span)], index: usize) -> usize {
+    tokens.get(index).map_or(0, |(_, span)| span.start)
+}
+
+/// Return whether `kind` is trivia for clause interpretation.
+const fn is_trivia_kind(kind: SyntaxKind) -> bool {
+    matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
+}
+
+/// Shift a relative span into source-absolute coordinates.
+const fn shift(span: &Span, offset: usize) -> Span { offset + span.start..offset + span.end }
 
 /// Skip over the column declaration list and stop on the closing `)`.
 ///
@@ -118,89 +276,12 @@ where
         .map_err(|err| vec![err.to_string()])
 }
 
-/// Parse the `primary key (...)` prefix of the clause text.
-///
-/// The returned spans are relative to `rest`, the concatenated suffix text.
-fn parse_binder_list(rest: &str) -> Result<Vec<(String, Span)>, RelationParseErrors> {
-    use chumsky::Parser as _;
-
-    let tokens = tokenize_with_trivia(rest);
-    let stream = chumsky::Stream::from_iter(0..rest.len(), tokens.into_iter());
-    let (parsed, errors) = primary_key_clause(rest).parse_recovery(stream);
-    if !errors.is_empty() {
-        return Err(errors.iter().map(render_parse_error).collect());
-    }
-    parsed.ok_or_else(|| vec![D_REL_007.to_owned()])
-}
-
-/// Locate the binder list's closing `)` and return its index and span.
-///
-/// The first balanced parenthesized group in the suffix is the binder list,
-/// because the clause must begin with `primary key (`.
-fn binder_group_close(elements: &[SyntaxElement<DdlogLanguage>]) -> Option<(usize, Span)> {
-    let mut depth = 0usize;
-    let mut saw_open = false;
-    for (index, element) in elements.iter().enumerate() {
-        match element.kind() {
-            SyntaxKind::T_LPAREN => {
-                depth = depth.checked_add(1)?;
-                saw_open = true;
-            }
-            SyntaxKind::T_RPAREN => {
-                depth = depth.checked_sub(1)?;
-                if saw_open && depth == 0 {
-                    return Some((index, text_range_to_span(element.text_range())));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-/// Return the non-trivia hull of the elements after `close_index`.
-///
-/// Leading and trailing trivia are excluded; interior trivia is preserved.
-fn expression_after(
-    elements: &[SyntaxElement<DdlogLanguage>],
-    close_index: usize,
-) -> Option<PrimaryKeyExpression> {
-    let tail = elements.get(close_index.checked_add(1)?..)?;
-    let first = tail.iter().position(|element| !is_trivia(element))?;
-    let last = tail.iter().rposition(|element| !is_trivia(element))?;
-    let hull = tail.get(first..=last)?;
-    let text = concat_text(hull);
-    let start = hull.first().map(element_start)?;
-    let end = hull
-        .last()
-        .map(|element| text_range_to_span(element.text_range()).end)?;
-    Some(PrimaryKeyExpression {
-        text,
-        span: start..end,
-    })
-}
-
 /// Concatenate the source text of `elements`.
 fn concat_text(elements: &[SyntaxElement<DdlogLanguage>]) -> String {
     elements.iter().map(ToString::to_string).collect()
 }
 
-/// Return the first non-trivia element, if any.
-fn first_non_trivia_element(
-    elements: &[SyntaxElement<DdlogLanguage>],
-) -> Option<&SyntaxElement<DdlogLanguage>> {
-    elements.iter().find(|element| !is_trivia(element))
-}
-
 /// Return the source start offset for an element.
 fn element_start(element: &SyntaxElement<DdlogLanguage>) -> usize {
     text_range_to_span(element.text_range()).start
-}
-
-/// Return the source text of the first non-trivia token, if any.
-fn first_non_trivia_text<'a>(tokens: &[(SyntaxKind, Span)], src: &'a str) -> Option<&'a str> {
-    tokens
-        .iter()
-        .find(|(kind, _)| !matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT))
-        .and_then(|(_, span)| src.get(span.clone()))
 }

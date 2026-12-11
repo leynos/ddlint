@@ -25,9 +25,9 @@ use support::{RecordedParseEvent, RecordingParseObserver};
     7..15
 )]
 #[case::bracket_primary_key(
-    "input R[u32] primary key (id)\noutput R(id: u32)",
+    "input R[u32] primary key (id) id\noutput R(id: u32)",
     DiagnosticCode::RelationBracketPrimaryKey,
-    12..29
+    12..32
 )]
 #[case::invalid_bracket_element(
     "input R[]\noutput R(id: u32)",
@@ -35,14 +35,24 @@ use support::{RecordedParseEvent, RecordingParseObserver};
     9..10
 )]
 #[case::primary_key_on_non_input(
-    "output R(id: u32) primary key (id)\noutput S(id: u32)",
+    "output R(id: u32) primary key (id) id\noutput S(id: u32)",
     DiagnosticCode::RelationPrimaryKeyOnNonInput,
-    17..34
+    17..37
 )]
 #[case::malformed_primary_key(
     "input R(id: u32) primary value\noutput R(id: u32)",
     DiagnosticCode::RelationMalformedPrimaryKey,
     25..30
+)]
+#[case::non_lowercase_binder(
+    "input R(id: u32) primary key (Id) Id.x\noutput S(id: u32)",
+    DiagnosticCode::RelationMalformedPrimaryKey,
+    30..32
+)]
+#[case::missing_primary_key_expression(
+    "input R(id: u32) primary key (id)\noutput S(id: u32)",
+    DiagnosticCode::RelationMalformedPrimaryKey,
+    32..33
 )]
 #[case::bracket_wrapped_primary_key(
     "input R(id: u32) [ primary key (id) ]\noutput S(id: u32)",

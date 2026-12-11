@@ -38,7 +38,7 @@ fn custom_error_messages(src: &str) -> Vec<String> {
 /// A `;` after a key clause terminates the relation like a keyless `;`.
 #[rstest]
 #[case(
-    "input relation R(x: u32) primary key (x);",
+    "input relation R(x: u32) primary key (x) x.id;",
     "input relation R(x: u32);"
 )]
 #[case(
@@ -58,7 +58,7 @@ fn keyed_semicolon_matches_keyless(#[case] keyed: &str, #[case] keyless: &str) {
 /// source must yield both `R` and `S`, just as its keyless twin does.
 #[test]
 fn statement_terminator_does_not_hide_next_declaration() {
-    let keyed = "input relation R(x: u32) primary key (x); output relation S(x: u32)";
+    let keyed = "input relation R(x: u32) primary key (x) x.id; output relation S(x: u32)";
     let keyless = "input relation R(x: u32); output relation S(x: u32)";
 
     let keyed_parsed = parse(keyed);
@@ -88,10 +88,18 @@ fn nested_semicolon_stays_in_the_key_expression() {
         .next()
         .and_then(|relation| relation.primary_key().ok().flatten())
         .expect("primary key");
-    let expression = key.expression().expect("expression");
+    let expression = key.expression();
 
-    assert_eq!(expression.text(), "(x.a; x.b)");
-    assert_eq!(relation_names(src), vec!["R".to_owned(), "S".to_owned()]);
+    assert_eq!(
+        expression.text(),
+        "(x.a; x.b)",
+        "a nested semicolon should stay in the key expression"
+    );
+    assert_eq!(
+        relation_names(src),
+        vec!["R".to_owned(), "S".to_owned()],
+        "both relations should be scanned"
+    );
 }
 
 /// A keyed declaration must own the same trailing trivia as its keyless twin.
@@ -103,15 +111,15 @@ fn nested_semicolon_stays_in_the_key_expression() {
 /// comparison detects.
 #[rstest]
 #[case(
-    "input relation R(x: u32) primary key (x)  ;",
+    "input relation R(x: u32) primary key (x) x.id  ;",
     "input relation R(x: u32)  ;"
 )]
 #[case(
-    "input relation R(x: u32) primary key (x) /* note */ ;\noutput relation S(x: u32)",
+    "input relation R(x: u32) primary key (x) x.id /* note */ ;\noutput relation S(x: u32)",
     "input relation R(x: u32) /* note */ ;\noutput relation S(x: u32)"
 )]
 #[case(
-    "input relation R(x: u32) primary key (a, b)\n  ;\ninput relation T(y: u32)",
+    "input relation R(x: u32) primary key (x) x.id\n  ;\ninput relation T(y: u32)",
     "input relation R(x: u32)\n  ;\ninput relation T(y: u32)"
 )]
 fn keyed_relation_owns_the_same_trivia_as_its_keyless_twin(
@@ -128,23 +136,92 @@ fn keyed_relation_owns_the_same_trivia_as_its_keyless_twin(
         u32::try_from(keyed.len() - keyless.len()).expect("test sources fit the u32 offset range");
     let keyed_end = first_relation_end(&keyed_parsed).expect("keyed source has a relation");
     let keyless_end = first_relation_end(&keyless_parsed).expect("keyless source has a relation");
-    assert_eq!(keyed_end, keyless_end + removed);
+    assert_eq!(
+        keyed_end,
+        keyless_end + removed,
+        "the keyed span should shrink by exactly the clause length"
+    );
     assert_eq!(
         structure_after(&keyed_parsed, keyed_end),
-        structure_after(&keyless_parsed, keyless_end)
+        structure_after(&keyless_parsed, keyless_end),
+        "the CST after the relation should match its keyless twin"
     );
 }
 
-/// Checks that binder content other than comma-separated identifiers (paths,
-/// literals, empty entries, space separation) reports exactly one D-REL-007
-/// diagnostic and exposes no relation.
+/// A rejected clause yields exactly one error and leaks no tokens.
+///
+/// The second-line group and the dotted group are rejected before scanning
+/// resumed at the end of the line containing the group's `)`. A leaked token
+/// would be reinterpreted as a rule or declaration and add a second,
+/// uncoded error. Recoverable relations with a dotted expression must likewise
+/// keep the suffix out of rule scanning.
+#[rstest]
+#[case::second_line_group(
+    "input relation R(x: u32)\n  primary key (x,)",
+    "D-REL-007",
+    &[],
+    0
+)]
+#[case::dotted_group_with_expression(
+    "input relation R(x: u32) primary key (x.y) x\nS2(y) :- T(y).",
+    "D-REL-007",
+    &[],
+    1
+)]
+#[case::recoverable_bracket_relation(
+    "input R[u32] primary key (id) id.x\noutput S(id: u32)",
+    "D-REL-004",
+    &["R", "S"],
+    0
+)]
+#[case::recoverable_output_relation(
+    "output R(id: u32) primary key (id) id.x\noutput S(id: u32)",
+    "D-REL-006",
+    &["R", "S"],
+    0
+)]
+fn rejected_clause_yields_one_error_and_leaks_no_tokens(
+    #[case] src: &str,
+    #[case] expected_code: &str,
+    #[case] expected_relations: &[&str],
+    #[case] expected_rules: usize,
+) {
+    let parsed = parse(src);
+    assert_eq!(
+        parsed.errors().len(),
+        1,
+        "expected exactly one error, got {:?}",
+        parsed.errors()
+    );
+    let messages = custom_error_messages(src);
+    assert!(
+        messages.first().is_some_and(|m| m.contains(expected_code)),
+        "expected {expected_code} in {messages:?}"
+    );
+    assert_eq!(
+        relation_names(src),
+        expected_relations,
+        "unexpected relation leakage for {src:?}"
+    );
+    assert_eq!(
+        parsed.root().rules().len(),
+        expected_rules,
+        "unexpected rule leakage for {src:?}"
+    );
+}
+
+/// Checks that a binder group other than exactly one lowercase identifier, or
+/// a missing expression, reports exactly one D-REL-007 diagnostic and exposes
+/// no relation.
 #[rstest]
 #[case("input relation R(x: u32) primary key (x.y)")]
 #[case("input relation R(x: u32) primary key (1)")]
 #[case("input relation R(x: u32) primary key (,)")]
 #[case("input relation R(x: u32) primary key (x,)")]
 #[case("input relation R(x: u32) primary key (x y)")]
-fn non_identifier_binders_are_rejected(#[case] src: &str) {
+#[case("input relation R(x: u32) primary key (Foo) Foo.id")]
+#[case("input relation R(x: u32) primary key (x)")]
+fn malformed_key_clauses_are_rejected(#[case] src: &str) {
     let parsed = parse(src);
     let messages = custom_error_messages(src);
     let malformed = messages

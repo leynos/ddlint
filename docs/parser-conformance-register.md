@@ -154,18 +154,20 @@ This register tracks parser behaviour against the syntax specification.
 ### 12. Transformer declaration grammar
 
 - Topic: output signature requirements and transformer-name token class.
-- Current behaviour (code): parser requires output list after `:`
-  and emits a deterministic diagnostic when the signature is missing or empty.
+- Current behaviour (code): parser requires an output list after `:` and emits
+  a deterministic diagnostic when the signature is missing or empty.
   Transformer names must start with a lowercase letter or underscore; the
   parser rejects capitalized names (e.g., `Foo`) with a targeted diagnostic
   (`src/parser/span_scanners/transformers.rs`,
   `src/parser/tests/transformers.rs`). Malformed declarations recover by
   skipping to the next newline boundary through shared scanner utilities.
-- Spec/target behaviour: matches section 5.4's extern-only transformer form
-  with a mandatory `:` plus at least one ordered output identifier, and
-  enforces lowercase-name class for transformer identifiers.
-- Decision status: `implemented`.
-- Roadmap item: `docs/roadmap.md` item `2.6.5`.
+- Spec/target behaviour: upstream transformer names are uppercase, and their
+  outputs are typed and follow `->` (`Parse.hs`). The specification records
+  that upstream form. The current lowercase-only names and untyped `:` output
+  list are therefore a conformance gap, not an intended superset or subset.
+  Aligning both directions is scheduled as roadmap item `2.6.16`.
+- Decision status: `scheduled`.
+- Roadmap item: `docs/roadmap.md` items `2.6.5` and `2.6.16`.
 
 ### 13. Relation forms and role/kind grammar
 
@@ -177,27 +179,50 @@ This register tracks parser behaviour against the syntax specification.
   `is_ref()`, and typed primary-key access through `PrimaryKey`,
   `PrimaryKeyBinder`, and `PrimaryKeyExpression`
   (`src/parser/ast/relation/mod.rs`,
-  `src/parser/ast/relation/primary_key/mod.rs`). Regression coverage includes
-  the relation form matrix and property tests
+  `src/parser/ast/relation/primary_key/mod.rs`). The scanner and the accessor
+  share `binder_group` and `expression_start`
+  (`src/parser/primary_key_clause/mod.rs`), so they accept exactly the same
+  clauses. A malformed clause is rejected with `D-REL-007` and yields no
+  relation; its tokens are excluded from rule and top-level `for` scanning.
+  Regression coverage includes the relation form matrix and property tests
   (`src/parser/tests/relations/mod.rs`,
   `src/parser/tests/relation_proptest.rs`), the primary-key unit tests
   (`src/parser/ast/relation/primary_key/tests.rs`), the primary-key properties
   and strategies (`src/parser/tests/relation_primary_key_props.rs`,
   `src/parser/tests/relation_primary_key_strategies.rs`), and the behavioural
-  feature (`tests/relation_primary_key_bdd.rs`).
+  features (`tests/relation_primary_key_bdd.rs`,
+  `tests/primary_key_contract_bdd.rs`).
 - Spec/target behaviour: matches section 5.5. Absence of a role means internal;
   `internal` is not reserved. Absence of a kind means `relation`. Primary keys
-  are accepted only on `input` record relations; bracket-wrapped primary-key
-  clauses are rejected with a deterministic diagnostic. Typed access to the
-  trailing expression is implemented by `PrimaryKeyExpression`: binder names
-  are independent of expression validity, and `parse()` reports source-absolute
-  error spans.
-- Known limitation: the binder list accepts any identifier token, so
-  `primary key (Foo)` is accepted even though section 5.5 spells a binder as
-  `LcName`. Transformer names already enforce the lowercase class, so this is
-  an open conformance gap rather than an intended superset. The equivalent
-  import-alias gap recorded in section 5.2 is the same class of gap. Both are
-  tracked as roadmap item `2.6.9`.
+  are accepted only on `input` record relations with exactly one `LcName`
+  binder and a required expression; bracket-wrapped primary-key clauses are
+  rejected with a deterministic diagnostic. Typed access to the expression is
+  implemented by `PrimaryKeyExpression`: the binder is independent of
+  expression validity, and `parse()` reports source-absolute error spans.
+- Known limitation: whether a token after the key starts an expression on a
+  later line is decided by a token-level heuristic (`D5`). It can reject a
+  valid later-line expression that starts with an excluded token, truncate an
+  undelimited expression that continues across a newline, cut an expression
+  short when a block comment contains a newline, and treat an undelimited
+  lowercase rule head on the next line as the key expression. These mismatches
+  are not an intended superset or subset; they are scheduled for repair in
+  roadmap item `2.6.18`.
+- Known limitation: ddlint's lexer accepts ASCII identifiers only, while
+  upstream `lower` and `letter` are Unicode-aware. This is a lexer deviation,
+  recorded here rather than treated as a syntax decision.
+- Known limitation: keyword binders diverge from upstream. Upstream treats
+  `index` and `on` as identifiers, so `(index)` and `(on)` are valid binders;
+  ddlint rejects them. ddlint accepts `(string)`, which upstream reserves.
+  Aligning the keyword and identifier sets is scheduled as roadmap item
+  `2.6.19`.
+- Known limitation: a declaration without a kind keyword, such as
+  `R(x: u32) primary key (x) x.id`, is treated as an internal relation and
+  reports `D-REL-006`. Upstream does not recognize it as a relation declaration
+  at all. Requiring or modelling the relation kind is scheduled as roadmap item
+  `2.6.20`.
+- Known limitation: ddlint rejects a primary-key clause on a bracket-bodied
+  relation with `D-REL-004`. Upstream accepts that placement. Aligning key
+  placement is scheduled as roadmap item `2.6.17`.
 - Known limitation: `PrimaryKeyExpression::parse()` returns
   `chumsky::error::Simple` values, so an internal parser type appears in the
   public API. Replacing it with a domain-owned error type is assigned to the
@@ -205,7 +230,7 @@ This register tracks parser behaviour against the syntax specification.
   `D3`. Issue #267 tracks the public `chumsky` diagnostic exposure, including
   this API and its source-absolute spans.
 - Decision status: `implemented`.
-- Roadmap item: `docs/roadmap.md` items `2.6.6` and `2.6.6.1`.
+- Roadmap item: `docs/roadmap.md` items `2.6.6`, `2.6.6.1`, and `2.6.9`.
 
 ### 14. Legacy token compatibility policy
 
@@ -340,6 +365,28 @@ This register tracks parser behaviour against the syntax specification.
   specification keeps its policy or aligns with upstream is undecided.
 - Decision status: `decision needed`.
 - Roadmap item: `docs/roadmap.md` item `2.6.15`.
+
+### 23. Import paths and aliases
+
+- Topic: `import` declaration paths and aliases.
+- Current behaviour (code): the import scanner consumes a `::`-separated path
+  and an optional `as` alias, each of which may use any identifier case and may
+  itself be scoped (`src/parser/span_scanners/imports.rs`). `Import::alias()`
+  returns the whole alias path (`src/parser/ast/import.rs`). A trailing `::`, a
+  bare `as`, and a keyword alias report one error and expose no import; the
+  next declaration survives. Imports follow upstream whitespace-insensitive
+  syntax, so a path or alias may continue on the next line. A trailing `;` is
+  accepted as a statement terminator.
+- Spec/target behaviour: matches section 5.2 and upstream `imprt`/`modname`
+  (`Parse.hs` lines 287 to 289), where a module name is an identifier sequence
+  separated by `::`. Every alias segment may use either case. The specification
+  no longer restricts the alias to `LcName` and no longer includes a mandatory
+  trailing `;`.
+- Known limitation: ddlint still treats a trailing `;` as part of the import
+  declaration. Removing or redefining statement-level `;` semantics is tracked
+  as roadmap item `2.6.10`.
+- Decision status: `implemented`.
+- Roadmap item: `docs/roadmap.md` items `2.6.9` and `2.6.10`.
 
 ## Stable diagnostic compatibility surface
 
