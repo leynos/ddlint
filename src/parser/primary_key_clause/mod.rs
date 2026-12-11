@@ -71,8 +71,7 @@ pub(crate) fn binder_group(
     };
     let group_open = open_span.clone();
     let mut stack = vec![SyntaxKind::T_RPAREN];
-    let mut binder = None;
-    let mut has_extra = false;
+    let mut binder = BinderAccumulator::default();
     let mut index = open + 1;
 
     while let Some((kind, span)) = tokens.get(index) {
@@ -83,8 +82,8 @@ pub(crate) fn binder_group(
         if closes_outer_group(*kind, &stack) {
             let close = span.clone();
             return classify(
-                binder,
-                has_extra,
+                binder.binder,
+                binder.has_extra,
                 GroupExtent {
                     open: group_open,
                     close,
@@ -94,17 +93,31 @@ pub(crate) fn binder_group(
             );
         }
         if stack.len() == 1 {
-            if binder.is_none() && *kind == SyntaxKind::T_IDENT {
-                binder = Some(span.clone());
-            } else {
-                has_extra = true;
-            }
+            binder.observe(*kind, span);
         }
         adjust_delimiters(*kind, &mut stack);
         index += 1;
     }
 
     Err(BinderFault::Unclosed)
+}
+
+/// Accumulates the binder group's identifier and any extra content.
+#[derive(Default)]
+struct BinderAccumulator {
+    binder: Option<Span>,
+    has_extra: bool,
+}
+
+impl BinderAccumulator {
+    /// Record one token at the group's top level.
+    fn observe(&mut self, kind: SyntaxKind, span: &Span) {
+        if self.binder.is_none() && kind == SyntaxKind::T_IDENT {
+            self.binder = Some(span.clone());
+        } else {
+            self.has_extra = true;
+        }
+    }
 }
 
 /// Locate the first token of the required key expression after `after`.

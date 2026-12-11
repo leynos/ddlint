@@ -78,67 +78,40 @@ impl_ast_node!(Import);
 mod tests {
 
     //! Tests for import node parsing.
+
+    use rstest::rstest;
+
     use crate::parse;
-    #[test]
-    fn parses_simple_import() {
-        let parsed = parse("import foo");
-        let first = parsed
+
+    /// Parse one import and return its path and alias.
+    fn import_parts(source: &str) -> (String, Option<String>) {
+        let parsed = parse(source);
+        let import = parsed
             .root()
             .imports()
             .first()
             .cloned()
             .expect("import missing");
-        assert_eq!(first.path(), "foo");
-        assert!(first.alias().is_none());
+        (import.path(), import.alias())
     }
 
-    #[test]
-    fn parses_import_with_alias() {
-        let parsed = parse("import foo::bar as baz");
-        let first = parsed
-            .root()
-            .imports()
-            .first()
-            .cloned()
-            .expect("import missing");
-        assert_eq!(first.path(), "foo::bar");
-        assert_eq!(first.alias(), Some("baz".to_owned()));
-    }
-
-    #[test]
-    fn parses_complex_path() {
-        let parsed = parse("import std::collections::HashMap");
-        let first = parsed
-            .root()
-            .imports()
-            .first()
-            .cloned()
-            .expect("import missing");
-        assert_eq!(first.path(), "std::collections::HashMap");
-        assert!(first.alias().is_none());
-    }
-
-    #[test]
-    fn parses_uppercase_alias() {
-        let parsed = parse("import tinyset as TS");
-        let first = parsed
-            .root()
-            .imports()
-            .first()
-            .cloned()
-            .expect("import missing");
-        assert_eq!(first.alias(), Some("TS".to_owned()));
-    }
-
-    #[test]
-    fn parses_scoped_alias_as_a_whole_path() {
-        let parsed = parse("import foo as a::B");
-        let first = parsed
-            .root()
-            .imports()
-            .first()
-            .cloned()
-            .expect("import missing");
-        assert_eq!(first.alias(), Some("a::B".to_owned()));
+    #[rstest]
+    #[case::simple("import foo", "foo", None)]
+    #[case::with_alias("import foo::bar as baz", "foo::bar", Some("baz"))]
+    #[case::complex_path("import std::collections::HashMap", "std::collections::HashMap", None)]
+    #[case::uppercase_alias("import tinyset as TS", "tinyset", Some("TS"))]
+    #[case::scoped_alias("import foo as a::B", "foo", Some("a::B"))]
+    fn extracts_path_and_alias(
+        #[case] source: &str,
+        #[case] path: &str,
+        #[case] alias: Option<&str>,
+    ) {
+        let (actual_path, actual_alias) = import_parts(source);
+        assert_eq!(actual_path, path, "unexpected path for {source:?}");
+        assert_eq!(
+            actual_alias.as_deref(),
+            alias,
+            "unexpected alias for {source:?}"
+        );
     }
 }

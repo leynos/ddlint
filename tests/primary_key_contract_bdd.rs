@@ -37,12 +37,6 @@ impl ContractWorld {
 #[fixture]
 fn world() -> ContractWorld { ContractWorld::default() }
 
-/// Replace literal `\n` escapes so a feature can express a multi-line source.
-///
-/// Gherkin strings cannot span lines, so the feature text writes `\n` where a
-/// newline belongs and this step translates it.
-fn unescape_newlines(source: &str) -> String { source.replace("\\n", "\n") }
-
 /// Errors rendered as their custom messages or debug reasons.
 fn errors_of(parsed: &Parsed) -> Vec<(String, Span)> {
     parsed
@@ -71,7 +65,10 @@ fn relation_names(parsed: &Parsed) -> Vec<String> {
 /// Records the source under test for the step that follows.
 #[given("the DDlog source {source:string}")]
 fn given_source(world: &ContractWorld, source: &str) {
-    unescape_newlines(source).clone_into(&mut world.source.borrow_mut());
+    // Gherkin strings cannot span lines, so the feature writes `\n` escapes.
+    source
+        .replace("\\n", "\n")
+        .clone_into(&mut world.source.borrow_mut());
 }
 
 /// Parses the recorded source and stores the scanner's view.
@@ -120,10 +117,15 @@ fn reports_only(
     if !message.contains(code) {
         return Err(format!("expected error code {code:?}, got {message:?}"));
     }
-    let Some(expected_start) = anchor(&world.source.borrow(), text, context) else {
+    let source = world.source.borrow();
+    let request = AnchorRequest {
+        source: &source,
+        text,
+        context,
+    };
+    let Some(expected_start) = request.resolve() else {
         return Err(format!(
-            "source {:?} has no {text:?} after {context:?}",
-            world.source.borrow()
+            "source {source:?} has no {text:?} after {context:?}"
         ));
     };
     if span.start != expected_start {
@@ -134,10 +136,22 @@ fn reports_only(
     Ok(())
 }
 
-/// Return the byte offset of the first `text` after the first `context`.
-fn anchor(source: &str, text: &str, context: &str) -> Option<usize> {
-    let after = source.find(context)? + context.len();
-    source.get(after..)?.find(text).map(|found| after + found)
+/// A search for `text` within `source`, beginning after `context`.
+struct AnchorRequest<'a> {
+    source: &'a str,
+    text: &'a str,
+    context: &'a str,
+}
+
+impl AnchorRequest<'_> {
+    /// Return the byte offset of the first `text` after the first `context`.
+    fn resolve(&self) -> Option<usize> {
+        let after = self.source.find(self.context)? + self.context.len();
+        self.source
+            .get(after..)?
+            .find(self.text)
+            .map(|found| after + found)
+    }
 }
 
 /// Assert that the scenario's `When` step recorded an inspection.
