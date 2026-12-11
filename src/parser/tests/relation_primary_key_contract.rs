@@ -80,6 +80,41 @@ fn primary_key_contract(
     );
 }
 
+/// A multi-line string is an expression token, not a statement boundary.
+///
+/// The scanner must consume it and the accessor must expose the same text;
+/// treating a newline-bearing token as a boundary would break `INV-AGREE`.
+#[test]
+fn multiline_string_expression_agrees_between_scanner_and_accessor() {
+    let source = "input relation R(x: u32) primary key (x) [|first\nsecond|]";
+    let parsed = parse(source);
+    assert!(
+        parsed.errors().is_empty(),
+        "unexpected errors: {:?}",
+        parsed.errors()
+    );
+    let relation = parsed
+        .root()
+        .relations()
+        .into_iter()
+        .next()
+        .expect("relation R should be exposed");
+    let key = relation
+        .primary_key()
+        .expect("primary key should be readable")
+        .expect("primary key should exist");
+    assert_eq!(
+        key.expression().text(),
+        "[|first\nsecond|]",
+        "the accessor should expose the whole string expression"
+    );
+    assert_eq!(
+        key.span().end,
+        source.len(),
+        "the clause span should reach the end of the string"
+    );
+}
+
 /// The four Purpose declarations render their code, span, and text.
 #[test]
 fn renders_contract_rows_as_code_span_and_text() {

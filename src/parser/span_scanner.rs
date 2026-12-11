@@ -118,35 +118,37 @@ fn scan_non_rule_spans(
     src: &str,
     observer: &dyn ParseObserver,
 ) -> NonRuleScanResults {
+    // Relations run first so their accepted and rejected ranges can hide their
+    // own tokens from the declaration scanners. Observer events are still
+    // emitted in the documented category order below.
+    let relation_results = collect_relation_spans(tokens, src);
+    let masked = mask_rejected_ranges(tokens, &relation_results);
+
+    let attribute_result = collect_attribute_spans(&masked, src);
+    let import_result = collect_import_spans(&masked, src);
+    let typedef_result = collect_typedef_spans(&masked, src);
+    let index_result = collect_index_spans(&masked, src);
+    let function_result = collect_function_spans(&masked, src);
+    let transformer_result = collect_transformer_spans(&masked, src);
+    let apply_result = collect_apply_spans(&masked, src);
+
     let (attribute_spans, attribute_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Attribute, || {
-            collect_attribute_spans(tokens, src)
-        });
+        observe_span_scan(observer, DiagnosticCategory::Attribute, || attribute_result);
     let (import_spans, import_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Import, || {
-            collect_import_spans(tokens, src)
-        });
+        observe_span_scan(observer, DiagnosticCategory::Import, || import_result);
     let (typedef_spans, typedef_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Typedef, || {
-            collect_typedef_spans(tokens, src)
-        });
-    let relation_scan = observe_relation_scan(observer, || collect_relation_spans(tokens, src));
+        observe_span_scan(observer, DiagnosticCategory::Typedef, || typedef_result);
+    let relation_scan = observe_relation_scan(observer, || relation_results);
     let (index_spans, index_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Index, || {
-            collect_index_spans(tokens, src)
-        });
+        observe_span_scan(observer, DiagnosticCategory::Index, || index_result);
     let (function_spans, function_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Function, || {
-            collect_function_spans(tokens, src)
-        });
+        observe_span_scan(observer, DiagnosticCategory::Function, || function_result);
     let (transformer_spans, transformer_errors) =
         observe_span_scan(observer, DiagnosticCategory::Transformer, || {
-            collect_transformer_spans(tokens, src)
+            transformer_result
         });
     let (apply_spans, apply_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Apply, || {
-            collect_apply_spans(tokens, src)
-        });
+        observe_span_scan(observer, DiagnosticCategory::Apply, || apply_result);
 
     let mut errors = attribute_errors;
     errors.extend(import_errors);
@@ -169,6 +171,31 @@ fn scan_non_rule_spans(
         applys: apply_spans,
         errors,
     }
+}
+
+/// Replace every token inside a rejected relation range with whitespace.
+///
+/// Rejected text belongs to no CST node. Hiding it from the other declaration
+/// scanners prevents phantom imports or functions inside a malformed clause.
+fn mask_rejected_ranges(
+    tokens: &[(SyntaxKind, Span)],
+    relation_scan: &crate::parser::span_scanners::RelationScan,
+) -> Vec<(SyntaxKind, Span)> {
+    let ranges = merge_spans(relation_scan.skipped.clone());
+
+    tokens
+        .iter()
+        .map(|(kind, span)| {
+            let is_hidden = ranges
+                .iter()
+                .any(|range| range.start <= span.start && span.end <= range.end);
+            if is_hidden {
+                (SyntaxKind::T_WHITESPACE, span.clone())
+            } else {
+                (*kind, span.clone())
+            }
+        })
+        .collect()
 }
 
 /// Observe a relation scan, reporting its diagnostics under the relation

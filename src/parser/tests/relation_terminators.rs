@@ -180,6 +180,12 @@ fn keyed_relation_owns_the_same_trivia_as_its_keyless_twin(
     &["R", "S"],
     0
 )]
+#[case::unmatched_delimiter_before_next_relation(
+    "input relation R(x: u32) primary key (Foo) (\noutput relation S(x: u32)",
+    "D-REL-007",
+    &["S"],
+    0
+)]
 fn rejected_clause_yields_one_error_and_leaks_no_tokens(
     #[case] src: &str,
     #[case] expected_code: &str,
@@ -207,6 +213,24 @@ fn rejected_clause_yields_one_error_and_leaks_no_tokens(
         parsed.root().rules().len(),
         expected_rules,
         "unexpected rule leakage for {src:?}"
+    );
+}
+
+/// Rejected relation text must not expose keywords to other scanners.
+#[test]
+fn rejected_clause_hides_import_keywords_from_the_import_scanner() {
+    let src =
+        "input relation R(x: u32) primary key (Foo) import phantom\noutput relation S(x: u32)";
+    let parsed = parse(src);
+    assert_eq!(
+        parsed.root().imports().len(),
+        0,
+        "a rejected clause must not expose an import"
+    );
+    assert_eq!(
+        relation_names(src),
+        ["S"],
+        "the rejected clause must not hide the next relation"
     );
 }
 

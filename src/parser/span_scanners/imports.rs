@@ -104,8 +104,9 @@ fn require_identifier(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<us
 
 /// Consume the end of the import statement at `cursor`.
 ///
-/// Accepts an optional `;`, inline trivia, and the newline that ends the line.
-/// Any other significant token means the import was not fully consumed.
+/// Accepts an optional `;`, inline trivia, a newline-bearing trivia token, and
+/// another `import` starting on the same line. Any other significant token
+/// means the import was not fully consumed.
 fn finish_statement(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
@@ -126,8 +127,10 @@ fn finish_statement(
     }
 
     match tokens.get(cursor) {
-        None => Ok(end),
-        Some((_, span)) if token_contains_newline(src, span) => Ok(span.end),
+        // Upstream reads declarations with `many`, so another import may start
+        // on the same line without a separator.
+        None | Some((SyntaxKind::K_IMPORT, _)) => Ok(end),
+        Some((kind, span)) if is_trivia(*kind) && token_contains_newline(src, span) => Ok(span.end),
         Some((_, span)) => Err(Box::new(Simple::custom(
             span.clone(),
             "unexpected token in import",

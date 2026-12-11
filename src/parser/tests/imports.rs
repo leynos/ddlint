@@ -55,6 +55,20 @@ fn import_multiple_statements() {
     assert_eq!(paths, [("a".into(), None), ("b".into(), Some("c".into()))]);
 }
 
+/// Upstream reads declarations with `many`, so adjacent imports need no
+/// newline or semicolon between them.
+#[rstest]
+fn adjacent_imports_without_a_separator_are_both_scanned() {
+    let parsed = parse("import foo import bar");
+    assert_no_parse_errors(parsed.errors());
+    let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
+    assert_eq!(
+        paths,
+        ["foo", "bar"],
+        "both adjacent imports should be exposed"
+    );
+}
+
 /// Aliases follow upstream `modname`: any case and an optional `::` path.
 #[rstest]
 #[case::lowercase("import foo as baz", "baz")]
@@ -78,6 +92,7 @@ fn import_aliases_preserve_the_whole_path(#[case] src: &str, #[case] expected: &
 #[case::bare_as("import foo as", 0)]
 #[case::keyword_alias("import foo as type", 0)]
 #[case::unexpected_token("import foo bar", 0)]
+#[case::newline_string("import foo [|first\nsecond|]", 0)]
 #[case::as_at_end_of_line("import foo as\nimport bar", 1)]
 fn malformed_imports_are_rejected(#[case] src: &str, #[case] expected_imports: usize) {
     let parsed = parse(src);

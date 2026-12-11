@@ -789,6 +789,28 @@ accept a trailing `::`          parse_path ignores a failed segment
   FAILED malformed_imports_are_rejected: cases 1-2
 ```
 
+Post-assessment repairs (2026-12-11). CodeRabbit's completeness review found
+five in-scope defects; each is fixed with a regression test:
+
+- Rejected text no longer updates the relation scanner's delimiter context, so
+  an unmatched `(` cannot hide the next relation
+  (`unmatched_delimiter_before_next_relation`).
+- Declaration scanners run on a token view with rejected relation ranges
+  masked, so `import phantom` inside a rejected clause exposes no import
+  (`rejected_clause_hides_import_keywords_from_the_import_scanner`).
+- Only newline-bearing trivia ends a key expression; a multi-line string is
+  consumed and the accessor sees the same text
+  (`multiline_string_expression_agrees_between_scanner_and_accessor`).
+- An adjacent `import` ends the current import, matching upstream `many`
+  (`adjacent_imports_without_a_separator_are_both_scanned`).
+- Only trivia can terminate an import at a newline, so a newline-bearing
+  string is rejected (`malformed_imports_are_rejected::case_newline_string`).
+- The unrelated bare-reference proptest seed was restored and replays.
+
+The assessment also noted that the milestones landed as one squash-merged
+commit; the PR is squash-merged, so the landed change is a single commit gated
+as a whole.
+
 ## Interfaces and dependencies
 
 No new dependencies.

@@ -13,6 +13,7 @@ use super::{
         adjust_stack,
         consume_text,
         current_span,
+        is_trivia,
         parse_balanced_block,
         skip_trivia,
         skip_trivia_end,
@@ -178,14 +179,18 @@ fn consume_opaque_primary_key_expr(
 /// Whether a depth-zero token starts a new statement rather than continuing
 /// the key expression.
 ///
-/// A `;` terminator or a newline-bearing token ends the declaration. Keeping
-/// the test in a helper also keeps the scan loop's condition within Whitaker's
-/// branch limit.
+/// A `;` terminator or newline-bearing trivia ends the declaration. An
+/// expression token may itself contain a newline (a multi-line string), so
+/// only trivia can end the clause.
+///
+/// Keeping the test in a helper also keeps the scan loop's condition within
+/// Whitaker's branch limit.
 fn starts_statement_boundary(kind: SyntaxKind, src: &str, span: &Span) -> bool {
     kind == SyntaxKind::T_SEMI
-        || src
-            .get(span.clone())
-            .is_some_and(|text| text.contains('\n'))
+        || (is_trivia(kind)
+            && src
+                .get(span.clone())
+                .is_some_and(|text| text.contains('\n')))
 }
 
 pub(super) fn starts_primary_key(tokens: &[(SyntaxKind, Span)], src: &str, cursor: usize) -> bool {
