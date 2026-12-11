@@ -42,10 +42,14 @@ strings become comparisons against borrowed names.
 Before:
 
 <!-- tested-example: migration-example-00 -->
-```rust,no_run
-let names: Option<Vec<String>> = relation.primary_key()?;
+```rust,compile_fail
+use ddlint::parse;
+
+let parsed = parse("input relation User(id: u32) primary key (id)");
+let relation = parsed.root().relations().into_iter().next().expect("relation");
+let names: Option<Vec<String>> = relation.primary_key().expect("primary key should parse");
 if let Some(names) = names {
-    assert_eq!(names, vec!["row".to_owned()]);
+    assert_eq!(names, vec!["id".to_owned()]);
 }
 ```
 
@@ -53,8 +57,12 @@ After:
 
 <!-- tested-example: migration-example-01 -->
 ```rust,no_run
-if let Some(key) = relation.primary_key()? {
-    assert_eq!(key.binder_names(), ["row"]);
+use ddlint::parse;
+
+let parsed = parse("input relation User(id: u32) primary key (id)");
+let relation = parsed.root().relations().into_iter().next().expect("relation");
+if let Some(key) = relation.primary_key().expect("primary key should parse") {
+    assert_eq!(key.binder_names(), ["id"]);
 }
 ```
 
@@ -63,12 +71,20 @@ Callers that need owned names, such as a value stored in a struct, bind the
 
 <!-- tested-example: migration-example-02 -->
 ```rust,no_run
-let key = relation.primary_key()?.expect("primary key clause");
+use ddlint::parse;
+
+let parsed = parse("input relation User(id: u32) primary key (id)");
+let relation = parsed.root().relations().into_iter().next().expect("relation");
+let key = relation
+    .primary_key()
+    .expect("primary key should parse")
+    .expect("primary key clause");
 let owned: Vec<String> = key
     .binder_names()
     .into_iter()
     .map(str::to_owned)
     .collect();
+assert_eq!(owned, ["id"]);
 ```
 
 ## Read binder and clause spans
@@ -78,6 +94,15 @@ in hand, every binder and the clause itself carry source-absolute spans:
 
 <!-- tested-example: migration-example-03 -->
 ```rust,no_run
+use ddlint::parse;
+
+let src = "input relation User(id: u32) primary key (id)";
+let parsed = parse(src);
+let relation = parsed.root().relations().into_iter().next().expect("relation");
+let key = relation
+    .primary_key()
+    .expect("primary key should parse")
+    .expect("primary key clause");
 for binder in key.binders() {
     assert_eq!(src.get(binder.span()), Some(binder.name()));
 }
@@ -92,7 +117,15 @@ text, so no caller needs to re-scan for it.
 
 <!-- tested-example: migration-example-04 -->
 ```rust,no_run
-let key = relation.primary_key()?.expect("clause");
+use ddlint::parse;
+
+let src = "input relation Book(row: BookRow) primary key (row) (row.author, row.title)";
+let parsed = parse(src);
+let relation = parsed.root().relations().into_iter().next().expect("relation");
+let key = relation
+    .primary_key()
+    .expect("primary key should parse")
+    .expect("clause");
 assert_eq!(key.binder_names(), ["row"]);
 let expression = key.expression().expect("spec-form expression");
 assert_eq!(expression.text(), "(row.author, row.title)");
@@ -105,6 +138,16 @@ malformed expression while still using the binder list:
 
 <!-- tested-example: migration-example-05 -->
 ```rust,no_run
+use ddlint::parse;
+
+let src = "input relation Book(row: BookRow) primary key (row) (row.author, row.title)";
+let parsed = parse(src);
+let relation = parsed.root().relations().into_iter().next().expect("relation");
+let key = relation
+    .primary_key()
+    .expect("primary key should parse")
+    .expect("clause");
+let expression = key.expression().expect("spec-form expression");
 match expression.parse() {
     Ok(expr) => println!("{expr:?}"),
     Err(errors) => {
@@ -180,27 +223,29 @@ expressions. Match on `SemanticBodyTerm` to recover the parts of the old view.
 Before:
 
 <!-- tested-example: migration-semantic-rule-body -->
-```rust,no_run
-let body: &[Expr] = rule.body();
+```rust,compile_fail
+use ddlint::parser::ast::{Expr, SemanticRule};
+
+fn body_expressions(rule: &SemanticRule) -> &[Expr] {
+    rule.body()
+}
 ```
 
 After:
 
 <!-- tested-example: migration-semantic-rule-body-after -->
 ```rust,no_run
-use ddlint::parser::ast::SemanticBodyTerm;
+use ddlint::parse;
+use ddlint::parser::ast::{Expr, SemanticBodyTerm};
 
-let body = rule.body();
-for term in body {
-    match term {
-        SemanticBodyTerm::Literal(literal) => {
-            let atom: &Expr = literal.atom();
-            let binder: Option<&str> = literal.binder();
-        }
-        SemanticBodyTerm::Condition { expr, span } => {}
-        SemanticBodyTerm::Assignment { assignment, span } => {}
-    }
-}
+let parsed = parse("for (A(a)) B(a)");
+let rule = parsed.semantic_rules().first().expect("one lowered rule");
+let first_atom: Option<&Expr> = rule.body().iter().find_map(|term| match term {
+    SemanticBodyTerm::Literal(literal) => Some(literal.atom()),
+    SemanticBodyTerm::Condition { expr, .. } => Some(expr),
+    SemanticBodyTerm::Assignment { .. } => None,
+});
+assert_eq!(first_atom.map(Expr::to_sexpr), Some("(call A a)".to_owned()));
 ```
 
 `SemanticLiteral` exposes `binder()`, `atom()`, and `span()`;

@@ -45,6 +45,14 @@ pub use tokenizer::{Span, tokenize_with_trivia, tokenize_without_trivia};
 #[doc = include_str!("../docs/users-guide.md")]
 struct UsersGuideExamples;
 
+/// Executes the Rust examples in the v0.2.0 migration guide as doctests.
+///
+/// The guide's "before" fences are `compile_fail`, so the old shapes are
+/// checked against the current API as well as the replacements.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/v0-2-0-migration-guide.md")]
+struct MigrationGuideExamples;
+
 /// Executes the Rust examples in the observability adapter guide as doctests.
 ///
 /// The adapter example needs the `observability` feature, so this carrier is
