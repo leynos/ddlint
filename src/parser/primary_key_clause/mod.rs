@@ -125,7 +125,7 @@ impl BinderAccumulator {
 /// Returns `None` when no token can start an expression. The returned index
 /// skips whitespace and comments, so an expression may begin on a later line.
 /// On a later line, a token that can also start a declaration or rule is
-/// excluded (see `expression_starts`).
+/// excluded (see `starts_declaration_or_rule`).
 ///
 /// # Examples
 ///
@@ -148,23 +148,6 @@ pub(crate) fn expression_start(
         return None;
     }
     Some(index)
-}
-
-/// Return whether a token sequence starting at `after` can be a key expression.
-///
-/// Production callers need the expression's index and use [`expression_start`];
-/// this boolean wrapper keeps the contract explicit for tests.
-///
-/// # Examples
-///
-/// ```rust,ignore
-/// let src = "(row) row.id";
-/// let tokens = tokenize_with_trivia(src);
-/// assert!(expression_starts(&tokens, src, 3));
-/// ```
-#[cfg(test)]
-pub(crate) fn expression_starts(tokens: &[(SyntaxKind, Span)], src: &str, after: usize) -> bool {
-    expression_start(tokens, src, after).is_some()
 }
 
 /// Classify a balanced group once its extent is known.

@@ -45,7 +45,6 @@ mod tests {
     //! Unit tests and properties for the identifier-case predicates.
 
     use proptest::prelude::*;
-    use rstest::rstest;
 
     use super::{is_lc_name, is_uc_name};
 
@@ -79,30 +78,6 @@ mod tests {
             prop_assert_eq!(is_lc_name(&text), expected_lc, "text: {:?}", text);
             prop_assert_eq!(is_uc_name(&text), expected_uc, "text: {:?}", text);
         }
-    }
-
-    #[rstest]
-    #[case::lowercase("row", true, false)]
-    #[case::underscore("_row", true, false)]
-    #[case::mixed_case_lower_start("rowId", true, false)]
-    #[case::uppercase("Row", false, true)]
-    #[case::mixed_case_upper_start("RowId", false, true)]
-    #[case::digits_after_underscore("_2", true, false)]
-    fn classifies_identifier_case(
-        #[case] text: &str,
-        #[case] expected_lc: bool,
-        #[case] expected_uc: bool,
-    ) {
-        assert_eq!(
-            is_lc_name(text),
-            expected_lc,
-            "unexpected lowercase classification for {text:?}"
-        );
-        assert_eq!(
-            is_uc_name(text),
-            expected_uc,
-            "unexpected uppercase classification for {text:?}"
-        );
     }
 
     #[test]

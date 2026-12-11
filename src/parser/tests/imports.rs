@@ -55,18 +55,17 @@ fn import_multiple_statements() {
     assert_eq!(paths, [("a".into(), None), ("b".into(), Some("c".into()))]);
 }
 
-/// Upstream reads declarations with `many`, so adjacent imports need no
-/// newline or semicolon between them.
+/// Upstream reads declarations with `many`, so any declaration may follow an
+/// import on the same line without a separator.
 #[rstest]
-fn adjacent_imports_without_a_separator_are_both_scanned() {
-    let parsed = parse("import foo import bar");
+#[case::import("import foo import bar", &["foo", "bar"])]
+#[case::extern_function("import foo extern function f()", &["foo"])]
+#[case::typedef("import foo type T = u32", &["foo"])]
+fn adjacent_declarations_do_not_invalidate_the_import(#[case] src: &str, #[case] imports: &[&str]) {
+    let parsed = parse(src);
     assert_no_parse_errors(parsed.errors());
     let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
-    assert_eq!(
-        paths,
-        ["foo", "bar"],
-        "both adjacent imports should be exposed"
-    );
+    assert_eq!(paths, imports, "unexpected imports for {src:?}");
 }
 
 /// Aliases follow upstream `modname`: any case and an optional `::` path.

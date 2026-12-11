@@ -2,7 +2,7 @@
 
 use rstest::rstest;
 
-use super::{BinderFault, binder_group, expression_start, expression_starts};
+use super::{BinderFault, binder_group, expression_start};
 use crate::test_util::tokenize;
 
 /// Tokenize `src` and return the tokens with their source.
@@ -191,14 +191,9 @@ fn decides_whether_an_expression_starts(#[case] suffix: &str, #[case] expected: 
     let after = close + 1;
 
     assert_eq!(
-        expression_starts(&tokens, &src, after),
-        expected,
-        "unexpected expression-start decision for {suffix:?}"
-    );
-    assert_eq!(
         expression_start(&tokens, &src, after).is_some(),
         expected,
-        "unexpected expression-start index for {suffix:?}"
+        "unexpected expression-start decision for {suffix:?}"
     );
 }
 
@@ -209,7 +204,7 @@ fn a_newline_inside_a_comment_makes_the_next_token_later_line() {
     let after = src.find(')').expect("closing paren") + 1;
 
     assert!(
-        !expression_starts(&tokens, src, after),
+        expression_start(&tokens, src, after).is_none(),
         "a newline in a comment must make the next token later-line"
     );
 }

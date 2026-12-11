@@ -15,13 +15,9 @@ use crate::{DdlogLanguage, Parsed, SyntaxKind, parse, test_util::tokenize};
 /// The contract a generated clause must satisfy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum ClauseLabel {
-    /// Exactly one lowercase binder and an expression.
     Accepted,
-    /// One identifier whose name is not lowercase.
     NonLc,
-    /// A group that is not exactly one identifier.
     Malformed,
-    /// A well-formed group without an expression.
     MissingExpression,
 }
 
@@ -37,80 +33,49 @@ struct LabelledClause {
 }
 
 /// Return whether `name` tokenizes to exactly one identifier.
-///
-/// Generated names that do not satisfy this are filtered out so the label
-/// describes the token the readers actually see.
 fn lexes_to_one_ident(name: &str) -> bool {
     matches!(tokenize(name).as_slice(), [(SyntaxKind::T_IDENT, _)])
 }
 
-/// Lowercase binder names.
-fn lowercase_binder_strategy() -> impl Strategy<Value = String> {
-    prop::sample::select(vec!["a", "_b", "row", "rowId"])
+/// Sample a name that the lexer sees as one identifier.
+fn binder_strategy(names: &[&'static str]) -> impl Strategy<Value = String> {
+    prop::sample::select(names.to_vec())
         .prop_filter("name must lex to one identifier", |name| {
             lexes_to_one_ident(name)
         })
         .prop_map(str::to_owned)
 }
 
-/// Capitalized binder names.
-fn uppercase_binder_strategy() -> impl Strategy<Value = String> {
-    prop::sample::select(vec!["Foo", "Cd", "SelfType"])
-        .prop_filter("name must lex to one identifier", |name| {
-            lexes_to_one_ident(name)
-        })
-        .prop_map(str::to_owned)
-}
-
-/// Build the complete declaration for `suffix`.
-fn declaration(suffix: &str) -> String { format!("input relation R(a: u32) {suffix}") }
-
-/// A clause that must be accepted.
-fn accepted_strategy() -> impl Strategy<Value = LabelledClause> {
-    lowercase_binder_strategy().prop_map(|binder| LabelledClause {
-        source: declaration(&format!("primary key ({binder}) {binder}.id")),
+/// Build a declaration with `suffix` after the relation body.
+fn labelled(label: ClauseLabel, binder: String, suffix: &str) -> LabelledClause {
+    LabelledClause {
+        source: format!("input relation R(a: u32) primary key {suffix}"),
         binder,
-        label: ClauseLabel::Accepted,
-    })
+        label,
+    }
 }
 
-/// A clause whose only fault is a capitalized binder.
-fn non_lc_strategy() -> impl Strategy<Value = LabelledClause> {
-    uppercase_binder_strategy().prop_map(|binder| LabelledClause {
-        source: declaration(&format!("primary key ({binder}) {binder}.id")),
-        binder,
-        label: ClauseLabel::NonLc,
-    })
-}
-
-/// A balanced group that is not exactly one identifier.
-fn malformed_strategy() -> impl Strategy<Value = LabelledClause> {
-    prop::sample::select(vec![
-        "(a, b) a", "() a", "(_) a", "(type) a", "(a,) a", "(a b) a",
-    ])
-    .prop_map(|group| LabelledClause {
-        source: declaration(&format!("primary key {group}")),
-        binder: String::new(),
-        label: ClauseLabel::Malformed,
-    })
-}
-
-/// A well-formed group with no expression.
-fn missing_expression_strategy() -> impl Strategy<Value = LabelledClause> {
-    lowercase_binder_strategy().prop_map(|binder| LabelledClause {
-        source: declaration(&format!("primary key ({binder})")),
-        binder,
-        label: ClauseLabel::MissingExpression,
-    })
+/// A clause with `binder` in both the group and the expression.
+fn keyed(label: ClauseLabel, binder: String) -> LabelledClause {
+    let suffix = format!("({binder}) {binder}.id");
+    labelled(label, binder, &suffix)
 }
 
 /// Every labelled clause class.
 fn labelled_clause_strategy() -> impl Strategy<Value = LabelledClause> {
+    let lowercase = || binder_strategy(&["a", "_b", "row", "rowId"]);
+    let uppercase = || binder_strategy(&["Foo", "Cd", "SelfType"]);
     prop_oneof![
-        accepted_strategy(),
-        non_lc_strategy(),
-        malformed_strategy(),
-        missing_expression_strategy(),
+        lowercase().prop_map(|binder| keyed(ClauseLabel::Accepted, binder)),
+        uppercase().prop_map(|binder| keyed(ClauseLabel::NonLc, binder)),
+        prop::sample::select(vec![
+            "(a, b) a", "() a", "(_) a", "(type) a", "(a,) a", "(a b) a",
+        ])
+        .prop_map(|group| labelled(ClauseLabel::Malformed, String::new(), group)),
+        lowercase().prop_map(|binder| {
+            let suffix = format!("({binder})");
+            labelled(ClauseLabel::MissingExpression, binder, &suffix)
+        }),
     ]
 }
 
@@ -132,27 +97,18 @@ fn check_scanner(generated: &LabelledClause) -> Result<(), TestCaseError> {
     if generated.label == ClauseLabel::Accepted {
         prop_assert!(
             parsed.errors().is_empty(),
-            "accepted clause reported errors for {:?}: {:?}",
+            "accepted clause failed for {:?}: {:?}",
             generated.source,
             messages(&parsed)
         );
-        let relations = parsed.root().relations();
-        prop_assert_eq!(relations.len(), 1, "source: {:?}", generated.source);
-        let key = relations
-            .first()
-            .ok_or_else(|| TestCaseError::fail("accepted clause exposed no relation"))?
-            .primary_key()
-            .map_err(|errors| TestCaseError::fail(format!("key query failed: {errors:?}")))?
-            .ok_or_else(|| TestCaseError::fail("accepted clause exposed no key"))?;
         prop_assert_eq!(
-            key.binder().name(),
-            generated.binder.as_str(),
+            parsed.root().relations().len(),
+            1,
             "source: {:?}",
             generated.source
         );
         return Ok(());
     }
-
     prop_assert_eq!(
         parsed.errors().len(),
         1,
@@ -164,9 +120,8 @@ fn check_scanner(generated: &LabelledClause) -> Result<(), TestCaseError> {
         messages(&parsed)
             .first()
             .is_some_and(|message| message.contains("D-REL-007")),
-        "expected D-REL-007 for {:?}: {:?}",
-        generated.source,
-        messages(&parsed)
+        "expected D-REL-007 for {:?}",
+        generated.source
     );
     prop_assert!(
         parsed.root().relations().is_empty(),
@@ -192,17 +147,12 @@ fn synthetic_relation(source: &str) -> SyntaxNode<DdlogLanguage> {
     SyntaxNode::new_root(builder.finish())
 }
 
-/// Query the synthetic relation's primary key.
-fn synthetic_key(source: &str) -> Result<Option<crate::parser::ast::PrimaryKey>, Vec<String>> {
-    crate::parser::ast::Relation {
-        syntax: synthetic_relation(source),
-    }
-    .primary_key()
-}
-
 /// Check the accessor against the generated label.
 fn check_accessor(generated: &LabelledClause) -> Result<(), TestCaseError> {
-    let result = synthetic_key(&generated.source);
+    let relation = crate::parser::ast::Relation {
+        syntax: synthetic_relation(&generated.source),
+    };
+    let result = relation.primary_key();
     if generated.label == ClauseLabel::Accepted {
         let key = result
             .map_err(|errors| TestCaseError::fail(format!("key query failed: {errors:?}")))?

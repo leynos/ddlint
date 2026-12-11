@@ -105,8 +105,8 @@ fn require_identifier(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<us
 /// Consume the end of the import statement at `cursor`.
 ///
 /// Accepts an optional `;`, inline trivia, a newline-bearing trivia token, and
-/// another `import` starting on the same line. Any other significant token
-/// means the import was not fully consumed.
+/// a declaration of any kind starting on the same line. Any other significant
+/// token means the import was not fully consumed.
 fn finish_statement(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
@@ -126,16 +126,40 @@ fn finish_statement(
         return Ok(end);
     }
 
-    match tokens.get(cursor) {
-        // Upstream reads declarations with `many`, so another import may start
-        // on the same line without a separator.
-        None | Some((SyntaxKind::K_IMPORT, _)) => Ok(end),
-        Some((kind, span)) if is_trivia(*kind) && token_contains_newline(src, span) => Ok(span.end),
-        Some((_, span)) => Err(Box::new(Simple::custom(
-            span.clone(),
-            "unexpected token in import",
-        ))),
+    let Some((kind, span)) = tokens.get(cursor) else {
+        return Ok(end);
+    };
+    // Upstream reads declarations with `many`, so any declaration may follow
+    // on the same line without a separator.
+    if starts_declaration(*kind) {
+        return Ok(end);
     }
+    if is_trivia(*kind) && token_contains_newline(src, span) {
+        return Ok(span.end);
+    }
+    Err(Box::new(Simple::custom(
+        span.clone(),
+        "unexpected token in import",
+    )))
+}
+
+/// Return whether `kind` starts a top-level declaration.
+const fn starts_declaration(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::K_IMPORT
+            | SyntaxKind::K_EXTERN
+            | SyntaxKind::K_FUNCTION
+            | SyntaxKind::K_TYPE
+            | SyntaxKind::K_TRANSFORMER
+            | SyntaxKind::K_INPUT
+            | SyntaxKind::K_OUTPUT
+            | SyntaxKind::K_RELATION
+            | SyntaxKind::K_STREAM
+            | SyntaxKind::K_MULTISET
+            | SyntaxKind::K_INDEX
+            | SyntaxKind::K_APPLY
+    )
 }
 
 /// Skip all trivia, including newlines.

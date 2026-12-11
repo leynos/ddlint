@@ -108,6 +108,25 @@ fn relation_diagnostics_emit_stable_code_and_span(
     );
 }
 
+/// Assert the relation attempt starts and completes before the other scans.
+fn assert_relation_attempt_precedes_the_other_scanners(events: &[RecordedParseEvent]) {
+    assert!(
+        matches!(
+            events,
+            [
+                RecordedParseEvent::AttemptStarted(DiagnosticCategory::Parser),
+                RecordedParseEvent::AttemptStarted(DiagnosticCategory::Relation),
+                RecordedParseEvent::AttemptCompleted {
+                    category: DiagnosticCategory::Relation,
+                    ..
+                },
+                ..
+            ]
+        ),
+        "the relation attempt must start and complete before other scanners: {events:?}"
+    );
+}
+
 #[test]
 fn valid_parse_attempts_cover_every_parser_category_in_order() {
     let observer = RecordingParseObserver::default();
@@ -116,6 +135,8 @@ fn valid_parse_attempts_cover_every_parser_category_in_order() {
     let parsed = parse_with_observer(source, &observer);
 
     assert_eq!(parsed.errors(), []);
+    let events = observer.events();
+    assert_relation_attempt_precedes_the_other_scanners(&events);
     let started: Vec<_> = observer
         .events()
         .into_iter()
@@ -124,14 +145,16 @@ fn valid_parse_attempts_cover_every_parser_category_in_order() {
             _ => None,
         })
         .collect();
+    // Relations are scanned first so their rejected ranges can hide tokens
+    // from the declaration scanners; every other category keeps its order.
     assert_eq!(
         started,
         vec![
             DiagnosticCategory::Parser,
+            DiagnosticCategory::Relation,
             DiagnosticCategory::Attribute,
             DiagnosticCategory::Import,
             DiagnosticCategory::Typedef,
-            DiagnosticCategory::Relation,
             DiagnosticCategory::Index,
             DiagnosticCategory::Function,
             DiagnosticCategory::Transformer,
@@ -157,10 +180,10 @@ fn valid_parse_attempts_cover_every_parser_category_in_order() {
     assert_eq!(
         completed,
         [
+            DiagnosticCategory::Relation,
             DiagnosticCategory::Attribute,
             DiagnosticCategory::Import,
             DiagnosticCategory::Typedef,
-            DiagnosticCategory::Relation,
             DiagnosticCategory::Index,
             DiagnosticCategory::Function,
             DiagnosticCategory::Transformer,

@@ -121,34 +121,38 @@ fn scan_non_rule_spans(
     // Relations run first so their accepted and rejected ranges can hide their
     // own tokens from the declaration scanners. Observer events are still
     // emitted in the documented category order below.
-    let relation_results = collect_relation_spans(tokens, src);
+    let relation_results = observe_relation_scan(observer, || collect_relation_spans(tokens, src));
     let masked = mask_rejected_ranges(tokens, &relation_results);
 
-    let attribute_result = collect_attribute_spans(&masked, src);
-    let import_result = collect_import_spans(&masked, src);
-    let typedef_result = collect_typedef_spans(&masked, src);
-    let index_result = collect_index_spans(&masked, src);
-    let function_result = collect_function_spans(&masked, src);
-    let transformer_result = collect_transformer_spans(&masked, src);
-    let apply_result = collect_apply_spans(&masked, src);
-
     let (attribute_spans, attribute_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Attribute, || attribute_result);
+        observe_span_scan(observer, DiagnosticCategory::Attribute, || {
+            collect_attribute_spans(&masked, src)
+        });
     let (import_spans, import_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Import, || import_result);
+        observe_span_scan(observer, DiagnosticCategory::Import, || {
+            collect_import_spans(&masked, src)
+        });
     let (typedef_spans, typedef_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Typedef, || typedef_result);
-    let relation_scan = observe_relation_scan(observer, || relation_results);
+        observe_span_scan(observer, DiagnosticCategory::Typedef, || {
+            collect_typedef_spans(&masked, src)
+        });
+    let relation_scan = relation_results;
     let (index_spans, index_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Index, || index_result);
+        observe_span_scan(observer, DiagnosticCategory::Index, || {
+            collect_index_spans(&masked, src)
+        });
     let (function_spans, function_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Function, || function_result);
+        observe_span_scan(observer, DiagnosticCategory::Function, || {
+            collect_function_spans(&masked, src)
+        });
     let (transformer_spans, transformer_errors) =
         observe_span_scan(observer, DiagnosticCategory::Transformer, || {
-            transformer_result
+            collect_transformer_spans(&masked, src)
         });
     let (apply_spans, apply_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Apply, || apply_result);
+        observe_span_scan(observer, DiagnosticCategory::Apply, || {
+            collect_apply_spans(&masked, src)
+        });
 
     let mut errors = attribute_errors;
     errors.extend(import_errors);

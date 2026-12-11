@@ -284,8 +284,8 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/`
-changes: code is 42 files and 1,418 net lines (limit 48 files and 1,500 lines);
-documentation is 11 files and 320 net lines (limit 16 files and 450 lines); the
+changes: code is 42 files and 1,498 net lines (limit 48 files and 1,500 lines);
+documentation is 11 files and 256 net lines (limit 16 files and 450 lines); the
 configuration changes are none. Two redundant accessor tests and one duplicated
 snapshot test were removed while trimming to the code budget; the contract
 table, generated agreement properties, and the BDD features cover the same
@@ -806,6 +806,16 @@ five in-scope defects; each is fixed with a regression test:
 - Only trivia can terminate an import at a newline, so a newline-bearing
   string is rejected (`malformed_imports_are_rejected::case_newline_string`).
 - The unrelated bare-reference proptest seed was restored and replays.
+
+A second review round found three more items, also fixed:
+
+- Every observer attempt now wraps its own scan; the relation scanner runs and
+  is reported first so its rejected ranges can mask the later scanners.
+- An import ends before any top-level declaration keyword, matching upstream
+  `many` (`adjacent_declarations_do_not_invalidate_the_import`).
+- The code budget was brought back under 1,500 lines by compressing the
+  agreement properties, removing a redundant identifier-case case table, and
+  deleting the test-only `expression_starts` wrapper.
 
 The assessment also noted that the milestones landed as one squash-merged
 commit; the PR is squash-merged, so the landed change is a single commit gated
