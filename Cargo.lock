@@ -1329,9 +1329,9 @@ dependencies = [
 
 [[package]]
 name = "ortho_config"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f461a88d7d08b164a74d455bf0c9af9c5f282358c3013f132ed02996fdba445"
+checksum = "9bcc5c13540e5fb4a505900a4ec100ab90bab22e014ddf9430ac62770124c434"
 dependencies = [
  "camino",
  "cap-std",
@@ -1354,9 +1354,9 @@ dependencies = [
 
 [[package]]
 name = "ortho_config_macros"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c757603b8a90d461af03fff6717ec84bbd4ef5e5f9582f2688d5dfcd6a587850"
+checksum = "b5e0862ada610b73db490b8b5cc76ae8cd6b33527a0b174a723c679c736f0b80"
 dependencies = [
  "heck",
  "ortho_l10n",
@@ -1369,9 +1369,9 @@ dependencies = [
 
 [[package]]
 name = "ortho_l10n"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a62dcd5f05b830dfca629d04878c4cf436fb31e7901c9163dbed556e8d7ad812"
+checksum = "703022936d14171abe703734016f052b9401f32f4b5a1b89baf468b8e49c2860"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1810,9 +1810,9 @@ dependencies = [
 
 [[package]]
 name = "rstest"
-version = "0.28.0"
+version = "0.29.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b376e512f30a7686a8dbc6aeaace99b3ade1c26c1c63473473a817ade226dafc"
+checksum = "1493d41b35c0ca33433425bd25fc76f9595f2d6031727bc54a86317d73974f05"
 dependencies = [
  "futures-timer",
  "futures-util",
@@ -1901,9 +1901,9 @@ checksum = "5a763e4ca8dea3871aef38f58ef0a6fa9b8a47dd06e34f1503aa32467db87d70"
 
 [[package]]
 name = "rstest_macros"
-version = "0.28.0"
+version = "0.29.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88512dbfb5b73a0dfa38aef7bc73b5657035fce477b923faf12d332dd83051ea"
+checksum = "25018259fbc1cbcb0d01b5b3bc2296c1bbe2e20d0e72efe81dde11e860b7e3b4"
 dependencies = [
  "cfg-if",
  "glob",
@@ -1913,7 +1913,7 @@ dependencies = [
  "regex",
  "relative-path",
  "rustc_version",
- "syn 2.0.119",
+ "syn 3.0.10",
  "unicode-ident",
 ]
 

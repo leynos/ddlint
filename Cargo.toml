@@ -2,6 +2,7 @@
 name = "ddlint"
 version = "0.1.0"
 edition = "2024"
+publish = false
 description = "Differential Datalog linter"
 license = "ISC"
 repository = "https://github.com/leynos/ddlint"
@@ -33,7 +34,7 @@ test-support = []
 
 [dev-dependencies]
 fixture-lints = { path = "crates/fixture-lints" }
-rstest = "0.28"
+rstest = "0.29"
 rstest-bdd = "0.6.0"
 rstest-bdd-macros = "0.6.0"
 insta = "1.47.2"

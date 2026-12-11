@@ -80,7 +80,8 @@ fn file_and_environment_layers_resolve_under_cmds_lint() {
     let environment = MapEnv::new()
         .with_var("DDLINT_CMDS__LINT__FORMAT", "compact")
         .with_var("DDLINT_CMDS__LINT__IGNORE_PATTERNS", "[\"from-env\"]")
-        .with_var("DDLINT_CMDS__LINT__RULES__unused-variable", "warn");
+        .with_var("DDLINT_CMDS__LINT__RULES__unused-variable", "warn")
+        .with_var("DDLINT_CMDS__LINT__RULES__unused-relation", "hint");
 
     let settings = load(Some(file.path()), environment, &no_cli_overrides())
         .expect("the layered configuration should load");
@@ -90,6 +91,11 @@ fn file_and_environment_layers_resolve_under_cmds_lint() {
     assert_eq!(
         settings.rule_levels.get("unused-variable"),
         Some(&RuleLevel::Warn)
+    );
+    assert_eq!(
+        settings.rule_levels.get("unused-relation"),
+        Some(&RuleLevel::Hint),
+        "sibling rule entries under one environment object should both merge"
     );
 }
 
@@ -112,6 +118,10 @@ fn file_only_values_override_defaults() {
 }
 
 /// Explicit CLI values override file and environment values without parser defaults.
+///
+/// The explicit format is `rich`, which is also the configured default, so this
+/// also witnesses that a CLI value equal to the default still outranks lower
+/// layers.
 #[rstest]
 fn explicit_cli_values_override_lower_layers() {
     let file = ConfigFile::new("[cmds.lint]\nformat = 'json'\nignore_patterns = ['from-file']\n")

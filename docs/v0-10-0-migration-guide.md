@@ -142,9 +142,9 @@ cleanly and is simply never looked up.
 
 Rather than predicting identifiers, read them from the generated constants, as
 the user's guide shows in
-[Use the generated message identifiers](ortho-config-users-guide.md#use-the-generated-message-identifiers),
+[Use the generated message identifiers](ortho-config-v0-10-0-users-guide.md#use-the-generated-message-identifiers),
 or export the whole inventory as described in
-[Export identifier artefacts for tooling](ortho-config-users-guide.md#export-identifier-artefacts-for-tooling).
+[Export identifier artefacts for tooling](ortho-config-v0-10-0-users-guide.md#export-identifier-artefacts-for-tooling).
 Set `#[ortho_config(localization_base = "acme.cli")]` to choose the catalogue
 base explicitly; when it is omitted, the application name supplies the default.
 Normalized argument-identifier collisions within one derived struct are
@@ -200,7 +200,7 @@ from the command line, and `--excited=false` was rejected outright.
 
 Now `--flag=false` supplies an explicit `false` that overrides any lower layer,
 while omitting the flag still defers to it. With the
-[boolean example from the user's guide](ortho-config-users-guide.md#switch-a-boolean-off-from-the-command-line)
+[boolean example from the user's guide](ortho-config-v0-10-0-users-guide.md#switch-a-boolean-off-from-the-command-line)
 and this `.acme.toml`:
 
 <!-- tested-example: migration-boolean-file -->
@@ -256,7 +256,7 @@ The generated `load_with_profile()` and `load_with_profile_from_iter(...)`
 entry points return a `ProfileLoadOutcome` that reports which profile was
 selected; `load()` and `load_from_iter()` keep their signatures. The user's
 guide section
-[Switch between named profiles](ortho-config-users-guide.md#switch-between-named-profiles)
+[Switch between named profiles](ortho-config-v0-10-0-users-guide.md#switch-between-named-profiles)
 has a complete, tested walkthrough, including selection rules and errors.
 
 Weigh two things before adopting the attribute:
@@ -493,12 +493,12 @@ precedence, and formatting reports.
 - [ ] Adopt profiles, stacked scopes, injected sources, behaviour metadata,
   and the Cargo helper only where the application needs them.
 
-[users-guide-behaviour]: ortho-config-users-guide.md#declare-behaviour-metadata-for-agents
-[users-guide-cargo]: ortho-config-users-guide.md#cargo-external-subcommand-entry-points
-[users-guide-discovery]: ortho-config-users-guide.md#choose-the-file-discovery-source
-[users-guide-policy]: ortho-config-users-guide.md#agent-native-policy-checking
-[users-guide-scoped-discovery]: ortho-config-users-guide.md#control-which-configuration-files-become-layers
-[users-guide-sources]: ortho-config-users-guide.md#resolve-discovery-and-merging-without-process-state
+[users-guide-behaviour]: ortho-config-v0-10-0-users-guide.md#declare-behaviour-metadata-for-agents
+[users-guide-cargo]: ortho-config-v0-10-0-users-guide.md#cargo-external-subcommand-entry-points
+[users-guide-discovery]: ortho-config-v0-10-0-users-guide.md#choose-the-file-discovery-source
+[users-guide-policy]: ortho-config-v0-10-0-users-guide.md#agent-native-policy-checking
+[users-guide-scoped-discovery]: ortho-config-v0-10-0-users-guide.md#control-which-configuration-files-become-layers
+[users-guide-sources]: ortho-config-v0-10-0-users-guide.md#resolve-discovery-and-merging-without-process-state
 
 [ortho-config-migration-source]:
   https://github.com/leynos/ortho-config/blob/38812c563e3953a490e3efc202609f37e21a0517/docs/v0-10-0-migration-guide.md

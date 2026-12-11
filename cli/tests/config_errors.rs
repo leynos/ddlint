@@ -144,3 +144,37 @@ fn invalid_environment_value_is_an_error() {
 
     assert!(error.to_string().contains("xml"), "{error:#?}");
 }
+
+/// A parent path set as both a scalar and an object is rejected.
+#[rstest]
+fn scalar_and_object_environment_paths_conflict() {
+    let file = ConfigFile::new("").expect("an empty fixture file should be written");
+    let environment = MapEnv::new()
+        .with_var("DDLINT_CMDS", "scalar")
+        .with_var("DDLINT_CMDS__LINT__FORMAT", "json");
+
+    let error = load(Some(file.path()), environment, &no_cli_overrides())
+        .expect_err("a scalar and a nested object must not share an environment path");
+    let message = error.to_string().to_lowercase();
+
+    assert!(
+        message.contains("conflicts") && message.contains("cmds"),
+        "the conflict diagnostic must name the overlapping path: {message}"
+    );
+}
+
+/// A null environment collection value cannot silently reset the vector.
+#[rstest]
+fn null_environment_collection_value_is_an_error() {
+    let file = ConfigFile::new("").expect("an empty fixture file should be written");
+    let environment = MapEnv::new().with_var("DDLINT_CMDS__LINT__IGNORE_PATTERNS", "null");
+
+    let error = load(Some(file.path()), environment, &no_cli_overrides())
+        .expect_err("null must not silently reset the ignore patterns");
+    let message = error.to_string();
+
+    assert!(
+        message.contains("JSON string array"),
+        "the diagnostic must explain the accepted array shape: {message}"
+    );
+}

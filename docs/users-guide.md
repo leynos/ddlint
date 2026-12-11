@@ -90,10 +90,17 @@ override. The precedence order is:
 defaults < files < environment < command line
 ```
 
+An explicit command-line value wins even when it equals the configured default;
+omit the option to let a file or environment value take effect.
+
 Nested environment names use double underscores between configuration keys. For
 example, `DDLINT_CMDS__LINT__FORMAT=json` sets the lint format, while
 `DDLINT_CONFIG_PATH=/path/to/ddlint.toml` selects one required configuration
-file.
+file. Sibling variables under one parent merge, so the format and rule
+variables can be supplied together. Setting a parent path both as a scalar and
+as a nested object is an error. An unset or empty `DDLINT_CONFIG_PATH` selects
+nothing; automatic discovery remains in effect only when no `--config` or `-c`
+selector is supplied.
 
 The ignore-pattern setting is a list in TOML. Its environment value must be a
 JSON array of strings, for example
@@ -125,8 +132,10 @@ Relative paths resolve from the file that declares them. The parent is merged
 beneath the child, so the child overrides only the keys it restates. A
 `[cmds.lint.rules]` entry that only the parent declares survives, while a child
 `ignore_patterns` array replaces the parent array instead of extending it. A
-missing parent is an error that names the parent's absolute path and the file
-that referenced it.
+single chain may name at most 64 files; a longer chain is an error. On Windows,
+a drive-relative parent such as `C:base.toml` is rejected; name the parent
+relative to the declaring file or as an absolute path. A missing parent is an
+error that names the parent's absolute path and the file that referenced it.
 
 `--no-ignore` and file operands remain command-line-only. Unknown configuration
 fields and unknown rule names are rejected. The `rules` and `explain` commands
