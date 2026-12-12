@@ -339,7 +339,11 @@ the exact source span, but unsupported legacy syntax is rejected during parsing.
 - Use `#[...]` for attributes. A bare `#` is rejected.
 
 `as` remains valid in supported grammar positions, including import aliases
-such as `import foo::bar as baz`.
+such as `import foo::bar as baz`. An import alias matches upstream `modname`:
+every segment may use either case, and the alias may itself be scoped, as in
+`import tinyset as TS` or `import foo as a::b`. A trailing `::`, a bare `as`,
+and a keyword alias report one error and expose no import. The declaration on
+the next line survives.
 
 ## Relation declarations
 
@@ -348,7 +352,7 @@ reference marker, and one body form:
 
 ```ddlog
 R(id: u32)
-input relation User(id: u32) primary key (id)
+input relation User(id: u32) primary key (id) id
 output stream Events[Event]
 multiset & Bag(item: Item)
 ```
@@ -375,19 +379,27 @@ The parser preserves spec-form clauses such as:
 input relation Book(row: BookRow) primary key (row) (row.author, row.title)
 ```
 
-The typed AST exposes the clause through `primary_key()`. `binder_names()`
-lists the identifiers, each binder and the whole clause carry spans, and
-`expression()` returns the optional spec-form expression. Parsing the
+A clause follows upstream `key_expr`: exactly one lowercase binder and a
+required expression. The typed AST exposes it through `primary_key()`.
+`binder()` returns the single binder, the binder and the whole clause carry
+spans, and `expression()` returns the required expression text. Parsing the
 expression is lazy: `PrimaryKeyExpression::parse()` reports errors at
-source-absolute spans, and a failed parse never hides the binders.
+source-absolute spans, and a failed parse never hides the binder.
 
-Two scanner corrections accompany this. A `;` at depth zero now ends a
-primary-key clause instead of being absorbed into it, so a following
+A capitalized binder, an empty or otherwise malformed group, more than one
+binder, and a missing expression all report `D-REL-007` and expose no relation.
+The diagnostic anchors at the binder for a wrong-case single identifier, at the
+group's `(` for another malformed group, and at the group's `)` when the
+expression is missing. The rejected clause is skipped as a whole, so it
+produces exactly one error and cannot leak tokens into the rule scanner as a
+phantom rule or declaration.
+
+The expression normally follows the group on the same line, but it may begin on
+a later line when the next token can start an expression. A `;` at depth zero
+ends a primary-key clause instead of being absorbed into it, so a following
 declaration on the same line is still scanned, whether or not that declaration
 declares a primary key of its own; a semicolon inside nested delimiters stays
-part of the expression. A binder list that is not a comma-separated list of
-identifiers, such as `(x.y)` or `(x,)`, reports `D-REL-007` instead of being
-accepted.
+part of the expression.
 
 Relation spans are unaffected by a key clause. A keyed relation node owns the
 same trailing trivia as its keyless twin, so the two relation spans differ only

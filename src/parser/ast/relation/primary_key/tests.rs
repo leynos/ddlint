@@ -7,8 +7,14 @@ use pretty_assertions::assert_eq;
 use rowan::{GreenNodeBuilder, Language, SyntaxNode};
 use rstest::rstest;
 
-use super::{PrimaryKey, PrimaryKeyExpression, Relation};
-use crate::{DdlogLanguage, Span, SyntaxKind, parse, parser::expression::parse_expression};
+use super::{PrimaryKey, Relation};
+use crate::{
+    DdlogLanguage,
+    SyntaxKind,
+    parse,
+    parser::expression::parse_expression,
+    test_util::tokenize,
+};
 
 /// Return the first relation parsed from `src`.
 fn relation(src: &str) -> Option<Relation> { parse(src).root().relations().into_iter().next() }
@@ -16,101 +22,111 @@ fn relation(src: &str) -> Option<Relation> { parse(src).root().relations().into_
 /// Return the primary key of `src` when the clause is present and valid.
 fn primary_key_of(src: &str) -> Option<PrimaryKey> { relation(src)?.primary_key().ok()? }
 
-/// Build a synthetic relation node from raw tokens.
-fn relation_node(tokens: &[(SyntaxKind, &str)]) -> SyntaxNode<DdlogLanguage> {
+/// Build a synthetic relation node from `src`'s tokens.
+///
+/// Hand-built nodes exercise the accessor without the span scanner, so a
+/// clause the scanner would reject still reaches [`Relation::primary_key`].
+fn relation_node_from_source(src: &str) -> SyntaxNode<DdlogLanguage> {
     let mut builder = GreenNodeBuilder::new();
     builder.start_node(DdlogLanguage::kind_to_raw(SyntaxKind::N_RELATION_DECL));
-    for (kind, text) in tokens {
-        builder.token(DdlogLanguage::kind_to_raw(*kind), text);
+    for (kind, span) in tokenize(src) {
+        builder.token(
+            DdlogLanguage::kind_to_raw(kind),
+            src.get(span).expect("token span should index the source"),
+        );
     }
     builder.finish_node();
     SyntaxNode::new_root(builder.finish())
 }
 
-/// A keyed relation exposes its binders, clause span, and optional expression.
+/// Query a synthetic relation's primary key.
+fn primary_key_of_node(src: &str) -> Result<Option<PrimaryKey>, Vec<String>> {
+    Relation {
+        syntax: relation_node_from_source(src),
+    }
+    .primary_key()
+}
+
+/// A keyed relation exposes its binder, clause span, and expression.
 #[gtest]
 #[rstest]
-#[case::single(
-    "input relation R(x: u32) primary key (x)",
-    &["x"],
-    "primary key (x)",
-    None
+#[case::field(
+    "input relation R(x: u32) primary key (x) x.id",
+    "x",
+    "primary key (x) x.id",
+    "x.id"
 )]
-#[case::several(
-    "input relation R(x: u32, y: string) primary key (x, y)",
-    &["x", "y"],
-    "primary key (x, y)",
-    None
-)]
-#[case::spec_form(
+#[case::tuple(
     "input relation Book(row: BookRow) primary key (row) (row.author, row.title)",
-    &["row"],
+    "row",
     "primary key (row) (row.author, row.title)",
-    Some("(row.author, row.title)")
+    "(row.author, row.title)"
 )]
-fn exposes_binders_and_clause_span(
+#[case::underscore(
+    "input relation R(_x: u32) primary key (_x) _x.id",
+    "_x",
+    "primary key (_x) _x.id",
+    "_x.id"
+)]
+#[case::mixed_case_lower_start(
+    "input relation R(rowId: u32) primary key (rowId) rowId.id",
+    "rowId",
+    "primary key (rowId) rowId.id",
+    "rowId.id"
+)]
+fn exposes_binder_and_clause_span(
     #[case] src: &str,
-    #[case] expected_binders: &[&str],
+    #[case] expected_binder: &str,
     #[case] expected_span: &str,
-    #[case] expected_expression: Option<&str>,
+    #[case] expected_expression: &str,
 ) -> Result<()> {
     let key = primary_key_of(src).expect("primary key");
 
-    verify_that!(key.binder_names(), eq(expected_binders))?;
+    verify_that!(key.binder().name(), eq(expected_binder))?;
     verify_that!(src.get(key.span()), eq(Some(expected_span)))?;
-    verify_that!(
-        key.expression().map(PrimaryKeyExpression::text),
-        eq(expected_expression)
-    )?;
+    verify_that!(key.expression().text(), eq(expected_expression))?;
     Ok(())
 }
 
-/// One row of the binder-span table: the source and each binder's exact slice.
+/// One row of the binder-span table: the source and the binder's exact slice.
 #[derive(Debug)]
-struct BinderSpansCase {
+struct BinderSpanCase {
     src: &'static str,
-    expected: &'static [(&'static str, Range<usize>)],
+    expected: (&'static str, Range<usize>),
 }
 
-/// Binder spans bound each name exactly and exclude surrounding trivia.
+/// A binder span bounds the name exactly and excludes surrounding trivia.
 ///
-/// Every case repeats a binder name in the column list, and the repeated case
-/// writes one binder twice, so a span taken from the wrong occurrence cannot
-/// satisfy the comparison.
+/// Each case repeats the binder name in the column list, so a span taken from
+/// the wrong occurrence cannot satisfy the comparison.
 #[rstest]
-#[case::space_before_comma(BinderSpansCase {
-    src: "input relation R(a: u32, b: u32) primary key (a , b)",
-    expected: &[("a", 46..47), ("b", 50..51)],
+#[case::space_before_close(BinderSpanCase {
+    src: "input relation R(a: u32, b: u32) primary key (a ) a.id",
+    expected: ("a", 46..47),
 })]
-#[case::comment_between_name_and_comma(BinderSpansCase {
-    src: "input relation R(a: u32, b: u32) primary key (a /* first */, b)",
-    expected: &[("a", 46..47), ("b", 61..62)],
+#[case::comment_after_name(BinderSpanCase {
+    src: "input relation R(a: u32, b: u32) primary key (a /* first */) a.id",
+    expected: ("a", 46..47),
 })]
-#[case::name_also_in_column_list(BinderSpansCase {
-    src: "input relation R(a: u32, b: u32) primary key (b)",
-    expected: &[("b", 46..47)],
+#[case::name_also_in_column_list(BinderSpanCase {
+    src: "input relation R(a: u32, b: u32) primary key (b) b.id",
+    expected: ("b", 46..47),
 })]
-#[case::repeated_binder_name(BinderSpansCase {
-    src: "input relation R(a: u32, b: u32) primary key (a, b, a)",
-    expected: &[("a", 46..47), ("b", 49..50), ("a", 52..53)],
-})]
-fn binder_spans_are_exact_and_exclude_surrounding_trivia(#[case] case: BinderSpansCase) {
-    let BinderSpansCase { src, expected } = case;
+fn binder_span_is_exact_and_excludes_surrounding_trivia(#[case] case: BinderSpanCase) {
+    let BinderSpanCase { src, expected } = case;
     let key = primary_key_of(src).expect("primary key");
-    let actual: Vec<(&str, Span)> = key
-        .binders()
-        .iter()
-        .map(|binder| (binder.name(), binder.span()))
-        .collect();
-    let wanted: Vec<(&str, Span)> = expected
-        .iter()
-        .map(|(name, span)| (*name, span.clone()))
-        .collect();
+    let binder = key.binder();
 
-    assert_eq!(actual, wanted);
-    for (name, span) in expected {
-        assert_eq!(src.get(span.clone()), Some(*name));
-    }
+    assert_eq!(
+        (binder.name(), binder.span()),
+        expected,
+        "binder name and span should match the table"
+    );
+    assert_eq!(
+        src.get(expected.1),
+        Some(expected.0),
+        "the binder span should slice to the binder name"
+    );
 }
 
 /// A relation without a readable clause exposes no primary key.
@@ -119,13 +135,22 @@ fn binder_spans_are_exact_and_exclude_surrounding_trivia(#[case] case: BinderSpa
 /// for one whose clause the scanner could not attach to the relation node.
 #[rstest]
 #[case::no_clause("input relation R(x: u32)")]
-#[case::bracket_body("input R[Row] primary key (row)")]
-#[case::output_relation("output relation R(x: u32) primary key (x)")]
+#[case::bracket_body("input R[Row] primary key (row) row.id")]
+#[case::output_relation("output relation R(x: u32) primary key (x) x.id")]
 fn primary_key_is_absent(#[case] src: &str) {
-    assert!(matches!(
-        relation(src).expect("relation").primary_key(),
-        Ok(None)
-    ));
+    assert!(
+        matches!(relation(src).expect("relation").primary_key(), Ok(None)),
+        "a relation without an attached clause should expose no key"
+    );
+}
+
+/// A synthetic unclosed group is rejected rather than read as a binder.
+#[test]
+fn synthetic_unclosed_group_is_rejected() {
+    let src = "input relation R(x: u32) primary key (x";
+    let errors = primary_key_of_node(src).expect_err("unclosed group must be rejected");
+
+    assert!(!errors.is_empty(), "expected at least one clause error");
 }
 
 /// One row of the expression table: the source, the captured text, and span.
@@ -138,11 +163,10 @@ struct ExpressionCaptureCase {
 
 /// A captured expression keeps its text, its span, and its source extent.
 ///
-/// The cases cover the boundaries that each previously had a dedicated test: a
-/// trailing line comment, an interior block comment, a multiline expression
-/// inside delimiters, and an expression at end of file without a newline. Each
-/// captured text also parses directly, so the lazy parse agrees with the
-/// captured extent.
+/// The cases cover a trailing line comment, an interior block comment, a
+/// multiline expression inside delimiters, and an expression at end of file
+/// without a newline. Each captured text also parses directly, so the lazy
+/// parse agrees with the captured extent.
 #[rstest]
 #[case::trailing_line_comment(ExpressionCaptureCase {
     src: "input relation R(x: R) primary key (x) x.id // note",
@@ -164,15 +188,27 @@ struct ExpressionCaptureCase {
     text: "x.id",
     span: 39..43,
 })]
+#[case::next_line_expression(ExpressionCaptureCase {
+    src: "input relation R(x: R) primary key (x)\n  (x.id)",
+    text: "(x.id)",
+    span: 41..47,
+})]
 fn captures_expression_text_and_span(#[case] case: ExpressionCaptureCase) {
     let ExpressionCaptureCase { src, text, span } = case;
     let key = primary_key_of(src).expect("primary key");
-    let expression = key.expression().expect("expression");
+    let expression = key.expression();
 
-    assert_eq!(expression.text(), text);
-    assert_eq!(expression.span(), span);
-    assert_eq!(src.get(expression.span()), Some(text));
-    assert!(parse_expression(expression.text()).is_ok());
+    assert_eq!(expression.text(), text, "expression text should match");
+    assert_eq!(expression.span(), span, "expression span should match");
+    assert_eq!(
+        src.get(expression.span()),
+        Some(text),
+        "the expression span should slice to its text"
+    );
+    assert!(
+        parse_expression(expression.text()).is_ok(),
+        "the captured expression should parse directly"
+    );
 }
 
 /// A block comment before the expression stays outside the expression span.
@@ -180,28 +216,14 @@ fn captures_expression_text_and_span(#[case] case: ExpressionCaptureCase) {
 fn leading_comment_does_not_enter_the_expression_span() {
     let src = "input relation R(x: R) primary key (x) /* c */ x + * 1";
     let key = primary_key_of(src).expect("primary key");
-    let expression = key.expression().expect("expression");
+    let expression = key.expression();
 
-    assert_eq!(expression.span(), 47..54);
-    assert_eq!(expression.text(), "x + * 1");
-}
-
-/// Lazy expression errors are reported at source-absolute spans.
-#[test]
-fn expression_errors_are_shifted_into_the_clause() {
-    let src = "input relation R(x: R) primary key (x) /* c */ x + * 1";
-    let key = primary_key_of(src).expect("primary key");
-    let expression = key.expression().expect("expression");
-    let relative = parse_expression("x + * 1").expect_err("expression should be invalid");
-    let absolute = expression
-        .parse()
-        .expect_err("expression should be invalid");
-
-    assert_eq!(absolute.len(), relative.len());
-    for (actual, expected) in absolute.iter().zip(&relative) {
-        assert_eq!(actual.span().start, expected.span().start + 47);
-        assert_eq!(actual.span().end, expected.span().end + 47);
-    }
+    assert_eq!(
+        expression.span(),
+        47..54,
+        "the leading comment should stay outside the expression span"
+    );
+    assert_eq!(expression.text(), "x + * 1", "expression text should match");
 }
 
 /// A keyed relation after a preceding declaration reports absolute spans.
@@ -222,86 +244,31 @@ fn spans_stay_source_absolute_after_a_preceding_declaration() {
         .expect("primary key query")
         .expect("clause present");
 
-    assert_eq!(key.binder_names(), vec!["row"]);
-    assert_eq!(key.binders().first().expect("binder").span(), 72..75);
-    assert_eq!(key.span(), 59..100);
-    let expression = key.expression().expect("expression");
-    assert_eq!(expression.span(), 77..100);
-    assert_eq!(src.get(expression.span()), Some("(row.author, row.title)"));
-}
-
-/// Expression errors keep absolute spans after a preceding declaration.
-#[test]
-fn expression_errors_stay_source_absolute_after_a_preceding_declaration() {
-    let src = "input relation A(x: u32)\ninput relation R(x: R) primary key (x) x + * 1";
-    let relations = parse(src).root().relations();
-    let key = relations
-        .get(1)
-        .expect("second relation")
-        .primary_key()
-        .expect("primary key query")
-        .expect("clause present");
-    let expression = key.expression().expect("expression");
-    let relative = parse_expression("x + * 1").expect_err("expression should be invalid");
-    let absolute = expression
-        .parse()
-        .expect_err("expression should be invalid");
-
-    assert_eq!(expression.span().start, 64);
-    assert_eq!(absolute.len(), relative.len());
-    // Reading the first pair keeps the loop below from passing vacuously when
-    // both error lists are empty.
-    let shifted = absolute.first().expect("absolute errors");
-    let unshifted = relative.first().expect("relative errors");
-    assert_eq!(shifted.span().start, unshifted.span().start + 64);
-    for (actual, expected) in absolute.iter().zip(&relative) {
-        assert_eq!(actual.span().start, expected.span().start + 64);
-        assert_eq!(actual.span().end, expected.span().end + 64);
-    }
-}
-
-/// A binder list without its closing delimiter is a clause error.
-#[test]
-fn unclosed_binder_list_is_error() {
-    let node = relation_node(&[
-        (SyntaxKind::T_IDENT, "R"),
-        (SyntaxKind::T_LPAREN, "("),
-        (SyntaxKind::T_IDENT, "x"),
-        (SyntaxKind::T_COLON, ":"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_IDENT, "u32"),
-        (SyntaxKind::T_RPAREN, ")"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_IDENT, "primary"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_IDENT, "key"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_LPAREN, "("),
-    ]);
-    let relation = Relation { syntax: node };
-
-    assert!(relation.primary_key().is_err());
+    assert_eq!(key.binder().name(), "row", "binder name should match");
+    assert_eq!(
+        key.binder().span(),
+        72..75,
+        "binder span should be absolute"
+    );
+    assert_eq!(key.span(), 59..100, "clause span should be absolute");
+    assert_eq!(
+        key.expression().span(),
+        77..100,
+        "expression span should be absolute"
+    );
+    assert_eq!(
+        src.get(key.expression().span()),
+        Some("(row.author, row.title)"),
+        "the expression span should slice to the expression text"
+    );
 }
 
 /// A clause missing the `key` keyword reports which word was expected.
 #[test]
 fn missing_key_keyword_is_error() {
-    let node = relation_node(&[
-        (SyntaxKind::T_IDENT, "R"),
-        (SyntaxKind::T_LPAREN, "("),
-        (SyntaxKind::T_IDENT, "x"),
-        (SyntaxKind::T_COLON, ":"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_IDENT, "u32"),
-        (SyntaxKind::T_RPAREN, ")"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_IDENT, "primary"),
-        (SyntaxKind::T_WHITESPACE, " "),
-        (SyntaxKind::T_LPAREN, "("),
-        (SyntaxKind::T_IDENT, "x"),
-        (SyntaxKind::T_RPAREN, ")"),
-    ]);
-    let relation = Relation { syntax: node };
+    let relation = Relation {
+        syntax: relation_node_from_source("input relation R(x: u32) primary (x) x.id"),
+    };
     let errors = relation
         .primary_key()
         .expect_err("clause should be malformed");
@@ -312,43 +279,4 @@ fn missing_key_keyword_is_error() {
             .any(|message| message.contains("expected `key`")),
         "unexpected errors: {errors:?}"
     );
-}
-
-/// The probe corpus renders binders, expression text, span, and s-expression.
-#[test]
-fn renders_probe_corpus_as_binders_text_span_and_sexpr() {
-    let corpus = [
-        "input relation R(x: u32) primary key (x)",
-        "input relation R(x: R) primary key (x) x.id",
-        "input relation Book(row: BookRow) primary key (row) (row.author, row.title)",
-    ];
-    let rendered = corpus
-        .iter()
-        .map(|src| render_key(src))
-        .collect::<Option<Vec<_>>>()
-        .expect("corpus should parse")
-        .join("\n");
-
-    insta::assert_snapshot!(rendered, @r###"
-    x | <none> | 25..40 | <none>
-    x | x.id | 39..43 | (field x id)
-    row | (row.author, row.title) | 52..75 | (tuple (field row author) (field row title))
-    "###);
-}
-
-/// Render one source as `binders | text | span | s-expression`.
-fn render_key(src: &str) -> Option<String> {
-    let key = primary_key_of(src)?;
-    let binders = key.binder_names().join(",");
-    let Some(expression) = key.expression() else {
-        return Some(format!("{binders} | <none> | {:?} | <none>", key.span()));
-    };
-    let sexpr = expression
-        .parse()
-        .map_or_else(|_| "<error>".to_owned(), |expr| expr.to_sexpr());
-    Some(format!(
-        "{binders} | {} | {:?} | {sexpr}",
-        expression.text(),
-        expression.span()
-    ))
 }

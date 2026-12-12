@@ -13,24 +13,32 @@ use super::{
         adjust_stack,
         consume_text,
         current_span,
-        inline_trivia_end,
+        is_trivia,
         parse_balanced_block,
         skip_trivia,
         skip_trivia_end,
-        token_text,
         token_text_at,
     },
-    custom_error,
     preamble::RelationRole,
 };
 use crate::{
     Span,
     SyntaxKind,
     parser::{
+        primary_key_clause::{BinderFault, binder_group, expression_start},
         span_scanners::{BodyForm, RelationSuffixContext},
         token_stream::TokenStream,
     },
 };
+
+/// A malformed clause plus the offset at which scanning resumes.
+///
+/// Recovery resumes at the end of the line containing the furthest clause
+/// token so the rejected clause cannot leak tokens to the rule scanner.
+struct ClauseError {
+    error: Box<Simple<SyntaxKind>>,
+    recovery_end: usize,
+}
 
 pub(super) fn parse_relation_suffix(
     tokens: &[(SyntaxKind, Span)],
@@ -49,67 +57,96 @@ pub(super) fn parse_relation_suffix(
             SyntaxKind::T_RBRACKET,
             &mut has_content,
         )?;
-        return Ok(recoverable_relation(body_end, recovery_end, D_REL_008));
+        return Ok(ParsedRelation::recoverable(
+            body_end,
+            recovery_end,
+            D_REL_008,
+        ));
     }
 
     if !starts_primary_key(tokens, src, cursor) {
-        return Ok(ParsedRelation {
-            end: trailing_end,
-            recovery_end: trailing_end,
-            error: None,
-        });
+        return Ok(ParsedRelation::accepted(trailing_end));
     }
 
+    let clause_end = match parse_primary_key_clause(tokens, src, &mut cursor) {
+        Ok(end) => end,
+        Err(err) => return Ok(ParsedRelation::rejected(err.recovery_end, *err.error)),
+    };
+
     if context.body == BodyForm::Bracket {
-        let recovery_end = parse_primary_key_clause(tokens, src, &mut cursor)?;
-        return Ok(recoverable_relation(body_end, recovery_end, D_REL_004));
+        return Ok(ParsedRelation::recoverable(body_end, clause_end, D_REL_004));
     }
 
     if context.role != Some(RelationRole::Input) {
-        let recovery_end = parse_primary_key_clause(tokens, src, &mut cursor)?;
-        return Ok(recoverable_relation(body_end, recovery_end, D_REL_006));
+        return Ok(ParsedRelation::recoverable(body_end, clause_end, D_REL_006));
     }
 
-    let mut end = parse_primary_key_clause(tokens, src, &mut cursor)?;
-    trailing_end = skip_trivia_end(tokens, &mut cursor, end);
-    end = trailing_end;
-    Ok(ParsedRelation {
-        end,
-        recovery_end: end,
-        error: None,
-    })
+    trailing_end = skip_trivia_end(tokens, &mut cursor, clause_end);
+    Ok(ParsedRelation::accepted(trailing_end))
 }
 
 fn parse_primary_key_clause(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     cursor: &mut usize,
-) -> ScanResult<usize> {
-    consume_text(tokens, src, cursor, "primary")?;
+) -> Result<usize, ClauseError> {
+    consume_keyword(tokens, src, cursor, "primary")?;
     skip_trivia(tokens, cursor);
-    consume_text(tokens, src, cursor, "key")?;
+    consume_keyword(tokens, src, cursor, "key")?;
     skip_trivia(tokens, cursor);
-    // Capture the clause span before `parse_balanced_block` advances the cursor
-    // so a malformed-clause D-REL-007 anchors at the binder list, not the next
-    // token.
-    let binder_list_span = current_span(tokens, src, *cursor);
-    let list_start = *cursor;
-    let mut has_column = false;
-    let mut end = parse_balanced_block(
-        &TokenStream::new(tokens, src),
-        cursor,
-        SyntaxKind::T_RPAREN,
-        &mut has_column,
-    )?;
-    if !has_column || !is_binder_identifier_list(tokens, list_start, *cursor) {
-        return Err(Box::new(custom_error(&binder_list_span, D_REL_007)));
+
+    let group =
+        binder_group(tokens, src, *cursor).map_err(|fault| clause_fault(tokens, src, fault))?;
+    *cursor = group.next;
+    let Some(expression_index) = expression_start(tokens, src, group.next) else {
+        return Err(ClauseError {
+            error: Box::new(custom_error(&group.close, D_REL_007)),
+            recovery_end: line_end_at(tokens, src, group.next),
+        });
+    };
+    *cursor = expression_index;
+    consume_opaque_primary_key_expr(tokens, src, cursor).map_err(|error| ClauseError {
+        error,
+        recovery_end: src.len(),
+    })
+}
+
+/// Consume a clause keyword, mapping failures to clause recovery.
+fn consume_keyword(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+    cursor: &mut usize,
+    expected: &'static str,
+) -> Result<usize, ClauseError> {
+    consume_text(tokens, src, cursor, expected).map_err(|error| ClauseError {
+        error,
+        recovery_end: line_end_at(tokens, src, *cursor),
+    })
+}
+
+/// Convert a binder-group fault into a diagnostic and recovery offset.
+fn clause_fault(tokens: &[(SyntaxKind, Span)], src: &str, fault: BinderFault) -> ClauseError {
+    match fault {
+        BinderFault::MissingOpen { anchor, next } => ClauseError {
+            error: Box::new(custom_error(&anchor, D_REL_007)),
+            recovery_end: line_end_at(tokens, src, next),
+        },
+        BinderFault::Unclosed => ClauseError {
+            error: Box::new(Simple::custom(src.len()..src.len(), "unclosed ')'")),
+            recovery_end: src.len(),
+        },
+        BinderFault::Malformed { anchor, next, .. } | BinderFault::NonLc { anchor, next, .. } => {
+            ClauseError {
+                error: Box::new(custom_error(&anchor, D_REL_007)),
+                recovery_end: line_end_at(tokens, src, next),
+            }
+        }
     }
-    let expression_start = inline_trivia_end(tokens, src, *cursor);
-    if next_token_is_same_line_expression(tokens, src, expression_start) {
-        *cursor = expression_start;
-        end = consume_opaque_primary_key_expr(tokens, src, cursor)?;
-    }
-    Ok(end)
+}
+
+/// Return the end of the line containing the token at `index`.
+fn line_end_at(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> usize {
+    TokenStream::new(tokens, src).line_end(index)
 }
 
 fn consume_opaque_primary_key_expr(
@@ -142,11 +179,18 @@ fn consume_opaque_primary_key_expr(
 /// Whether a depth-zero token starts a new statement rather than continuing
 /// the key expression.
 ///
-/// A `;` terminator or a newline-bearing token ends the declaration. Keeping
-/// the test in a helper also keeps the scan loop's condition within Whitaker's
-/// branch limit.
+/// A `;` terminator or newline-bearing trivia ends the declaration. An
+/// expression token may itself contain a newline (a multi-line string), so
+/// only trivia can end the clause.
+///
+/// Keeping the test in a helper also keeps the scan loop's condition within
+/// Whitaker's branch limit.
 fn starts_statement_boundary(kind: SyntaxKind, src: &str, span: &Span) -> bool {
-    kind == SyntaxKind::T_SEMI || token_text(src, span).is_some_and(|text| text.contains('\n'))
+    kind == SyntaxKind::T_SEMI
+        || (is_trivia(kind)
+            && src
+                .get(span.clone())
+                .is_some_and(|text| text.contains('\n')))
 }
 
 pub(super) fn starts_primary_key(tokens: &[(SyntaxKind, Span)], src: &str, cursor: usize) -> bool {
@@ -166,72 +210,6 @@ fn starts_bracket_wrapped_primary_key(
     token_text_at(tokens, src, next) == Some("primary")
 }
 
-fn next_token_is_same_line_expression(
-    tokens: &[(SyntaxKind, Span)],
-    src: &str,
-    cursor: usize,
-) -> bool {
-    // `T_IMPLIES`, `T_DOT`, and `T_SEMI` terminate the enclosing statement, so
-    // none of them can start a key expression.
-    matches!(
-        tokens.get(cursor),
-        Some((kind, span))
-            if !matches!(
-                kind,
-                SyntaxKind::T_IMPLIES | SyntaxKind::T_DOT | SyntaxKind::T_SEMI
-            )
-                && token_text(src, span).is_some_and(|text| !text.contains('\n'))
-    )
-}
-
-/// Return whether `tokens[list_start..list_end]` is a parenthesized,
-/// comma-separated, non-empty list of identifiers.
-///
-/// `list_start` points at the opening `(` and `list_end` just past the matching
-/// `)`. Trivia, including comments, is ignored. Anything else, including a
-/// trailing comma, is malformed.
-fn is_binder_identifier_list(
-    tokens: &[(SyntaxKind, Span)],
-    list_start: usize,
-    list_end: usize,
-) -> bool {
-    let Some(inner_start) = list_start.checked_add(1) else {
-        return false;
-    };
-    let Some(inner_end) = list_end.checked_sub(1) else {
-        return false;
-    };
-    let Some(inner) = tokens.get(inner_start..inner_end) else {
-        return false;
-    };
-
-    let mut expect_identifier = true;
-    let mut saw_identifier = false;
-    for (kind, _) in inner {
-        if super::cursor::is_trivia(*kind) {
-            continue;
-        }
-        match (expect_identifier, *kind) {
-            (true, SyntaxKind::T_IDENT) => {
-                expect_identifier = false;
-                saw_identifier = true;
-            }
-            (false, SyntaxKind::T_COMMA) => expect_identifier = true,
-            _ => return false,
-        }
-    }
-
-    saw_identifier && !expect_identifier
-}
-
-fn recoverable_relation(
-    span_start: usize,
-    recovery_end: usize,
-    message: &'static str,
-) -> ParsedRelation {
-    ParsedRelation {
-        end: span_start,
-        recovery_end,
-        error: Some(Simple::custom(span_start..recovery_end, message)),
-    }
+fn custom_error(span: &Span, message: &'static str) -> Simple<SyntaxKind> {
+    Simple::custom(span.clone(), message)
 }

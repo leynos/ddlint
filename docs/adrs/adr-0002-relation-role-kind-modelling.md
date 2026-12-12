@@ -82,7 +82,8 @@ present, `Ok(Some(..))` when a well-formed clause is present, and `Err(..)`
 when a clause is present but malformed. `PrimaryKey` exposes `binders()`,
 `binder_names()`, `span()`, and `expression()`; each `PrimaryKeyBinder` carries
 `name()` and a source-absolute `span()`; `PrimaryKeyExpression` carries
-`text()`, `span()`, and `parse()`. See the amendment below.
+`text()`, `span()`, and `parse()`. See the amendments below; the 2026-12-11
+amendment retires the binder list and the optional expression.
 
 ## Goals and non-goals
 
@@ -126,7 +127,8 @@ spans for diagnostics and provenance.
 
 Roadmap item `2.6.6.1` amends this ADR. It adds typed syntax-layer access to
 the primary-key clause and its optional spec-form expression without adding a
-CST node.
+CST node. The binder-list and optional-expression parts are superseded by the
+2026-12-11 amendment below.
 
 - `Relation::primary_key()` returns
   `Result<Option<PrimaryKey>, RelationParseErrors>`; the `Vec<String>`
@@ -166,6 +168,37 @@ Decisions `D1` to `D12` in the ExecPlan record the alternatives considered. In
 particular, `D3` notes that the ADR-001 crate split should replace the exposed
 `chumsky::error::Simple` type with a domain error type, and `D12` records why a
 keyed relation node owns the trailing trivia that its keyless twin absorbs.
+
+## Amendment, 2026-12-11: single-binder primary keys (2.6.9)
+
+Roadmap item `2.6.9` supersedes the compound-binder and optional-expression
+text above. Upstream
+`key_expr = withPos $ KeyExpr nopos <$> (parens varIdent) <*> expr`
+(`Parse.hs`, commit `ca5ded823dc2c01bc33aac44e526c12d2fed03a6`) requires
+exactly one lowercase binder and a required expression.
+
+- `PrimaryKey` exposes `binder()`, `span()`, and a non-optional
+  `expression()`. `binders()` and `binder_names()` are retired.
+  `PrimaryKeyBinder` keeps `name()` and a source-absolute `span()`;
+  `PrimaryKeyExpression` keeps `text()`, `span()`, and `parse()`.
+- `INV-BINDER`: every exposed binder is an upstream `LcName` (specification
+  section 2.2).
+- `INV-EXPR`: every exposed key has expression text. The text may still fail
+  `PrimaryKeyExpression::parse()`, so `INV-INDEP` continues to hold.
+- `INV-AGREE` is enforced structurally: the scanner and the accessor share
+  `binder_group` and `expression_start` in
+  `src/parser/primary_key_clause/mod.rs`.
+- A malformed clause reports `D-REL-007` and exposes no relation, whatever the
+  relation's role or body. This matches upstream, which parses before it
+  validates the key's role. Recovery skips the clause's line and excludes the
+  skipped range from rule and top-level `for` scanning, so the clause cannot
+  leak tokens.
+
+The expression-boundary heuristic decided as `D5` in the ExecPlan is a
+token-level approximation of the upstream expression grammar. Its known
+mismatches are recorded in the conformance register and scheduled for roadmap
+item `2.6.18`. Import alias policy is not part of this ADR; see specification
+section 5.2 and register item 23.
 
 ## Consequences
 

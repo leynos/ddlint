@@ -14,19 +14,27 @@
 - Change `Relation::primary_key()` to return
   `Result<Option<PrimaryKey>, RelationParseErrors>` instead of
   `Result<Option<Vec<String>>, RelationParseErrors>`. `PrimaryKey` exposes
-  `binders()`, `binder_names()`, `span()`, and `expression()`;
-  `PrimaryKeyBinder` adds `name()` and a source-absolute span, and
-  `PrimaryKeyExpression` adds `text()`, `span()`, and a lazy `parse()` that
-  reports source-absolute error spans. Replace comparisons against
-  `Vec<String>` with `binder_names()`.
+  `binder()`, `span()`, and a non-optional `expression()`; `PrimaryKeyBinder`
+  exposes `name()` and a source-absolute span, and `PrimaryKeyExpression`
+  exposes `text()`, `span()`, and a lazy `parse()` that reports source-absolute
+  error spans. Replace `binders()`/`binder_names()` with `binder().name()`.
+- Enforce upstream `key_expr`: a primary key now requires exactly one lowercase
+  binder and an expression. A capitalized binder, more than one binder, or a
+  missing expression reports `D-REL-007`, exposes no relation, and produces
+  exactly one error. The rejected clause is excluded from rule scanning, so it
+  cannot create a phantom rule or declaration.
 - Correct two primary-key scanner boundaries. A `;` now terminates the key
   clause instead of being absorbed into its expression, and a following
-  declaration on the same line is scanned again. Binder lists that are not a
-  comma-separated list of identifiers, such as `(x.y)` or `(x,)`, now report
-  D-REL-007 instead of being accepted by the scanner.
+  declaration on the same line is scanned again. Binder groups that are not a
+  single lowercase identifier, such as `(x.y)` or `(x,)`, now report D-REL-007
+  instead of being accepted by the scanner.
 
   The [v0.2.0 migration guide](docs/v0-2-0-migration-guide.md) shows the
   before-and-after call shapes.
+- Import aliases follow upstream `modname`: any case and an optional `::`
+  scope, such as `import tinyset as TS` or `import foo as a::b`.
+  `Import::alias()` returns the whole alias path. A trailing `::`, a bare `as`,
+  and a keyword alias report one error and expose no import.
 - Reject legacy DDlog tokens that previously had inconsistent parser treatment:
   `typedef`, `bigint`, `bit`, `double`, `float`, `signed`, bare `#`, and `<=>`.
   Use `type`, sized integer types such as `u32`/`i64`, `f32`/`f64`, and

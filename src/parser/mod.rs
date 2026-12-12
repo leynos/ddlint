@@ -29,8 +29,10 @@ mod delimiter;
 pub mod diagnostics;
 pub mod expression;
 mod expression_span;
+mod ident_case;
 pub mod observability;
 pub mod pattern;
+mod primary_key_clause;
 mod top_level_for;
 pub use cst_builder::{Parsed, ParsedSpans};
 use diagnostics::DiagnosticCategory;
@@ -85,8 +87,8 @@ pub fn parse(src: &str) -> Parsed { parse_with_observer(src, &NoopParseObserver)
 pub fn parse_with_observer(src: &str, observer: &dyn ParseObserver) -> Parsed {
     observer.parse_attempt_started(DiagnosticCategory::Parser);
     let tokens = tokenize_with_trivia(src);
-    let (spans, mut errors) = parse_tokens(&tokens, src, observer);
-    let exclusions = top_level_for_exclusions(&spans);
+    let (spans, skipped, mut errors) = parse_tokens(&tokens, src, observer);
+    let exclusions = top_level_for_exclusions(&spans, &skipped);
 
     observer.parse_attempt_started(DiagnosticCategory::TopLevelFor);
     let (semantic_rules, top_level_for_errors) =
@@ -119,12 +121,13 @@ pub fn parse_with_observer(src: &str, observer: &dyn ParseObserver) -> Parsed {
     Parsed::new(green, root, semantic_rules, errors)
 }
 
-fn top_level_for_exclusions(spans: &ParsedSpans) -> Vec<Span> {
+fn top_level_for_exclusions(spans: &ParsedSpans, skipped: &[Span]) -> Vec<Span> {
     let mut exclusions = Vec::new();
     exclusions.extend(spans.attributes().iter().cloned());
     exclusions.extend(spans.imports().iter().cloned());
     exclusions.extend(spans.typedefs().iter().cloned());
     exclusions.extend(spans.relations().iter().cloned());
+    exclusions.extend(skipped.iter().cloned());
     exclusions.extend(spans.indexes().iter().cloned());
     exclusions.extend(spans.functions().iter().cloned());
     exclusions.extend(spans.transformers().iter().cloned());

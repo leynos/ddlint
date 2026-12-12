@@ -323,6 +323,42 @@ class each strategy promises was actually produced. Property helpers return
 `Result<_, TestCaseError>` and propagate with `?`: a panic inside a proptest
 closure bypasses shrinking and hides which generated case failed.
 
+`src/parser/tests/relation_primary_key_clause_props.rs` checks the shared
+clause rules for agreement. Each generated clause carries an expected label,
+the scanner is checked through `parse`, and the accessor is checked on a
+hand-built CST. Comparing the scanner with the accessor directly would be
+vacuous because both call `binder_group` and `expression_start`; the label is
+the independent oracle. The fixed-seed run asserts that every label occurs.
+
+### Shared parser policy modules
+
+Two crate-private modules own policy that more than one parser layer reads:
+
+- `src/parser/ident_case.rs` owns `is_lc_name` and `is_uc_name`. Callers pass
+  the text of one identifier-shaped token, which the lexer restricts to
+  `[A-Za-z_][A-Za-z0-9_]*`. Pattern parsing and qualified-call classification
+  use these predicates; do not add another first-character case check. The
+  transformer scanner keeps its own helper until roadmap item `2.6.16` deletes
+  it.
+- `src/parser/primary_key_clause/mod.rs` owns `binder_group` and
+  `expression_start`. Only the relation span scanner and
+  `Relation::primary_key()` may call them. Do not duplicate primary-key
+  acceptance in a scanner or accessor: a second copy can drift and break
+  `INV-AGREE`.
+
+Both modules are internal to the parser. They are not re-exported, and adding a
+new caller outside the parser requires an architecture note rather than a wider
+visibility change.
+
+### Uncompiled test files
+
+`src/parser/tests/parser.rs`, `src/parser/tests/programs.rs`, and
+`src/parser/tests/specs.rs` are present in the tree but never compiled:
+`parser.rs` declares the other two, and no module declares `parser.rs`. Their
+fixtures predate the single-binder primary-key contract. Do not revive, edit,
+or delete them as part of unrelated work; reviving them would bring in failures
+unrelated to the task at hand.
+
 ### googletest and rstest attributes
 
 Where a test uses both frameworks, `#[gtest]` sits above `#[rstest]` and the
@@ -339,6 +375,11 @@ Steps return `rstest_bdd::StepResult` and use `?`; a step that cannot fail
 returns `()`. String placeholders use the `:string` hint so the step takes
 `&str`, which matches quoted Gherkin values and leaves ownership with the
 feature text. Every `rstest` fixture carries `#[allow_fixture_expansion_lints]`.
+
+A feature that needs a multi-line source inside a single quoted string writes
+`\n` and translates it in the `Given` step; see
+`tests/primary_key_contract_bdd.rs`. Keeping the translation in the harness
+lets the scenario state the source on one line without a doc-string binding.
 
 ## Fixture expansion lint policy
 

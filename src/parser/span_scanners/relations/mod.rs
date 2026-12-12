@@ -39,11 +39,60 @@ use super::{BodyForm, RelationSuffixContext, utils::State};
 
 pub(super) type ScanResult<T> = Result<T, Box<Simple<SyntaxKind>>>;
 
+/// One relation declaration's scan outcome.
 #[derive(Debug)]
 struct ParsedRelation {
-    end: usize,
+    /// End of the accepted declaration span; `None` when the declaration is
+    /// rejected and exposes no relation.
+    end: Option<usize>,
+    /// Offset at which scanning resumes after the declaration.
     recovery_end: usize,
     error: Option<Simple<SyntaxKind>>,
+    /// Start of a suffix skipped for an accepted but recoverable relation.
+    skip_from: Option<usize>,
+}
+
+impl ParsedRelation {
+    /// A declaration that is accepted without recovery.
+    const fn accepted(end: usize) -> Self {
+        Self {
+            end: Some(end),
+            recovery_end: end,
+            error: None,
+            skip_from: None,
+        }
+    }
+
+    /// A declaration that is exposed but whose suffix is rejected.
+    ///
+    /// The relation span ends at `body_end`; the suffix from `body_end` to
+    /// `recovery_end` is skipped so rule scanning cannot reinterpret it.
+    fn recoverable(body_end: usize, recovery_end: usize, message: &'static str) -> Self {
+        Self {
+            end: Some(body_end),
+            recovery_end,
+            error: Some(Simple::custom(body_end..recovery_end, message)),
+            skip_from: Some(body_end),
+        }
+    }
+
+    /// A declaration whose clause is rejected; no relation is exposed.
+    const fn rejected(recovery_end: usize, error: Simple<SyntaxKind>) -> Self {
+        Self {
+            end: None,
+            recovery_end,
+            error: Some(error),
+            skip_from: None,
+        }
+    }
+}
+
+/// Spans produced by one relation scan.
+#[derive(Debug, Default)]
+pub(crate) struct RelationScan {
+    pub(crate) spans: Vec<Span>,
+    pub(crate) skipped: Vec<Span>,
+    pub(crate) errors: Vec<Simple<SyntaxKind>>,
 }
 
 /// Extract relation declaration spans from the token stream.
@@ -51,54 +100,91 @@ struct ParsedRelation {
 /// * `tokens` - Slice of `(SyntaxKind, Span)` pairs representing the tokenised source.
 /// * `src` - Source string used for span slicing and diagnostic context.
 ///
-/// Returns `(Vec<Span>, Vec<Simple<SyntaxKind>>)` containing collected spans and any parse errors.
-pub(crate) fn collect_relation_spans(
-    tokens: &[(SyntaxKind, Span)],
-    src: &str,
-) -> (Vec<Span>, Vec<Simple<SyntaxKind>>) {
+/// Returns the accepted spans, the recovery ranges excluded from rule and
+/// top-level `for` scanning, and any parse errors.
+pub(crate) fn collect_relation_spans(tokens: &[(SyntaxKind, Span)], src: &str) -> RelationScan {
     let mut st: State<'_> = State::new(tokens, src, Vec::new());
+    let mut skipped = Vec::new();
     let mut context = RelationScanContext::default();
-    let mut observed = 0usize;
 
     while let Some(&(kind, ref span_ref)) = st.stream.peek() {
         let span = span_ref.clone();
-        if is_relation_candidate(kind) {
-            handle_candidate(&mut st, span, context.is_top_level_line_start());
+        let skipped_range = if is_relation_candidate(kind) {
+            handle_candidate(
+                &mut st,
+                &mut skipped,
+                span,
+                context.is_top_level_line_start(),
+            )
         } else {
             st.stream.advance();
+            None
+        };
+        if let Some(range) = skipped_range {
+            context.skip_rejected(&range, src);
+            context.observed = st.stream.cursor();
         }
-        observe_scanned_tokens(
-            &mut context,
-            &TokenStream::new(tokens, src),
-            &mut observed,
-            st.stream.cursor(),
-        );
+        context.observe_until(&TokenStream::new(tokens, src), st.stream.cursor());
     }
 
-    st.into_parts()
+    let (spans, errors) = st.into_parts();
+    RelationScan {
+        spans,
+        skipped,
+        errors,
+    }
 }
 
-fn handle_candidate(st: &mut State<'_>, span: Span, is_top_level_line_start: bool) {
+fn handle_candidate(
+    st: &mut State<'_>,
+    skipped: &mut Vec<Span>,
+    span: Span,
+    is_top_level_line_start: bool,
+) -> Option<Span> {
     if !is_top_level_line_start {
         st.stream.advance();
-        return;
+        return None;
     }
 
     let start = span.start;
     match parse_relation_decl(st.stream.tokens(), st.stream.src(), st.stream.cursor()) {
         Ok(Some(parsed)) => {
-            st.spans.push(start..parsed.end);
+            let skip_span = skipped_range(&parsed, start);
+            if let Some(end) = parsed.end {
+                st.spans.push(start..end);
+            }
             if let Some(error) = parsed.error {
                 st.extra.push(error);
             }
+            if let Some(skip_range) = skip_span.clone() {
+                skipped.push(skip_range);
+            }
             st.stream.skip_until(parsed.recovery_end);
+            skip_span
         }
-        Ok(None) => st.stream.advance(),
+        Ok(None) => {
+            st.stream.advance();
+            None
+        }
         Err(error) => {
             st.extra.push(*error);
+            let recovery_end =
+                TokenStream::new(st.stream.tokens(), st.stream.src()).line_end(st.stream.cursor());
             st.skip_line();
+            Some(span.start..recovery_end)
         }
     }
+}
+
+/// Range to exclude from later scanners for `parsed`.
+///
+/// A recoverable relation skips only its rejected suffix. A rejected clause
+/// skips the whole declaration, because its tokens belong to no CST node.
+fn skipped_range(parsed: &ParsedRelation, start: usize) -> Option<Span> {
+    parsed
+        .skip_from
+        .map(|from| from..parsed.recovery_end)
+        .or_else(|| parsed.end.is_none().then_some(start..parsed.recovery_end))
 }
 
 fn parse_relation_decl(
@@ -213,6 +299,8 @@ struct RelationScanContext {
     delimiters: Vec<SyntaxKind>,
     previous_non_trivia: Option<SyntaxKind>,
     saw_newline_since_non_trivia: bool,
+    /// Index of the next token to observe.
+    observed: usize,
 }
 
 impl RelationScanContext {
@@ -244,6 +332,31 @@ impl RelationScanContext {
         self.previous_non_trivia = Some(kind);
         self.saw_newline_since_non_trivia = false;
     }
+
+    /// Observe every token before `end` that has not been seen yet.
+    fn observe_until(&mut self, stream: &TokenStream<'_>, end: usize) {
+        while self.observed < end {
+            let Some((kind, span)) = stream.tokens().get(self.observed) else {
+                break;
+            };
+            self.observe(*kind, span, stream.src());
+            self.observed += 1;
+        }
+    }
+
+    /// Reset statement tracking after rejecting a declaration.
+    ///
+    /// Rejected text belongs to no CST node, so its delimiters and tokens must
+    /// not constrain the next declaration. A newline inside the rejected text
+    /// still separates it from what follows; otherwise a newline or `;` after
+    /// the rejected range is required.
+    fn skip_rejected(&mut self, range: &Span, src: &str) {
+        self.delimiters.clear();
+        self.previous_non_trivia = Some(SyntaxKind::T_IDENT);
+        self.saw_newline_since_non_trivia = src
+            .get(range.clone())
+            .is_some_and(|text| text.contains('\n'));
+    }
 }
 
 const fn is_relation_candidate(kind: SyntaxKind) -> bool {
@@ -257,21 +370,6 @@ const fn is_relation_candidate(kind: SyntaxKind) -> bool {
             | SyntaxKind::T_AMP
             | SyntaxKind::T_IDENT
     )
-}
-
-fn observe_scanned_tokens(
-    context: &mut RelationScanContext,
-    stream: &TokenStream<'_>,
-    observed: &mut usize,
-    end: usize,
-) {
-    while *observed < end {
-        let Some((kind, span)) = stream.tokens().get(*observed) else {
-            break;
-        };
-        context.observe(*kind, span, stream.src());
-        *observed += 1;
-    }
 }
 
 fn custom_error(span: &Span, message: &'static str) -> Simple<SyntaxKind> {
