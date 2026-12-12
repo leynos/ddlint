@@ -195,8 +195,12 @@ BlockBody  ::= Expr (';' Expr)* ';'?
   (`{ ; }`) report `empty statement in block: remove the extra ';'`.
 - An unterminated block reports `expected '}' to close block`.
 - A block item is parsed above the sequencing binding power, so a control-flow
-  tail cannot swallow the following `;`. Outside braces, `;` remains an infix
-  sequencing expression until roadmap item `2.6.10` (register item 16).
+  tail cannot swallow the following `;`. Outside braces, `;` is not an
+  operator: a stray `;` reports `SEMICOLON_OUTSIDE_BLOCK_ERROR` once and is
+  consumed for recovery, so one diagnostic is reported per stray separator.
+- Implementation status: `implemented` for the `;` rule (roadmap item
+  `2.6.10`, register item 16,
+  [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 - The block is represented as `Expr::Block(BlockExpr)`. `statements` holds the
   items followed by `;`, and `value` holds the final item when it is not.
   Consequently `{ e }` is a block whose value is `e`, while `( e )` remains the
@@ -243,10 +247,16 @@ type-ascription operator, and `as` is the implemented expression cast operator;
 both use the type-operator binding level between shifts and bitwise operators.
 `as` is also the import alias keyword.
 
-`;` is not an operator in the table. Inside braces it separates block items
-(section 3.4). Outside braces, ddlint still accepts `;` as an infix sequencing
-expression in any expression position; that surface is tracked by register item
-16 and roadmap item `2.6.10`.
+`;` is not an operator in the table and has no binding power. Inside braces it
+separates block items (section 3.4); anywhere else it is rejected. The
+remaining differences between this table and upstream's `etable` (comparison
+associativity, the position of `++`, `=` and `=>`, and the `:`/`as` forms) are
+tracked by register item 23 and roadmap item `2.6.16`.
+
+Implementation status: the deletion of `;` is `implemented`; the remaining
+operator-table alignment is `scheduled` (roadmap item `2.6.16`, register item
+23). See roadmap item `2.6.10` and register item 16 for the sequencing work, and
+[ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md).
 
 ______________________________________________________________________
 
@@ -405,6 +415,16 @@ RhsTerm ::= Atom Delay? | Condition | Assignment | StatementExpr
 - **Multiple heads:** `RuleLHS` is a comma‑separated, non‑empty list.
 - **Location:** D3log‑style location is permitted in **heads** as `@ Expr`.
 - **Delay and diff:** permitted on atoms in heads and bodies (see §5.9).
+- **Rule-body `for`:** a `for` in a rule body is an ordinary expression
+  clause over a collection and is classified as a body expression, not as a
+  relational loop. It declares nothing for later clauses, so a name its pattern
+  binds is visible only inside the loop body, and a relation named in its
+  iterable is read as an expression rather than as a relation read. Upstream
+  type inference rejects a rule-body `for` used as a filter because a `for` has
+  type `()`.
+- Implementation status: `implemented` for the rule-body `for` clause
+  (roadmap item `2.6.10`, register item 16,
+  [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ### 5.9 Atoms
 
@@ -422,36 +442,64 @@ UcOrLc    ::= UcName | LcName | ScopedPath
 
 ### 5.10 Statements and desugaring
 
-Imperative forms are permitted inside rule bodies, and top-level statements may
-be desugared during parsing as described below.
+A top-level `for` carries one upstream statement as its body. The statement
+grammar is upstream's `statement` (`Parse.hs`), not a ddlint invention:
 
 ```ebnf
-Statement       ::= ForStmt | IfStmt | MatchStmt | Skip | BreakStmt
-                  | ContinueStmt | ReturnStmt | Block | ExprInStmt
-ForStmt         ::= 'for' '(' Pattern 'in' Expr ')' IfGuard? Statement
-IfGuard         ::= 'if' Expr
-IfStmt          ::= 'if' '(' Expr ')' Statement ('else' Statement)?
-MatchStmt       ::= 'match' '(' Expr ')' '{' MatchArm (',' MatchArm)* '}'
-MatchArm        ::= Pattern '->' Statement
-Skip            ::= 'skip'
-Block           ::= BlockExpr            // section 3.4
-ExprInStmt      ::= LhsAssign '=' Expr   // see note below
-LhsAssign       ::= Pattern | Expr       // implementation permits pattern LHS
+Statement  ::= ForStmt | Skip | IfStmt | MatchStmt | AssignStmt
+             | InsertStmt | Block
+ForStmt    ::= 'for' '(' Header ')' Statement
+Header     ::= (LcName 'in')? HeaderAtom ('if' Expr)?
+HeaderAtom ::= RefMark? (UcName | ScopedPath) Delay? DiffMark?
+               ('(' ArgList? ')')?
+IfStmt     ::= 'if' '(' Expr ')' Statement ('else' Statement)?
+MatchStmt  ::= 'match' '(' Expr ')' '{' MatchArm (',' MatchArm)* ','? '}'
+MatchArm   ::= Pattern '->' Statement
+AssignStmt ::= Expr 'in' Statement     // depth-0 '=' splits pattern from value
+InsertStmt ::= HeaderAtom ('@' Expr)?
+Block      ::= '{' (Statement (';' Statement)*)? '}'
+Skip       ::= 'skip'
 ```
 
-Block items are expressions, not only statement forms, so `Block` reuses
-`BlockExpr` from section 3.4: items are separated by `;`, a trailing `;`
-discards the value, and `{}` is empty. A comma is not a block separator.
+- No terminating `.` follows a top-level `for` statement. A `.` directly after
+  one reports `TOP_LEVEL_FOR_TERMINATOR_ERROR` and is consumed for recovery.
+- The header binds at most one lower-case variable before `in`. The binder is
+  upstream's `varIdent <* "in"`; `for (a in A(a))` parses, and the double
+  declaration it creates is a scope error owned by roadmap item 4.1.5, not a
+  parse error.
+- The body's ordered choice commits as upstream's does: `for`, `skip`, `if`,
+  and `match` commit on their keyword; the assignment form is tried before the
+  insert and block forms. A missing parenthesis after a statement `if` reports
+  `STATEMENT_IF_PAREN_ERROR`.
+- A statement block uses `semiSep`: items are separated by `;`, a trailing `;`
+  reports `STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR`, and `{}` is valid. This
+  differs from an expression block, which accepts a trailing `;` (section 3.4).
+- A `match` statement lowers each arm to a Boolean `match` filter, so an arm's
+  pattern variables are not visible in the arm's rules, and upstream validation
+  rejects a non-exhaustive `match` statement.
+- Statement nesting is capped at `MAX_STATEMENT_DEPTH` with
+  `STATEMENT_DEPTH_ERROR` rather than overflowing the stack.
+- `HeaderAtom` arguments are expressions. Upstream's named arguments
+  (`R(.f = e)`) and bracket-form atoms (`R[e]`) report
+  `TOP_LEVEL_FOR_ATOM_ERROR` until roadmap items 2.6.11 and 2.6.14 land. A
+  binder that is not a single lower-case name reports
+  `TOP_LEVEL_FOR_BINDER_ERROR`. An attribute before a top-level `for` is
+  rejected, as upstream rejects it.
 
-**Top‑level `for`:** A top‑level `for` statement is **converted into one or
+**Top‑level `for`:** A top‑level `for` statement is **converted into zero or
 more rules** during parsing (desugaring). This affects scoping, and it governs
-where variables may appear.
+where variables may appear. The statement tree is private and transient; the
+program exposes only the lowered rules.
 
-**Break/Continue/Return:**
+**Break/Continue/Return:** these are expressions (section 5.13), not statement
+forms.
 
 - `break` and `continue` are permitted only inside loop bodies.
 - `return` is permitted in function/closure bodies; it is not valid in rule
   bodies. Misuse must be reported with a clear diagnostic.
+
+Implementation status: `implemented` (roadmap item `2.6.10`, register items 8
+and 16, [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ### 5.11 Conditions and assignments in the rule right-hand side (RHS)
 
@@ -484,10 +532,38 @@ Only **constant** strings may appear in `LiteralPat` (no interpolation).
 ### 5.13 Conditional expressions
 
 ```ebnf
-ExprIf ::= 'if' Expr 'then' TermExpr 'else' TermExpr
+ExprIf  ::= 'if' Term Term ('else' Term)?
+ExprFor ::= 'for' '(' LoopPattern 'in' Expr ')' Term
+Term    ::= Literal | Variable | UcName StructBody? | 'var'? LcName
+          | '(' Expr (',' Expr)* ','? ')' | Block | VecLit | MapLit
+          | 'match' '(' Expr ')' '{' MatchExprArm (',' MatchExprArm)* ','? '}'
+          | ExprIf | ExprFor | 'break' | 'continue' | 'return' Expr?
+          | Closure | 'i' StringLit
 ```
 
-Each arm parses as a **term** to avoid precedence pitfalls.
+Match expression arms hold full expressions:
+
+```ebnf
+MatchExprArm ::= Pattern '->' Expr
+```
+
+The `if` condition, both `if` branches, and the `for` body parse as **terms**
+to avoid precedence pitfalls. A term is a primary expression: unary operators,
+calls, field access, slices, and infix operators are not part of a term. After
+a control-flow expression they apply to the whole expression, so
+`if (c) { a } else { b } ++ x` parses as `(if (c) { a } else { b }) ++ x`. A
+bare term condition such as `if c { a }` is legal; `if x > 1 { a }` is not, and
+reports `IF_TERM_EXPECTED_ERROR`. An `else` that does not directly follow the
+`then` term reports `DANGLING_ELSE_ERROR`.
+
+An expression `for` takes no `if` guard; a guard there reports
+`FOR_GUARD_ERROR`, and the top-level statement form (section 5.10) is the only
+form that takes one. A `for` has type `()`, so a postfix form applied to it is
+rejected with `FOR_POSTFIX_ERROR` rather than silently parsing as a call on the
+loop. `match` arms, closure bodies, and `return` values remain full expressions.
+
+Implementation status: `implemented` (roadmap item `2.6.10`, register item 16,
+[ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ______________________________________________________________________
 
@@ -540,35 +616,51 @@ ______________________________________________________________________
 
 ### 6.5 Top‑level `for` desugaring
 
-- A top-level statement in the form:
+A top-level `for` statement lowers into zero or more rules by upstream's
+`convertStatement` (`Statement.hs`). Each rule's body is the concatenation of
+the terms contributed by the statements on the path from the `for` to the
+insert statement that produced it, in source order:
 
-  ```ddlog
-  for (pat in iterable if guard?) body.
-  ```
+- `for (binder? atom if guard?) inner` contributes `atom` as a literal term
+  carrying the binder, followed by the guard when present, then the terms of
+  `inner`.
+- `if (c) then_stmt` contributes `c`; `if (c) then_stmt else else_stmt`
+  contributes `c` to every rule of `then_stmt` and `not c` to every rule of
+  `else_stmt`, with the then-rules emitted before the else-rules.
+- `match (e) { … }` contributes to each arm a filter over the same scrutinee
+  whose arms map to `false` except the producing arm, which maps to `true`. With
+  `n` arms, arm `i` sees a filter holding exactly when arm `i` is the first
+  match. An arm's pattern variables are therefore not visible in its rules, and
+  first-match semantics are preserved.
+- `expr in inner` contributes `expr` when it has no depth-0 `=`; with a
+  depth-0 `=` it contributes the assignment `pattern = expr`.
+- A block contributes its statements' terms in order; `skip` contributes
+  nothing; an insert statement contributes the rule head and its optional `@`
+  location and ends the path.
 
-  desugars into one semantic rule by collecting header terms left-to-right:
+```ddlog
+for (r in A(a) if a > 0) if (ok(r)) B(a) else C(a)
+```
 
-  ```ddlog
-  body :- iterable, guard?.
-  ```
+becomes
 
-- Nested top-level loops flatten in lexical order:
+```ddlog
+B(a) :- r in A(a), a > 0, ok(r).
+C(a) :- r in A(a), a > 0, not ok(r).
+```
 
-  ```ddlog
-  for (a in A(a) if ready(a)) for (b in B(b)) Head(a, b).
-  ```
+Rules are emitted in the source order of their insert statements. A `&` head
+lowers through `ref_new`, exactly as an explicit rule head does. Lowering is a
+pure function from the parsed statement to semantic rules; it never re-parses
+source and produces no aggregation terms, because upstream never extracts
+`group_by` inside a statement. A statement that produces diagnostics yields no
+rules.
 
-  becomes:
+Rule-body `for` loops are unaffected by top-level desugaring: they are
+expression clauses (sections 5.8 and 5.10).
 
-  ```ddlog
-  Head(a, b) :- A(a), ready(a), B(b).
-  ```
-
-- The terminal `body` must be atom-like (`Rel(args)` after parse-time call
-  classification). Unsupported terminal statement forms (for example `if`,
-  `match`, or sequencing) are rejected with a targeted diagnostic.
-- Rule-body `for` loops remain represented as `Expr::ForLoop` (section 5.10)
-  and are unaffected by top-level desugaring.
+Implementation status: `implemented` (roadmap item `2.6.10`, register items 8
+and 16, [ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md)).
 
 ______________________________________________________________________
 
@@ -652,9 +744,11 @@ disagree, the compiler is followed.
   left-hand side declares for later clauses.
 - **Nested scopes:** an `if` condition does not declare into its branches.
   Match patterns declare bare and `var` names, which shadow outer names in the
-  arm. A `for` pattern declares into the loop body and shadows outer names; the
-  iterable is evaluated outside the loop scope. Closure parameters shadow
-  captured variables. A function body sees only its parameters.
+  arm. A `for` pattern declares into the loop body and shadows outer names; a
+  rule-body `for` is an expression clause (section 5.8), so its binder is not
+  visible to later clauses. The iterable is evaluated outside the loop scope.
+  Closure parameters shadow captured variables. A function body sees only its
+  parameters.
 - **Shadowing:** shadowing by a `var` declaration is permitted inside
   expressions and never inside rule clauses.
 
@@ -761,7 +855,7 @@ Rationale and resolution status for the aggregation boundary:
 
 - The current parser generation preserves rule-body literals in the CST during
   `parse()` and defers aggregation classification plus validation to rule-body
-  semantic extraction (`Rule::body_terms()` and `Rule::flattened_body_terms()`).
+  semantic extraction (`Rule::body_terms()`).
 - As a result, canonical `(project, key)` ordering, the single-occurrence
   rule, and arity checks for both `group_by` and legacy `Aggregate` are
   enforced when semantic rule-body terms are requested, not by standalone
@@ -801,9 +895,23 @@ copy/paste. -->
 - **RuleLHS:** `RuleLHS { atom: Atom, location?: Expr }`.
 - **Atom:** `Atom { ref?, delay?, diff?, name, args, bracketForm? }`.
 - **Rule-body semantic helper term:**
-  `RuleBodyTerm::{Expression, Assignment, Aggregation, ForLoop}`.
-- **Statement:** `SFor`, `SIf`, `SMatch`, `SSkip`, `SBlock`, `SExpr` (with
-  top-level `SFor` lowered to rules).
+  `RuleBodyTerm::{Expression, Assignment, Aggregation}`. A `for` is an
+  `Expression(Expr::ForLoop { .. })`, never a relational term.
+- **Semantic rule:** `SemanticRule` carries the rule origin, the index of the
+  statement that produced it, that statement's span, the head and its span, an
+  optional `location`, and the body terms:
+
+  ```text
+  SemanticRule     { origin, statement_index, source_span,
+                     head, head_span, location?, body }
+  SemanticBodyTerm ::= Literal(SemanticLiteral)
+                     | Condition  { expr, span }
+                     | Assignment { assignment, span }
+  ```
+
+- **Statement:** a private, transient `For`, `If`, `Match`, `Assign`,
+  `Insert`, `Block`, or `Skip` tree. A top-level `For` lowers to rules and is
+  not exposed as a CST node.
 - **Pattern:** `PVar`, `PTuple`, `PStruct`, `PTyped`, `PLit`, `PWildcard`.
 - **Expr:** `ECall`, `EIndex`, `EField`, `EUnary`, `EBinary`, `EIf`,
   `EBlock { statements: [Expr], value?: Expr }`, `EMapLit`, `EVecLit`, `ERef`,

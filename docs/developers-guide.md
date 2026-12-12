@@ -20,13 +20,13 @@ section. The conventions those modules share are recorded below.
   order for blocks. `sema` and rule-body classification must handle
   `Expr::Block` and `Expr::Group` in dedicated arms rather than unwrapping
   either variant generically, because only the block carries statements.
-- `BLOCK_ITEM_MIN_BP` is owned by `precedence.rs` and is the sole minimum
-  binding power for block items. Block state is entered through
-  `with_block_item_scope` and restored through `with_nested_delimiter_scope`;
-  every new delimiter context must use the latter rather than reading the
-  ambient `;` flag. A `for` guard uses `with_guard_expression_scope`, which
-  clears the `;` state and keeps the struct-literal guard active, so `ident {`
-  there is not a struct literal.
+- Block items parse at `parse_expr(0)`; `;` is a block-item separator only,
+  never an operator. Block state is entered through `with_block_item_scope` and
+  restored through `with_nested_delimiter_scope`; every new delimiter context
+  must use the latter rather than reading the ambient `;` flag. An expression
+  `for` takes no guard; `with_guard_expression_scope` is used only to consume
+  and report a forbidden guard in `parse_for_expression`
+  (`src/parser/expression/control_flow.rs`).
 - `test_util::block` mirrors `BlockExpr` construction for tests. Keep it in
   step with the AST rather than reimplementing block construction in a test.
 - Parse a rule-body literal with `parse_rule_body_expression`, never
@@ -38,6 +38,26 @@ section. The conventions those modules share are recorded below.
   helper-stage logic to `rule.rs`.
 - Prefer `Relation::role()` and `Relation::kind()` for new relation-aware
   logic. Use `is_input()` and `is_output()` only as predicate conveniences.
+- Top-level statements own their tree and extents. `parse_top_level_statements`
+  in `src/parser/expression/statement/prescan.rs` runs before the span scanners
+  and records each `TopLevelStatement`; `collect_rule_spans` consumes those
+  extents rather than rescanning statement bodies. `StatementBoundary` in
+  `src/parser/span_scanners/rules_boundary.rs` reports the recorded end and
+  whether the statement produced a tree, so a malformed statement's recovery
+  span is skipped rather than rescanned as a declaration.
+  `ScopeKind::ForStatement` and `ScopeOrigin::TopLevelForStatement` in
+  `src/sema/scope_origin.rs`, created by the collector in
+  `src/sema/semantic_rules.rs`, give every rule of one statement a shared
+  binder scope.
+- The expression Pratt's `in_block_item` flag makes a depth-zero `;` end the
+  current item, and its statement-mode flag leaves a terminating dot for the
+  statement parser; neither flag may be replaced by a token rescan.
+- `parse_tokens_full` and `TokenScan` in `src/parser/span_scanner.rs` produce
+  the diagnostic span set, while `RuleScan` in
+  `src/parser/span_scanners/rules.rs` carries rule spans, expression spans, and
+  diagnostics. `test_util::semantic` owns the two statement renderers,
+  `render_semantic_rule` and `render_semantic_term`; use them rather than
+  adding a second source printer.
 - Prefer `Relation::body()` over combining `columns()` and `element_type()`
   when code must branch on relation body shape.
 - Keep postfix dispatch in `postfix.rs`; add new postfix behaviour there only
@@ -53,10 +73,34 @@ section. The conventions those modules share are recorded below.
 - Keep typed consumer-facing relation metadata in `ast/relation.rs`, and
   inspection-only CST traversal in `ast/relation/inspect.rs`.
 - Route reserved-token diagnostics through `src/parser/reserved_tokens.rs`.
-  That module owns the parser-internal messages and the `rejection_for`
-  predicate for unsupported legacy tokens. The canonical public policy table
-  lives in `docs/differential-datalog-parser-syntax-spec-updated.md` section
-  `9.1`; avoid duplicating it in code comments or local scanner modules.
+- `Pratt::parse_term` and `starts_term` in
+  `src/parser/expression/prefix.rs` own upstream's term grammar. The `elhs`
+  probe checkpoints the token stream, rewinds when no `=`, and reuses the
+  parsed prefix rather than parsing a group twice.
+- `is_access_follower` in `src/parser/delimiter.rs` is the single access-dot
+  rule shared by the statement extent scanners, Pratt's postfix loop, and the
+  rule scanner's atom grammar; a dot followed by a number or a
+  lower-case/underscore name is an access, and every other following token
+  makes it a terminator. The rule scanner's atom grammar accepts only
+  identifiers after a dot, so `x.0` is left rather than consumed as a numeric
+  tuple index.
+- `collect_relation_spans_with_boundaries` in
+  `src/parser/span_scanners/relations/mod.rs` owns the statement-boundary
+  contract for relation scanning: scanner work stops at each recorded statement
+  boundary and never treats a statement body as a declaration.
+- `walk_for_loop_scope` in `src/sema/loop_scope.rs` walks expression loops;
+  the statement-scope collector in `src/sema/semantic_rules.rs` declares a
+  statement's binders once and links each lowered rule to that scope.
+- `TokenStream::checkpoint` and `rewind` in
+  `src/parser/expression/token_stream.rs` must restore tokens, diagnostics, and
+  `last_end` together; `retain_errors_from` keeps the first `len` diagnostics
+  and applies the caller's predicate only to later ones, so a speculative parse
+  cannot leave stale errors. `src/parser/reserved_tokens.rs` exclusively owns
+  `rejection_for` and the reserved-token compatibility diagnostics, while
+  `src/parser/error_messages.rs` owns the parser-internal message constants.
+  The canonical public policy table lives in
+  `docs/differential-datalog-parser-syntax-spec-updated.md` section `9.1`;
+  avoid duplicating it in code comments or local scanner modules.
 - Keep expected-token types private to parser test fixtures:
   `ExpectedReservedToken` pairs lexemes with diagnostic constants, and
   `ReservedTokenScenario` owns `SourceText` plus that expectation;
@@ -275,25 +319,78 @@ spans only for its Cargo JSON reader. Keep that boundary local to this policy
 contract; other validation commands should use their own supported diagnostic
 formats rather than depend on its specimen-specific checks.
 
+`take_token_visits` in `src/parser/expression/test_support.rs` exposes the
+test-only counter that the statement-scaling property drains; the module is
+gated by `#[cfg(test)]`, so no production build carries the counter.
+
+### Documented example ownership
+
+`tests/support/doc_examples.rs` is the single loader for marked examples in
+published documents. Each consumer includes that file through Cargo's `#[path]`
+attribute, so the integration test, the CLI test, and the behaviour-driven
+scenario read one implementation rather than a copy.
+
+Every fence in a published guide needs a
+`<!-- tested-example: <identifier> -->` marker on the line immediately before
+it, as required by the
+[documentation style guide](documentation-style-guide.md#users-guide). The
+loader rejects an unmarked fence, an unterminated fence, a marker without an
+identifier, and a repeated identifier.
+
+`check_ddlog_examples` checks each `ddlog` fence line by line. Blank lines and
+comment-only lines are skipped; a line containing `// error:` must be rejected,
+and every other line must parse. An example identifier containing `expression`
+or `control-flow` is parsed as an expression, and every other identifier is
+parsed as a declaration in a program. The consumers are
+`tests/users_guide_examples.rs`, `cli/tests/users_guide_examples.rs`, and the
+published-guide scenario in `tests/top_level_for_statements_bdd.rs`.
+
 ### Rule-behaviour setup ownership
 
 The rule-behaviour integration target owns its fallible rule extractor and
 mixed-rule fixture under `tests/support/rule_behaviour.rs`. The extractor
-reports parse and missing-rule failures; the fixture composes it with the
-shared source used by the classification and flattened-order tests. Only those
-two tests consume that fixture and retain their own assertions. Neither setup
-boundary asserts or panics. Other test families keep their existing fixtures;
-wider reuse requires an explicit ownership decision rather than extending this
-file-local setup implicitly.
+reports parse and missing-rule failures; the fixture supplies the pre-loop,
+loop, and post-loop clauses of the mixed-body tests. Only those tests consume
+the fixture and retain their own assertions. Neither setup boundary asserts or
+panics. Other test families keep their existing fixtures; wider reuse requires
+an explicit ownership decision rather than extending this file-local setup
+implicitly.
 
-Within `tests/rule_behaviour/main.rs`, private
-`assert_flattened_expression_terms` is an assertion-only wrapper for the
-ordered S-expression checks used by
-`flattened_for_loops_expand_to_expected_components` and the other flattening
-tests in `tests/rule_behaviour/for_loops.rs`. It delegates each indexed
-comparison to `assert_expression_term_sexpr`; each test retains its own
-fallible setup and flattening-result extraction. Keep the helper confined to
-those call sites; wider reuse requires an explicit ownership decision.
+Rule-body `for` classification is expression-clause classification: there is no
+separate flattening helper, and no test helper unwraps a loop into terms. A
+test inspects the `Expr::ForLoop` inside `RuleBodyTerm::Expression` directly,
+so a regression that re-introduces relational flattening cannot pass by
+matching an intermediate representation.
+
+### Statement parsing and lowering
+
+A top-level `for` statement is parsed by `src/parser/expression/statement/` and
+lowered by `src/parser/top_level_for/lowering.rs`. The statement tree is
+private and transient, matching upstream's `Statement`.
+`parse_top_level_statements` in `statement/prescan.rs` calls
+`parse_top_level_statement`; `parse_tokens_full` runs the pre-scan before the
+span scanners, and the rules scanner consumes the recorded extents. A
+successfully parsed statement ends at its last token, so a declaration after it
+on the same line stays scannable. A malformed statement instead recovers to the
+next line-start declaration or the end of input, so a declaration inside that
+recovery span is skipped rather than misread as a separate declaration.
+
+A new statement form must extend three things together, in one change:
+
+1. the structural parser: the dispatch arm in `statement/dispatch.rs` (or the
+   block form in `statement/block.rs`), its header or delimiter scans, and its
+   diagnostics constants in `src/parser/error_messages.rs`;
+2. the lowering equation in `top_level_for/lowering.rs`, as a per-form helper
+   following upstream's `convertStatement`;
+3. the generated model in
+   `src/parser/tests/rules/top_level_for_props/model.rs` and its specification
+   in `spec.rs`, so the `L-LOWER` property and the parent/child pair table
+   exercise the new form. Also add a row to the equation table in
+   `src/parser/tests/rules/top_level_for.rs` and an extent row to
+   `top_level_for_extent.rs`.
+
+Lowering must stay a pure structural recursion with no depth-dependent state;
+that invariant is why the model generator may bound its depth.
 
 ### Relation matrix case ownership
 

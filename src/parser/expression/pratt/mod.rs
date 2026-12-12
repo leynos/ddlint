@@ -14,6 +14,7 @@ use crate::{
     SyntaxKind,
     parser::{
         ast::{Expr, StringLiteral},
+        error_messages::DANGLING_ELSE_ERROR,
         reserved_tokens::{complete_reserved_token_errors, rejection_for},
     },
     tokenize_without_trivia,
@@ -29,18 +30,18 @@ pub(super) struct Pratt<'a, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
-    pub(super) ts: TokenStream<'a, I>,
+    pub(in crate::parser::expression) ts: TokenStream<'a, I>,
     /// Tracks recursion depth to reject pathologically nested expressions.
     expr_depth: usize,
     /// Records contexts where bare struct literals should be disallowed or temporarily re-enabled.
     struct_literals: StructLiteralState,
-    /// When set, the infix loop stops at `;` instead of building
-    /// [`crate::parser::ast::BinaryOp::Seq`].
+    /// When set, the infix loop stops at `;` so the block parser owns the
+    /// separator.
     ///
-    /// Block items own their `;` separators. The mode is set while block
-    /// items are parsed and restored at every nested delimiter, whose `;`
-    /// remains the sequencing operator.
-    semicolon_terminates: bool,
+    /// `;` has no other meaning: outside a block item it is a stray separator
+    /// and is reported. The mode is set while block items are parsed and
+    /// cleared at every nested delimiter, whose contents are not block items.
+    in_block_item: bool,
     /// When set, `return` is rejected because the expression is a rule-body
     /// literal.
     ///
@@ -48,6 +49,10 @@ where
     /// Closure bodies clear the flag because they are function bodies for this
     /// purpose.
     in_rule_body: bool,
+    /// When set, a dot with no following field name ends the expression rather
+    /// than reporting a field-access error, so the statement parser sees its
+    /// terminating dot.
+    statement_mode: bool,
     /// Cache of parsed string literals keyed by start offset to avoid re-parsing.
     pub(super) string_literal_cache: HashMap<usize, StringLiteral>,
 }
@@ -131,22 +136,7 @@ pub(crate) fn parse_rule_body_expression(src: &str) -> Result<Expr, Vec<Simple<S
 fn parse_with_context(src: &str, in_rule_body: bool) -> Result<Expr, Vec<Simple<SyntaxKind>>> {
     let mut parser = Pratt::new(tokenize_without_trivia(src).into_iter(), src);
     parser.in_rule_body = in_rule_body;
-    let expr = parser.parse_expr(0);
-    if expr.is_some() {
-        for (kind, sp) in parser.ts.drain_unexpected_tokens() {
-            if let Some(message) = rejection_for(kind) {
-                parser.ts.push_reserved_error(sp, message);
-            } else {
-                parser
-                    .ts
-                    .push_error(sp, format!("unexpected token: {kind:?}"));
-            }
-        }
-    } else if !parser.ts.has_errors() {
-        parser
-            .ts
-            .push_error(parser.ts.eof_span(), "invalid expression");
-    }
+    let expr = parser.parse_complete();
     let mut errors = parser.ts.take_errors();
     complete_reserved_token_errors(&crate::tokenize_with_trivia(src), &mut errors);
     match expr {
@@ -160,13 +150,14 @@ where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
     #[must_use]
-    pub(super) fn new(tokens: I, src: &str) -> Pratt<'_, I> {
+    pub(in crate::parser::expression) fn new(tokens: I, src: &str) -> Pratt<'_, I> {
         Pratt {
             ts: TokenStream::new(tokens, src),
             expr_depth: 0,
             struct_literals: StructLiteralState::default(),
-            semicolon_terminates: false,
+            in_block_item: false,
             in_rule_body: false,
+            statement_mode: false,
             string_literal_cache: HashMap::new(),
         }
     }
@@ -175,12 +166,36 @@ where
         self.struct_literals.allows_struct_literal()
     }
 
-    /// Return `true` while `;` terminates infix parsing rather than forming a
-    /// sequencing expression.
-    pub(super) const fn semicolon_terminates(&self) -> bool { self.semicolon_terminates }
+    /// Return `true` while a `;` terminates the current block item.
+    pub(super) const fn in_block_item(&self) -> bool { self.in_block_item }
 
     /// Return `true` when the expression is a rule-body literal.
     pub(super) const fn in_rule_body(&self) -> bool { self.in_rule_body }
+
+    /// Parse subsequent expressions as rule-body terms.
+    pub(super) const fn enable_rule_body(&mut self) { self.in_rule_body = true; }
+
+    /// Construct a parser for an expression slot in a statement.
+    #[must_use]
+    pub(super) fn new_statement(tokens: I, src: &str) -> Pratt<'_, I> {
+        let mut pratt = Self::new(tokens, src);
+        pratt.statement_mode = true;
+        pratt
+    }
+
+    /// Construct a parser for a statement that is itself a block item.
+    #[must_use]
+    pub(super) fn new_statement_block_item(tokens: I, src: &str) -> Pratt<'_, I> {
+        let mut pratt = Self::new_statement(tokens, src);
+        pratt.in_block_item = true;
+        pratt
+    }
+
+    /// Whether a dot without a following field name ends the expression.
+    pub(super) const fn in_statement(&self) -> bool { self.statement_mode }
+
+    /// Report an unfinished expression at `end` rather than at end of input.
+    pub(super) const fn set_eof_end(&mut self, end: usize) { self.ts.set_eof_end(end); }
 
     /// Run `f` for a closure body, where `return` is legal again.
     ///
@@ -229,7 +244,10 @@ where
         result
     }
 
-    fn with_depth_check<R>(&mut self, f: impl FnOnce(&mut Self) -> Option<R>) -> Option<R> {
+    pub(super) fn with_depth_check<R>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Option<R>,
+    ) -> Option<R> {
         if self.expr_depth >= MAX_EXPR_DEPTH {
             let sp = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
             self.ts.push_error(sp, "expression nesting too deep");
@@ -243,6 +261,53 @@ where
 
     pub(super) fn parse_expr(&mut self, min_bp: u8) -> Option<Expr> {
         self.with_depth_check(|this| this.parse_expr_inner(min_bp))
+    }
+
+    /// Parse one complete expression, reporting trailing tokens as errors.
+    ///
+    /// Used where the caller owns an exact token range: a leftover token is a
+    /// defect in that range rather than a continuation of the expression.
+    pub(super) fn parse_complete(&mut self) -> Option<Expr> {
+        let expr = self.parse_expr(0);
+        if expr.is_some() {
+            self.report_trailing_tokens();
+        } else if !self.ts.has_errors() {
+            self.ts.push_error(self.ts.eof_span(), "invalid expression");
+        }
+        expr
+    }
+
+    /// Report every token left after a complete expression.
+    ///
+    /// A dangling `else` ends the report: the rest of its branch belongs to
+    /// the `else` already reported, and further token errors would bury it.
+    fn report_trailing_tokens(&mut self) {
+        for (kind, span) in self.ts.drain_unexpected_tokens() {
+            self.report_unexpected(kind, span);
+            if kind == SyntaxKind::K_ELSE {
+                break;
+            }
+        }
+    }
+
+    /// Report one token that followed a complete expression.
+    ///
+    /// A stray `else` is the dangling-else case rather than a generic token
+    /// error, because it means an `if` branch was not a term.
+    fn report_unexpected(&mut self, kind: SyntaxKind, span: Span) {
+        if kind == SyntaxKind::K_ELSE {
+            self.ts.push_error(span, DANGLING_ELSE_ERROR);
+        } else if let Some(message) = rejection_for(kind) {
+            self.ts.push_reserved_error(span, message);
+        } else {
+            self.ts
+                .push_error(span, format!("unexpected token: {kind:?}"));
+        }
+    }
+
+    /// End offset of the last token the parser consumed.
+    pub(in crate::parser::expression) const fn last_consumed_end(&self) -> usize {
+        self.ts.last_end()
     }
 
     fn parse_expr_inner(&mut self, min_bp: u8) -> Option<Expr> {
@@ -263,8 +328,9 @@ where
 
     /// Run `f` inside a nested delimiter, whose contents are not block items.
     ///
-    /// `;` sequences again and struct literals are allowed, so the two pieces
-    /// of block state are restored together at the delimiter.
+    /// A `;` there is a stray separator and is reported, and struct literals
+    /// are allowed, so the two pieces of block state are restored together at
+    /// the delimiter.
     pub(super) fn with_nested_delimiter_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         self.with_semicolon_scope(false, |this| this.with_struct_literals_suspended(f))
     }
@@ -279,9 +345,9 @@ where
     }
 
     fn with_semicolon_scope<R>(&mut self, terminates: bool, f: impl FnOnce(&mut Self) -> R) -> R {
-        let previous = std::mem::replace(&mut self.semicolon_terminates, terminates);
+        let previous = std::mem::replace(&mut self.in_block_item, terminates);
         let result = f(self);
-        self.semicolon_terminates = previous;
+        self.in_block_item = previous;
         result
     }
 

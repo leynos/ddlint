@@ -25,48 +25,56 @@ fn parse_ok(source: &str) -> crate::Parsed {
     parsed
 }
 
-/// A name-and-kind predicate for filtering model items.
-struct NamedKind<'a, K> {
-    name: &'a str,
-    kind: K,
+/// A model item that carries a name and a category.
+trait NamedItem {
+    /// Category compared by [`named_in`].
+    type Kind: PartialEq;
+
+    /// Item name as written in the source.
+    fn item_name(&self) -> &str;
+
+    /// Item category.
+    fn item_kind(&self) -> Self::Kind;
 }
 
-fn filter_named_by_kind<'a, T, K: PartialEq>(
-    items: &'a [T],
-    query: &NamedKind<'_, K>,
-    name_fn: impl Fn(&T) -> &str,
-    kind_fn: impl Fn(&T) -> K,
-) -> Vec<&'a T> {
+impl NamedItem for super::UseSite {
+    type Kind = UseKind;
+
+    fn item_name(&self) -> &str { self.name() }
+
+    fn item_kind(&self) -> Self::Kind { self.kind() }
+}
+
+impl NamedItem for super::Symbol {
+    type Kind = DeclarationKind;
+
+    fn item_name(&self) -> &str { self.name() }
+
+    fn item_kind(&self) -> Self::Kind { self.kind() }
+}
+
+/// Items whose name and kind match the query.
+fn named_in<'a, T: NamedItem>(items: &'a [T], name: &str, kind: &T::Kind) -> Vec<&'a T> {
     items
         .iter()
-        .filter(|item| name_fn(item) == query.name && kind_fn(item) == query.kind)
+        .filter(|item| item.item_name() == name && item.item_kind() == *kind)
         .collect()
 }
 
-fn uses_named<'a>(
+pub(super) fn uses_named<'a>(
     model: &'a super::SemanticModel,
     name: &str,
     kind: UseKind,
 ) -> Vec<&'a super::UseSite> {
-    filter_named_by_kind(
-        model.uses(),
-        &NamedKind { name, kind },
-        |u| u.name(),
-        super::model::UseSite::kind,
-    )
+    named_in(model.uses(), name, &kind)
 }
 
-fn symbols_named<'a>(
+pub(super) fn symbols_named<'a>(
     model: &'a super::SemanticModel,
     name: &str,
     kind: DeclarationKind,
 ) -> Vec<&'a super::Symbol> {
-    filter_named_by_kind(
-        model.symbols(),
-        &NamedKind { name, kind },
-        |s| s.name(),
-        super::model::Symbol::kind,
-    )
+    named_in(model.symbols(), name, &kind)
 }
 
 fn relation_symbol_id(model: &super::SemanticModel, name: &str) -> Option<crate::sema::SymbolId> {
@@ -81,7 +89,7 @@ fn parsed_case(#[default("")] source: &str) -> crate::Parsed { parse_ok(source) 
 
 #[allow_fixture_expansion_lints]
 #[fixture]
-fn semantic_model(#[default("")] source: &str) -> super::SemanticModel {
+pub(super) fn semantic_model(#[default("")] source: &str) -> super::SemanticModel {
     let parsed = parse_ok(source);
     build(&parsed)
 }
@@ -140,83 +148,6 @@ fn head_bindings_are_visible_from_rule_start(
 }
 
 #[rstest]
-fn relation_use_origins_distinguish_heads_from_reads(
-    #[with(concat!(
-        "Sink(x) :- ",
-        "Source(x), ",
-        "for (y in Items(x)) Check(y), ",
-        "for (z in Items(x) if Check(z)) Check(z)."
-    ))]
-    semantic_model: super::SemanticModel,
-) {
-    let sink_uses = uses_named(&semantic_model, "Sink", UseKind::Relation);
-    let source_uses = uses_named(&semantic_model, "Source", UseKind::Relation);
-    let items_uses = uses_named(&semantic_model, "Items", UseKind::Relation);
-    let check_uses = uses_named(&semantic_model, "Check", UseKind::Relation);
-
-    let sink_origins: Vec<_> = sink_uses.iter().map(|use_site| use_site.origin()).collect();
-    let source_origins: Vec<_> = source_uses
-        .iter()
-        .map(|use_site| use_site.origin())
-        .collect();
-    let items_origins: Vec<_> = items_uses
-        .iter()
-        .map(|use_site| use_site.origin())
-        .collect();
-    let check_origins: Vec<_> = check_uses
-        .iter()
-        .map(|use_site| use_site.origin())
-        .collect();
-
-    // `Sink` only appears in rule heads.
-    assert!(!sink_origins.is_empty(), "expected at least one `Sink` use");
-    assert!(
-        sink_origins
-            .iter()
-            .all(|origin| matches!(origin, UseOrigin::RelationHead)),
-        "expected all `Sink` uses to be rule heads, got: {sink_origins:?}",
-    );
-
-    // `Source` only appears as a body read.
-    assert!(
-        !source_origins.is_empty(),
-        "expected at least one `Source` use"
-    );
-    assert!(
-        source_origins
-            .iter()
-            .all(|origin| matches!(origin, UseOrigin::RelationBody)),
-        "expected all `Source` uses to be body reads, got: {source_origins:?}",
-    );
-
-    // `Items` only appears as the iterable of a `for`.
-    assert!(
-        !items_origins.is_empty(),
-        "expected at least one `Items` use"
-    );
-    assert!(
-        items_origins
-            .iter()
-            .all(|origin| matches!(origin, UseOrigin::ForIterable)),
-        "expected all `Items` uses to be `for` iterables, got: {items_origins:?}",
-    );
-
-    // `Check` appears both in the `for` body and in the `for` guard.
-    assert!(
-        check_origins
-            .iter()
-            .any(|origin| matches!(origin, UseOrigin::RelationBody)),
-        "expected at least one body use for `Check`, got: {check_origins:?}",
-    );
-    assert!(
-        check_origins
-            .iter()
-            .any(|origin| matches!(origin, UseOrigin::ForGuard)),
-        "expected at least one guard use for `Check`, got: {check_origins:?}",
-    );
-}
-
-#[rstest]
 fn assignment_binding_becomes_visible_after_its_literal(
     #[with("Output(x) :- Before(x), var x = Seed(x), After(x).")]
     semantic_model: super::SemanticModel,
@@ -252,67 +183,6 @@ fn wildcard_variable_uses_are_ignored(
             .iter()
             .all(|use_site| use_site.resolution() == Resolution::Ignored),
         "wildcard uses should be ignored",
-    );
-}
-
-#[rstest]
-fn for_loop_bindings_do_not_escape_loop_scope(
-    #[with("Output(x) :- Source(x), for (y in Items(x)) Inner(y), After(y).")]
-    semantic_model: super::SemanticModel,
-) {
-    let maybe_inner_use = uses_named(&semantic_model, "y", UseKind::Variable)
-        .into_iter()
-        .find(|use_site| use_site.source_order() == 1);
-    let inner_use = maybe_inner_use.expect("expected inner y use");
-    let maybe_after_use = uses_named(&semantic_model, "y", UseKind::Variable)
-        .into_iter()
-        .find(|use_site| use_site.source_order() == 2);
-    let after_use = maybe_after_use.expect("expected post-loop y use");
-
-    assert!(
-        semantic_model
-            .scopes()
-            .iter()
-            .any(|scope| scope.kind() == ScopeKind::ForLoop)
-    );
-    assert!(matches!(inner_use.resolution(), Resolution::Resolved(_)));
-    assert_eq!(after_use.resolution(), Resolution::Unresolved);
-}
-
-#[rstest]
-fn top_level_for_semantic_rules_participate_in_analysis(
-    #[with("for (x in Source(x)) Output(0).")] semantic_model: super::SemanticModel,
-) {
-    let output_uses = uses_named(&semantic_model, "Output", UseKind::Relation);
-    let source_uses = uses_named(&semantic_model, "Source", UseKind::Relation);
-    let x_uses = uses_named(&semantic_model, "x", UseKind::Variable);
-
-    assert!(
-        semantic_model
-            .scopes()
-            .iter()
-            .any(|scope| scope.kind() == ScopeKind::Rule),
-        "semantic rule should produce a rule scope",
-    );
-    assert!(
-        !output_uses.is_empty(),
-        "semantic rule head should record relation use",
-    );
-    assert_eq!(
-        output_uses.first().map(|use_site| use_site.origin()),
-        Some(UseOrigin::RelationHead)
-    );
-    assert_eq!(
-        source_uses
-            .first()
-            .map(|use_site| use_site.origin().is_relation_read()),
-        Some(true)
-    );
-    assert!(
-        x_uses
-            .iter()
-            .all(|use_site| matches!(use_site.resolution(), Resolution::Resolved(_))),
-        "top-level `for` bindings should participate in semantic resolution",
     );
 }
 
@@ -383,4 +253,5 @@ fn relation_read_helpers_ignore_head_only_and_unresolved_uses(
 }
 
 mod name_span;
+mod statements;
 mod unused_variable;

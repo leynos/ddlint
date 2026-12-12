@@ -20,18 +20,20 @@ fn parse_rule_statement_input(src: &str) -> (Option<()>, Vec<chumsky::error::Sim
     // The production statement parser stops at a rule separator, so the tests
     // add `end()` themselves: without it a parser that accepts only a prefix
     // would pass, hiding a scanner that never reaches the statement's tail.
-    let parser = rule_statement(ws).then_ignore(end());
+    let parser = rule_statement(ws, src).then_ignore(end());
     let stream = Stream::from_iter(0..src.len(), tokens.into_iter());
     parser.parse_recovery(stream)
 }
 
 #[rstest]
 #[case("if (cond) if (nested) Process(nested) else Skip() else Handle()")]
-#[case("for (a in A(a)) for (b in B(b)) ProcessPair(a, b)")]
-#[case("for (item in if cond { Items(item) } else { Others(item) }) Process(item)")]
-#[case("for (item in Items(item)) if (item > 10) Process(item)")]
-#[case("for (item in Items(item) if item.active) Process(item)")]
-#[case("if (outer) { for (item in Items(item)) if (should(item)) Process(item) } else { Skip() }")]
+#[case("for (a in A(a)) { for (b in B(b)) { ProcessPair(a, b) } }")]
+#[case("for (item in if cond { Items(item) } else { Others(item) }) { Process(item) }")]
+#[case("for (item in Items(item)) if (item > 10) { Process(item) }")]
+#[case("for (item in Items(item)) { Process(item) }")]
+#[case(
+    "if (outer) { for (item in Items(item)) if (should(item)) { Process(item) } } else { Skip() }"
+)]
 #[case("Call(x)")]
 #[case("foo = bar(baz)")]
 fn rule_statement_parses_control_flow(#[case] src: &str) {
@@ -47,8 +49,8 @@ fn rule_statement_parses_control_flow(#[case] src: &str) {
 #[rstest]
 #[case("R(x) :- Atom(x), var y = { 1 } + 2.", &["Atom(x)", "var y = { 1 } + 2"])]
 #[case("R(x) :- Atom(x), var y = if ready { 1 } else { 2 }.", &["Atom(x)", "var y = if ready { 1 } else { 2 }"])]
-#[case("R(x) :- Atom(x), var y = if x > 1 { x } else { 0 }.", &["Atom(x)", "var y = if x > 1 { x } else { 0 }"])]
-#[case("R(x) :- Atom(x), y = if ready(x) { Accept(x) } else { Skip() }.", &["Atom(x)", "y = if ready(x) { Accept(x) } else { Skip() }"])]
+#[case("R(x) :- Atom(x), var y = if (x > 1) { x } else { 0 }.", &["Atom(x)", "var y = if (x > 1) { x } else { 0 }"])]
+#[case("R(x) :- Atom(x), y = if (ready(x)) { Accept(x) } else { Skip() }.", &["Atom(x)", "y = if (ready(x)) { Accept(x) } else { Skip() }"])]
 #[case("R(x) :- Atom(x), var y = for (i in Items(i)) i.", &["Atom(x)", "var y = for (i in Items(i)) i"])]
 #[case(
     "R(x) :- Atom(x), var y = { 1 } + 2, Other(y).",
@@ -60,14 +62,16 @@ fn rule_statement_parses_control_flow(#[case] src: &str) {
 )]
 #[case("R(x) :- Atom(x), var f = |v| return v.", &["Atom(x)", "var f = |v| return v"])]
 #[case(
-    "R(x) :- Atom(x), var f = |v| if v { return v } else { 0 }.",
-    &["Atom(x)", "var f = |v| if v { return v } else { 0 }"]
+    "R(x) :- Atom(x), var f = |v| if (v) { return v } else { 0 }.",
+    &["Atom(x)", "var f = |v| if (v) { return v } else { 0 }"]
 )]
 #[case("R(x) :- { x }, Other(x).", &["{ x }", "Other(x)"])]
 #[case("R(x) :- { x } + 2, Other(x).", &["{ x } + 2", "Other(x)"])]
 fn assignment_with_block_rhs_scans_one_rule(#[case] src: &str, #[case] expected_terms: &[&str]) {
     let tokens = tokenize(src);
-    let (rule_spans, expr_spans, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, expr_spans, errors) =
+        (collected.spans, collected.expressions, collected.errors);
     assert_eq!(rule_spans.len(), 1, "expected one rule span for {src:?}");
     assert!(
         errors.is_empty(),
@@ -103,7 +107,8 @@ fn assignment_with_block_rhs_scans_one_rule(#[case] src: &str, #[case] expected_
 fn block_return_in_rule_body_is_reported() {
     let src = "R(x) :- Atom(x), y = { return x; x }.";
     let tokens = tokenize(src);
-    let (rule_spans, _expr_spans, errors) = collect_rule_spans(&tokens, src, &[]);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let (rule_spans, errors) = (collected.spans, collected.errors);
 
     assert_eq!(
         rule_spans.len(),
@@ -137,4 +142,57 @@ fn rule_statement_reports_errors(#[case] src: &str) {
             "expected errors for {src}, but parser reported none",
         );
     }
+}
+
+/// A terminator dot after a body term ends the rule.
+///
+/// The atom grammar consumes a scoped name such as `y.f` as one term. Without
+/// the access-dot check it also consumes a rule terminator and the following
+/// head (`x.` newline `C(y)`), merging two declarations into one rule span.
+#[test]
+fn a_terminator_dot_after_a_body_term_ends_the_rule() {
+    let src = "A(x) :- B(x), x.\nC(y) :- D(y).";
+    let tokens = tokenize(src);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    let texts: Vec<&str> = collected
+        .spans
+        .iter()
+        .filter_map(|span| src.get(span.clone()))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        texts,
+        ["A(x) :- B(x), x.", "C(y) :- D(y)."],
+        "each rule must keep its own span"
+    );
+    assert!(
+        collected.errors.is_empty(),
+        "unexpected errors: {:?}",
+        collected.errors
+    );
+}
+
+/// An access dot still keeps a scoped body term whole.
+#[rstest]
+#[case("R(x) :- S(xs), y.f.", "y.f")]
+#[case("R(x) :- S(xs), y. f.", "y. f")]
+fn an_access_dot_keeps_a_scoped_body_term_whole(#[case] src: &str, #[case] term: &str) {
+    let tokens = tokenize(src);
+    let collected = collect_rule_spans(&tokens, src, &[], &[]);
+    assert_eq!(collected.spans.len(), 1, "expected one rule for {src:?}");
+    assert!(
+        collected.errors.is_empty(),
+        "unexpected errors for {src:?}: {:?}",
+        collected.errors
+    );
+    let terms: Vec<&str> = collected
+        .expressions
+        .iter()
+        .filter_map(|span| src.get(span.clone()))
+        .map(str::trim)
+        .collect();
+    assert!(
+        terms.contains(&term),
+        "expected {term:?} in {terms:?} for {src:?}"
+    );
 }
