@@ -78,14 +78,8 @@ fn span_builder_failure_reports_diagnostic_after_existing_errors() {
     let observer = RecordingObserver::default();
     let input = SpanBuildInput {
         scanned: NonRuleScanResults {
-            attributes: Vec::new(),
-            imports: Vec::new(),
-            typedefs: Vec::new(),
-            relations: vec![2..4, 1..3],
-            indexes: Vec::new(),
-            functions: Vec::new(),
-            transformers: Vec::new(),
-            applys: Vec::new(),
+            builder: ParsedSpans::builder().relations(vec![2..4, 1..3]),
+            exclusions: Vec::new(),
             errors: vec![chumsky::error::Simple::custom(0..1, "scanner failure")],
         },
         rule_spans: Vec::new(),

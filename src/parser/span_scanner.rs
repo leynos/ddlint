@@ -7,19 +7,11 @@
 
 use super::{
     ParsedSpans,
+    cst_builder::ParsedSpansBuilder,
     diagnostics::DiagnosticCategory,
     observability::{ParseObserver, complete_attempt},
-    span_scanners::{
-        collect_apply_spans,
-        collect_attribute_spans,
-        collect_function_spans,
-        collect_import_spans,
-        collect_index_spans,
-        collect_relation_spans,
-        collect_rule_spans,
-        collect_transformer_spans,
-        collect_typedef_spans,
-    },
+    span_categories::SPAN_CATEGORIES,
+    span_scanners::collect_rule_spans,
 };
 use crate::{Span, SyntaxKind};
 
@@ -29,8 +21,8 @@ pub(super) fn parse_tokens(
     src: &str,
     observer: &dyn ParseObserver,
 ) -> (ParsedSpans, Vec<chumsky::error::Simple<SyntaxKind>>) {
-    let scanned = scan_non_rule_spans(tokens, src, observer);
-    let excluded_spans = scanned.merged_for_rule_scanning();
+    let mut scanned = scan_non_rule_spans(tokens, src, observer);
+    let excluded_spans = merge_spans(std::mem::take(&mut scanned.exclusions));
     let (rule_spans, expr_spans, rule_errors) = observe_rule_scan(observer, || {
         collect_rule_spans(tokens, src, &excluded_spans)
     });
@@ -55,14 +47,8 @@ type ScanErrors = Vec<chumsky::error::Simple<SyntaxKind>>;
 /// This carrier keeps scan results and their errors together until rule
 /// scanning and span construction finish; it must not be retained across calls.
 struct NonRuleScanResults {
-    attributes: Vec<Span>,
-    imports: Vec<Span>,
-    typedefs: Vec<Span>,
-    relations: Vec<Span>,
-    indexes: Vec<Span>,
-    functions: Vec<Span>,
-    transformers: Vec<Span>,
-    applys: Vec<Span>,
+    builder: ParsedSpansBuilder,
+    exclusions: Vec<Span>,
     errors: ScanErrors,
 }
 
@@ -77,86 +63,28 @@ struct SpanBuildInput {
     errors: ScanErrors,
 }
 
-impl NonRuleScanResults {
-    fn merged_for_rule_scanning(&self) -> Vec<Span> {
-        let span_capacity = self.attributes.len()
-            + self.imports.len()
-            + self.typedefs.len()
-            + self.relations.len()
-            + self.indexes.len()
-            + self.functions.len()
-            + self.transformers.len()
-            + self.applys.len();
-
-        let mut spans = Vec::with_capacity(span_capacity);
-        spans.extend(self.attributes.iter().cloned());
-        spans.extend(self.imports.iter().cloned());
-        spans.extend(self.typedefs.iter().cloned());
-        spans.extend(self.relations.iter().cloned());
-        spans.extend(self.indexes.iter().cloned());
-        spans.extend(self.functions.iter().cloned());
-        spans.extend(self.transformers.iter().cloned());
-        spans.extend(self.applys.iter().cloned());
-        merge_spans(spans)
-    }
-}
-
 fn scan_non_rule_spans(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     observer: &dyn ParseObserver,
 ) -> NonRuleScanResults {
-    let (attribute_spans, attribute_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Attribute, || {
-            collect_attribute_spans(tokens, src)
-        });
-    let (import_spans, import_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Import, || {
-            collect_import_spans(tokens, src)
-        });
-    let (typedef_spans, typedef_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Typedef, || {
-            collect_typedef_spans(tokens, src)
-        });
-    let (relation_spans, relation_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Relation, || {
-            collect_relation_spans(tokens, src)
-        });
-    let (index_spans, index_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Index, || {
-            collect_index_spans(tokens, src)
-        });
-    let (function_spans, function_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Function, || {
-            collect_function_spans(tokens, src)
-        });
-    let (transformer_spans, transformer_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Transformer, || {
-            collect_transformer_spans(tokens, src)
-        });
-    let (apply_spans, apply_errors) =
-        observe_span_scan(observer, DiagnosticCategory::Apply, || {
-            collect_apply_spans(tokens, src)
-        });
-
-    let mut errors = attribute_errors;
-    errors.extend(import_errors);
-    errors.extend(typedef_errors);
-    errors.extend(relation_errors);
-    errors.extend(index_errors);
-    errors.extend(function_errors);
-    errors.extend(transformer_errors);
-    errors.extend(apply_errors);
+    let mut builder = ParsedSpans::builder();
+    let mut exclusions = Vec::new();
+    let mut errors = Vec::new();
+    for scanner in SPAN_CATEGORIES
+        .iter()
+        .filter_map(|category| category.scanner.as_ref())
+    {
+        let (spans, diagnostics) =
+            observe_span_scan(observer, scanner.diagnostic, || (scanner.scan)(tokens, src));
+        exclusions.extend(spans.iter().cloned());
+        errors.extend(diagnostics);
+        builder = (scanner.set)(builder, spans);
+    }
 
     NonRuleScanResults {
-        attributes: attribute_spans,
-        imports: import_spans,
-        typedefs: typedef_spans,
-        relations: relation_spans,
-        indexes: index_spans,
-        functions: function_spans,
-        transformers: transformer_spans,
-        applys: apply_spans,
+        builder,
+        exclusions,
         errors,
     }
 }
@@ -169,15 +97,9 @@ fn build_parsed_spans(
     all_errors.extend(input.errors);
 
     observer.parse_attempt_started(DiagnosticCategory::SpanBuilder);
-    let span_result = ParsedSpans::builder()
-        .attributes(input.scanned.attributes)
-        .imports(input.scanned.imports)
-        .typedefs(input.scanned.typedefs)
-        .relations(input.scanned.relations)
-        .indexes(input.scanned.indexes)
-        .functions(input.scanned.functions)
-        .transformers(input.scanned.transformers)
-        .applys(input.scanned.applys)
+    let span_result = input
+        .scanned
+        .builder
         .rules(input.rule_spans)
         .expressions(input.expr_spans)
         .build();

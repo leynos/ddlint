@@ -5,23 +5,9 @@ use rowan::{GreenNode, GreenNodeBuilder, Language};
 use smallvec::SmallVec;
 
 use super::spans::ParsedSpans;
-use crate::{DdlogLanguage, Span, SyntaxKind};
+use crate::{DdlogLanguage, Span, SyntaxKind, parser::span_categories::SPAN_CATEGORIES};
 
-type SpanSliceGetter = fn(&ParsedSpans) -> &[Span];
-
-const SPAN_CURSOR_KINDS: &[(SpanSliceGetter, SyntaxKind)] = &[
-    (ParsedSpans::attributes, SyntaxKind::N_ATTRIBUTE),
-    (ParsedSpans::imports, SyntaxKind::N_IMPORT_STMT),
-    (ParsedSpans::typedefs, SyntaxKind::N_TYPE_DEF),
-    (ParsedSpans::relations, SyntaxKind::N_RELATION_DECL),
-    (ParsedSpans::indexes, SyntaxKind::N_INDEX),
-    (ParsedSpans::functions, SyntaxKind::N_FUNCTION),
-    (ParsedSpans::transformers, SyntaxKind::N_TRANSFORMER),
-    (ParsedSpans::applys, SyntaxKind::N_APPLY),
-    (ParsedSpans::rules, SyntaxKind::N_RULE),
-    (ParsedSpans::expressions, SyntaxKind::N_EXPR_NODE),
-];
-const SPAN_CURSOR_INLINE: usize = SPAN_CURSOR_KINDS.len();
+const SPAN_CURSOR_INLINE: usize = SPAN_CATEGORIES.len();
 
 struct SpanCursor<'a> {
     iter: std::iter::Peekable<std::slice::Iter<'a, Span>>,
@@ -62,9 +48,9 @@ struct SpanCursors<'a> {
 
 impl<'a> SpanCursors<'a> {
     fn new(spans: &'a ParsedSpans) -> Self {
-        let mut cursors = SmallVec::with_capacity(SPAN_CURSOR_KINDS.len());
-        for (getter, kind) in SPAN_CURSOR_KINDS {
-            cursors.push(SpanCursor::new((*getter)(spans), *kind));
+        let mut cursors = SmallVec::with_capacity(SPAN_CATEGORIES.len());
+        for category in SPAN_CATEGORIES {
+            cursors.push(SpanCursor::new((category.get)(spans), category.kind));
         }
         Self { cursors }
     }
