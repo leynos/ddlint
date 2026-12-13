@@ -6,10 +6,6 @@ use rstest::rstest;
 mod support;
 use support::run_unused_variable_rule;
 
-fn run_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
-    run_unused_variable_rule(source)
-}
-
 #[rstest]
 #[case(
     "Output(head_x) :- Source(_).",
@@ -49,7 +45,7 @@ fn unused_variable_rule_matches_expected_messages(
     #[case] source: &str,
     #[case] expected_messages: Vec<&str>,
 ) {
-    let diagnostics = run_rule(source);
+    let diagnostics = run_unused_variable_rule(source);
     let actual_messages: Vec<_> = diagnostics
         .iter()
         .map(ddlint::linter::LintDiagnostic::message)
@@ -66,7 +62,7 @@ fn unused_variable_rule_matches_expected_messages(
 
 #[rstest]
 fn unused_variable_rule_reports_multiple_diagnostics_in_symbol_order() {
-    let diagnostics = run_rule(
+    let diagnostics = run_unused_variable_rule(
         "Output(head_x) :- Source(0), var assigned_x = Seed(0), for (item_y in Items(0)) Inner(0).",
     );
     let actual_messages: Vec<_> = diagnostics
