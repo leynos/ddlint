@@ -476,3 +476,9 @@ token names or their human-readable equivalents.
 - Rule-body classification helpers: `src/parser/ast/rule/classification.rs`
 - Shared parse utilities: `src/parser/ast/parse_utils/*.rs`
 - Test assertion helpers: `src/test_util/assertions.rs`
+
+Expression and pattern parsing use `ParseTokenStream` to share cursor
+lookahead, source slicing, and diagnostic accumulation. Pattern callers supply
+the diagnostic text when a particular delimiter is expected. Declaration
+scanners retain the indexed `TokenStream`, which handles trivia, bounded token
+slices, and recovery movement across declarations.

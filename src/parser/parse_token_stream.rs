@@ -1,4 +1,4 @@
-//! Minimal token stream with error tracking for the Pratt parser.
+//! Shared token cursor and diagnostics for expression and pattern parsing.
 //!
 //! Provides lookahead, expectation, and span slicing helpers over an iterator
 //! of lexical tokens.
@@ -9,7 +9,7 @@ use chumsky::error::Simple;
 
 use crate::{Span, SyntaxKind, parser::reserved_tokens::reserved_token_error};
 
-pub(super) struct TokenStream<'a, I>
+pub(super) struct ParseTokenStream<'a, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)>,
 {
@@ -18,7 +18,7 @@ where
     errors: Vec<Simple<SyntaxKind>>,
 }
 
-impl<'a, I> TokenStream<'a, I>
+impl<'a, I> ParseTokenStream<'a, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)>,
 {
@@ -50,13 +50,20 @@ where
         iter.nth(n).map(|(kind, _)| kind)
     }
 
-    pub(super) fn expect(&mut self, kind: SyntaxKind) -> bool {
+    pub(super) fn expect(&mut self, kind: SyntaxKind) -> bool { self.expect_token(kind, None) }
+
+    pub(super) fn expect_with_message(&mut self, kind: SyntaxKind, message: &'static str) -> bool {
+        self.expect_token(kind, Some(message))
+    }
+
+    fn expect_token(&mut self, kind: SyntaxKind, message: Option<&'static str>) -> bool {
         if self.peek_kind() == Some(kind) {
             self.next_tok();
             true
         } else {
             let span = self.peek_span().unwrap_or_else(|| self.eof_span());
-            self.push_error(span, format!("expected {kind:?}"));
+            let diagnostic = message.map_or_else(|| format!("expected {kind:?}"), str::to_owned);
+            self.push_error(span, diagnostic);
             false
         }
     }

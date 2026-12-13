@@ -23,7 +23,6 @@ mod pattern_collection;
 mod pratt;
 mod prefix;
 mod qualified;
-mod token_stream;
 
 pub use numeric::parse_numeric_literal;
 pub use pratt::parse_expression;
