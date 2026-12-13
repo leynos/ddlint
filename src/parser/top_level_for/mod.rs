@@ -11,6 +11,7 @@ use crate::{
     parser::{
         ast::{Expr, SemanticRule},
         expression::parse_expression,
+        scanner_tokens::{contains_newline, is_at_line_start},
         span_utils::{shift_errors, trim_byte_range},
         token_stream::TokenStream,
     },
@@ -240,45 +241,6 @@ fn try_parse_for_expression(
     }
 }
 
-fn is_at_line_start(
-    tokens: &[(SyntaxKind, Span)],
-    src: &str,
-    mut cursor: usize,
-    span_start: usize,
-) -> bool {
-    if cursor == 0 {
-        return true;
-    }
-
-    while cursor > 0 {
-        cursor -= 1;
-        let Some((kind, prev_span)) = tokens.get(cursor) else {
-            break;
-        };
-        if matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT) {
-            if range_contains_newline(src, prev_span.clone()) {
-                return true;
-            }
-            continue;
-        }
-
-        if slice_contains_newline(src, prev_span.end, span_start) {
-            return true;
-        }
-        return *kind == SyntaxKind::T_DOT;
-    }
-
-    true
-}
-
-fn range_contains_newline(src: &str, range: std::ops::Range<usize>) -> bool {
-    src.get(range).is_some_and(|text| text.contains('\n'))
-}
-
-fn slice_contains_newline(src: &str, start: usize, end: usize) -> bool {
-    range_contains_newline(src, start..end)
-}
-
 fn token_index_by_start(tokens: &[(SyntaxKind, Span)], start: usize) -> Option<usize> {
     tokens
         .binary_search_by_key(&start, |(_, span)| span.start)
@@ -321,7 +283,7 @@ pub(crate) fn is_top_level_for_statement_terminator_dot(
         return true;
     };
 
-    if slice_contains_newline(src, dot_span.end, next_span.start) {
+    if contains_newline(src, dot_span.end..next_span.start) {
         return true;
     }
 
@@ -344,7 +306,7 @@ fn line_end(tokens: &[(SyntaxKind, Span)], src: &str, start: usize) -> usize {
     let mut end = tokens.get(start).map_or(src.len(), |t| t.1.end);
     for (_, span) in tokens.iter().skip(start) {
         end = span.end;
-        if range_contains_newline(src, span.clone()) {
+        if contains_newline(src, span.clone()) {
             break;
         }
     }

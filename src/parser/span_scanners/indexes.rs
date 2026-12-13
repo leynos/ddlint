@@ -9,16 +9,20 @@ use support::{
     adjust_type_depths,
     consume_kind,
     consume_kind_or_invalid,
-    current_span,
     expected_closing_for,
     expected_eof,
-    is_trivia,
-    skip_trivia,
     update_delimiter_stack,
 };
 
 use super::{indexes_support as support, utils::State};
-use crate::{Span, SyntaxKind, parser::lexer_helpers::token_display};
+use crate::{
+    Span,
+    SyntaxKind,
+    parser::{
+        lexer_helpers::token_display,
+        scanner_tokens::{current_span, is_trivia, matches_token, skip_trivia},
+    },
+};
 
 pub(crate) const MISSING_INDEX_FIELD_LIST: &str =
     "index declarations require a typed field list `(name: Type, ...)` before `on`";
@@ -106,7 +110,7 @@ fn parse_index_fields(
     *cursor += 1;
     skip_trivia(tokens, cursor);
 
-    if matches!(tokens.get(*cursor), Some((SyntaxKind::T_RPAREN, _))) {
+    if matches_token(tokens, *cursor, SyntaxKind::T_RPAREN) {
         return Err(Box::new(Simple::custom(
             current_span(tokens, src, *cursor),
             INVALID_INDEX_FIELD_LIST,
@@ -116,7 +120,7 @@ fn parse_index_fields(
     loop {
         consume_kind_or_invalid(tokens, src, cursor, SyntaxKind::T_IDENT)?;
         skip_trivia(tokens, cursor);
-        if !matches!(tokens.get(*cursor), Some((SyntaxKind::T_COLON, _))) {
+        if !matches_token(tokens, *cursor, SyntaxKind::T_COLON) {
             return Err(Box::new(Simple::custom(
                 current_span(tokens, src, *cursor),
                 INVALID_INDEX_FIELD_LIST,
@@ -131,7 +135,7 @@ fn parse_index_fields(
             Some((SyntaxKind::T_COMMA, _)) => {
                 *cursor += 1;
                 skip_trivia(tokens, cursor);
-                if matches!(tokens.get(*cursor), Some((SyntaxKind::T_RPAREN, _))) {
+                if matches_token(tokens, *cursor, SyntaxKind::T_RPAREN) {
                     return Err(Box::new(Simple::custom(
                         current_span(tokens, src, *cursor),
                         INVALID_INDEX_FIELD_LIST,
@@ -186,7 +190,7 @@ fn parse_index_target(
     src: &str,
     cursor: &mut usize,
 ) -> ScanResult<usize> {
-    if matches!(tokens.get(*cursor), Some((SyntaxKind::T_AMP, _))) {
+    if matches_token(tokens, *cursor, SyntaxKind::T_AMP) {
         *cursor += 1;
         skip_trivia(tokens, cursor);
     }
@@ -198,7 +202,7 @@ fn parse_index_target(
     end = consume_apostrophe(tokens, cursor, end);
     end = consume_target_arguments(tokens, src, cursor, end)?;
 
-    if matches!(tokens.get(*cursor), Some((SyntaxKind::T_MINUS, _))) {
+    if matches_token(tokens, *cursor, SyntaxKind::T_MINUS) {
         end = parse_delay_suffix(tokens, src, cursor)?;
     }
 

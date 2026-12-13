@@ -476,3 +476,7 @@ token names or their human-readable equivalents.
 - Rule-body classification helpers: `src/parser/ast/rule/classification.rs`
 - Shared parse utilities: `src/parser/ast/parse_utils/*.rs`
 - Test assertion helpers: `src/test_util/assertions.rs`
+
+Token-slice scanners share primitive trivia, token matching, and logical-line
+queries in `src/parser/scanner_tokens.rs`. Scanners decide which trivia they
+can consume and choose how to recover from malformed declarations.
