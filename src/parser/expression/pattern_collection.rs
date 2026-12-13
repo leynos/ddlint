@@ -1,6 +1,6 @@
 //! Shared pattern-collection utilities for control-flow parsing.
 //!
-//! Provides delimiter depth tracking, configuration structs, and helpers used
+//! Provides delimiter depth tracking and typed collection decisions used
 //! by `match` arm and `for` header parsing. The routines here coordinate with
 //! the delimiter-handling helpers to keep module responsibilities focused.
 
@@ -138,42 +138,37 @@ impl PatternContext {
     pub(super) const fn unexpected_end_msg(&self) -> &'static str { self.site.unexpected_end_msg() }
 }
 
-/// Encapsulates the collection strategy for pattern parsing.
-struct PatternCollectionStrategy<Terminator, PreCheck, Finalise> {
-    should_terminate: Terminator,
-    pre_check: PreCheck,
-    consume_terminator: bool,
-    finalise: Finalise,
+/// Which action to take at the pattern cursor.
+enum CollectionStep {
+    CollectToken,
+    Finish,
+    MissingTerminator,
+    EndOfInput,
 }
 
-impl<Terminator, PreCheck, Finalise> PatternCollectionStrategy<Terminator, PreCheck, Finalise> {
-    const fn new(
-        should_terminate: Terminator,
-        pre_check: PreCheck,
-        consume_terminator: bool,
-        finalise: Finalise,
-    ) -> Self {
-        Self {
-            should_terminate,
-            pre_check,
-            consume_terminator,
-            finalise,
+impl PatternContext {
+    const fn next_step(&self, next: Option<SyntaxKind>, state: &DelimiterState) -> CollectionStep {
+        let Some(kind) = next else {
+            return CollectionStep::EndOfInput;
+        };
+        if !state.is_at_top_level() {
+            return CollectionStep::CollectToken;
+        }
+        match (self.site, kind) {
+            (PatternSite::MatchArm, SyntaxKind::T_ARROW)
+            | (PatternSite::ForLoop, SyntaxKind::K_IN) => CollectionStep::Finish,
+            (PatternSite::MatchArm, SyntaxKind::T_RBRACE | SyntaxKind::T_COMMA) => {
+                CollectionStep::MissingTerminator
+            }
+            _ => CollectionStep::CollectToken,
         }
     }
-}
 
-/// Complete configuration for pattern collection including strategy and context.
-struct PatternCollectionConfig<Terminator, PreCheck, Finalise> {
-    strategy: PatternCollectionStrategy<Terminator, PreCheck, Finalise>,
-    context: PatternContext,
-}
-
-impl<Terminator, PreCheck, Finalise> PatternCollectionConfig<Terminator, PreCheck, Finalise> {
-    const fn new(
-        strategy: PatternCollectionStrategy<Terminator, PreCheck, Finalise>,
-        context: PatternContext,
-    ) -> Self {
-        Self { strategy, context }
+    const fn missing_pattern_msg(&self) -> &'static str {
+        match self.site {
+            PatternSite::MatchArm => "expected pattern before '->' in match arm",
+            PatternSite::ForLoop => "expected binding before 'in' in for-loop header",
+        }
     }
 }
 
@@ -187,63 +182,16 @@ impl DelimiterToken {
     pub(super) const fn new(kind: SyntaxKind, span: Span) -> Self { Self { kind, span } }
 }
 
-/// Encapsulates termination handling for pattern collection.
-pub(super) struct TerminationHandler<Finalise> {
-    pub(super) kind: SyntaxKind,
-    pub(super) consume_terminator: bool,
-    pub(super) finalise: Finalise,
-}
-
-impl<Finalise> TerminationHandler<Finalise> {
-    pub(super) const fn new(
-        kind: SyntaxKind,
-        consume_terminator: bool,
-        finalise: Finalise,
-    ) -> Self {
-        Self {
-            kind,
-            consume_terminator,
-            finalise,
-        }
-    }
-}
-
 impl<I> Pratt<'_, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
     pub(super) fn collect_match_pattern(&mut self) -> Option<(Pattern, Span)> {
-        let (tokens, span) = self.collect_pattern_until(PatternCollectionConfig::new(
-            PatternCollectionStrategy::new(
-                Self::should_terminate_at_arrow,
-                Self::check_for_invalid_pattern_terminator,
-                false,
-                |this: &mut Self, state: DelimiterState, arrow_span: Span| {
-                    this.validate_match_pattern_span(state.start, state.end, arrow_span)
-                },
-            ),
-            PatternContext::for_match_pattern(),
-        ))?;
-
-        self.parse_collected_pattern_tokens(tokens, span)
+        self.collect_pattern(&PatternContext::for_match_pattern())
     }
 
     pub(super) fn collect_for_pattern(&mut self) -> Option<(Pattern, Span)> {
-        let (tokens, span) = self.collect_pattern_until(PatternCollectionConfig::new(
-            PatternCollectionStrategy::new(
-                |_this: &Self, kind, state: &DelimiterState| {
-                    kind == SyntaxKind::K_IN && state.is_at_top_level()
-                },
-                |_this: &mut Self, _kind: SyntaxKind, _state: &DelimiterState| Some(()),
-                true,
-                |this: &mut Self, state: DelimiterState, in_span: Span| {
-                    this.validate_for_pattern_span(state.start, state.end, in_span)
-                },
-            ),
-            PatternContext::for_for_loop_pattern(),
-        ))?;
-
-        self.parse_collected_pattern_tokens(tokens, span)
+        self.collect_pattern(&PatternContext::for_for_loop_pattern())
     }
 
     fn parse_collected_pattern_tokens(
@@ -263,96 +211,89 @@ where
         }
     }
 
-    pub(super) fn validate_match_pattern_span(
-        &mut self,
-        start: Option<usize>,
-        end: Option<usize>,
-        arrow_span: Span,
-    ) -> Option<Span> {
-        let Some(s) = start else {
-            self.ts.push_error(
-                arrow_span.clone(),
-                "expected pattern before '->' in match arm",
-            );
-            return None;
-        };
-        let Some(e) = end else {
-            self.ts.push_error(
-                arrow_span.clone(),
-                "expected pattern before '->' in match arm",
-            );
-            return None;
-        };
-
-        Some(s..e)
-    }
-
-    pub(super) fn validate_for_pattern_span(
-        &mut self,
-        start: Option<usize>,
-        end: Option<usize>,
-        in_span: Span,
-    ) -> Option<Span> {
-        let (Some(s), Some(e)) = (start, end) else {
-            self.ts.push_error(
-                in_span.clone(),
-                "expected binding before 'in' in for-loop header",
-            );
-            return None;
-        };
-
-        Some(s..e)
-    }
-
-    fn collect_pattern_until<Terminator, PreCheck, Finalise>(
-        &mut self,
-        config: PatternCollectionConfig<Terminator, PreCheck, Finalise>,
-    ) -> Option<(Vec<(SyntaxKind, Span)>, Span)>
-    where
-        Terminator: FnMut(&Self, SyntaxKind, &DelimiterState) -> bool,
-        PreCheck: FnMut(&mut Self, SyntaxKind, &DelimiterState) -> Option<()>,
-        Finalise: FnOnce(&mut Self, DelimiterState, Span) -> Option<Span>,
-    {
-        let PatternCollectionConfig { strategy, context } = config;
-        let PatternCollectionStrategy {
-            mut should_terminate,
-            mut pre_check,
-            consume_terminator,
-            finalise: finalise_terminator,
-        } = strategy;
+    fn collect_pattern(&mut self, context: &PatternContext) -> Option<(Pattern, Span)> {
         let mut state = DelimiterState::new();
-        let mut last_span: Option<Span> = None;
         let mut collected: Vec<(SyntaxKind, Span)> = Vec::new();
-
-        let terminator_kind = loop {
-            let Some(kind) = self.ts.peek_kind() else {
-                let _ = self.handle_eof_in_pattern_collection(&state, last_span.as_ref(), &context);
-                return None;
-            };
-
-            if should_terminate(&*self, kind, &state) {
-                break kind;
+        loop {
+            let last_span = collected.last().map(|(_, span)| span);
+            match context.next_step(self.ts.peek_kind(), &state) {
+                CollectionStep::CollectToken => {
+                    collected.push(self.collect_pattern_token(&mut state, context)?);
+                }
+                CollectionStep::Finish => {
+                    let span = self.finish_pattern(context, &state, last_span)?;
+                    return self.parse_collected_pattern_tokens(collected, span);
+                }
+                CollectionStep::MissingTerminator => {
+                    let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
+                    self.ts.push_error(span, context.missing_terminator_msg());
+                    return None;
+                }
+                CollectionStep::EndOfInput => {
+                    self.report_pattern_eof(context, &state, last_span);
+                    return None;
+                }
             }
+        }
+    }
 
-            pre_check(self, kind, &state)?;
-
-            let Some((token_kind, span)) = self.ts.next_tok() else {
-                self.ts
-                    .push_error(self.ts.eof_span(), context.unexpected_end_msg().to_owned());
-                return None;
-            };
-            last_span = Some(span.clone());
-            collected.push((token_kind, span.clone()));
-
-            let token = DelimiterToken::new(token_kind, span);
-            self.process_delimiter_token(&token, &mut state, &context)?;
+    fn collect_pattern_token(
+        &mut self,
+        state: &mut DelimiterState,
+        context: &PatternContext,
+    ) -> Option<(SyntaxKind, Span)> {
+        let Some((kind, span)) = self.ts.next_tok() else {
+            self.ts
+                .push_error(self.ts.eof_span(), context.unexpected_end_msg());
+            return None;
         };
+        let token = DelimiterToken::new(kind, span);
+        self.process_delimiter_token(&token, state, context)?;
+        Some((token.kind, token.span))
+    }
 
-        let span = self.handle_pattern_termination(
-            TerminationHandler::new(terminator_kind, consume_terminator, finalise_terminator),
-            state,
-            last_span.as_ref(),
-        )?;
-        Some((collected, span))
+    fn finish_pattern(
+        &mut self,
+        context: &PatternContext,
+        state: &DelimiterState,
+        last_span: Option<&Span>,
+    ) -> Option<Span> {
+        if !self.validate_delimiter_balance(
+            (state.paren_depth, state.brace_depth, state.bracket_depth),
+            last_span,
+        ) {
+            return None;
+        }
+
+        let terminator_span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
+        // The for header continues with its iterable. The match-arm parser
+        // still owns consumption of its arrow.
+        if matches!(context.site, PatternSite::ForLoop) {
+            self.ts.next_tok();
+        }
+        let Some((start, end)) = state.start.zip(state.end) else {
+            self.ts
+                .push_error(terminator_span, context.missing_pattern_msg());
+            return None;
+        };
+        Some(start..end)
+    }
+
+    fn report_pattern_eof(
+        &mut self,
+        context: &PatternContext,
+        state: &DelimiterState,
+        last_span: Option<&Span>,
+    ) {
+        if context.validate_on_eof()
+            && !self.validate_delimiter_balance(
+                (state.paren_depth, state.brace_depth, state.bracket_depth),
+                last_span,
+            )
+        {
+            return;
+        }
+        self.ts
+            .push_error(self.ts.eof_span(), context.missing_terminator_msg());
     }
 }
