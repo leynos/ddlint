@@ -1,6 +1,6 @@
 //! Tests for assignment splitting in rule bodies.
 
-use crate::parser::ast::rule::split_assignment;
+use crate::parser::assignment::split_assignment;
 
 #[test]
 fn split_assignment_ignores_equals_in_parens() {

@@ -5,23 +5,14 @@
 
 use chumsky::error::Simple;
 
-use super::{
-    AggregationSource,
-    AssignmentParts,
-    RuleAggregation,
-    RuleAssignment,
-    RuleBodyTerm,
-    RuleForLoop,
-    split_assignment,
-};
+use super::{AggregationSource, RuleAggregation, RuleBodyTerm, RuleForLoop};
 use crate::{
     Span,
     SyntaxKind,
     parser::{
+        assignment::parse_rule_assignment,
         ast::{BinaryOp, Expr, Pattern},
         expression::parse_expression,
-        pattern::parse_pattern,
-        span_utils::shift_errors,
     },
 };
 
@@ -38,13 +29,12 @@ pub(super) fn parse_rule_body_term(
     first_aggregation_span: &mut Option<Span>,
     errors: &mut Vec<Simple<SyntaxKind>>,
 ) -> Option<RuleBodyTerm> {
-    if let Some(parts) = split_assignment(raw) {
-        match parse_assignment(&parts, &literal_span) {
-            Ok(term) => return term,
-            Err(mut errs) => {
-                errors.append(&mut errs);
-                return None;
-            }
+    match parse_rule_assignment(raw, &literal_span) {
+        Ok(Some(assignment)) => return Some(RuleBodyTerm::Assignment(assignment)),
+        Ok(None) => {}
+        Err(mut assignment_errors) => {
+            errors.append(&mut assignment_errors);
+            return None;
         }
     }
 
@@ -61,40 +51,6 @@ pub(super) fn parse_rule_body_term(
             errors.append(&mut errs);
             None
         }
-    }
-}
-
-fn parse_assignment(
-    parts: &AssignmentParts,
-    literal_span: &Span,
-) -> Result<Option<RuleBodyTerm>, Vec<Simple<SyntaxKind>>> {
-    if parts.pattern.trim().is_empty() {
-        return Err(vec![Simple::custom(
-            literal_span.clone(),
-            "expected pattern before '=' in rule literal",
-        )]);
-    }
-
-    if parts.value.trim().is_empty() {
-        return Err(vec![Simple::custom(
-            literal_span.clone(),
-            "expected expression after '=' in rule literal",
-        )]);
-    }
-
-    let pattern_base_offset = literal_span.start.saturating_add(parts.pattern_offset);
-    let pattern = match parse_pattern(&parts.pattern) {
-        Ok(pattern) => pattern,
-        Err(errs) => return Err(shift_errors(errs, pattern_base_offset)),
-    };
-
-    let value_base_offset = literal_span.start.saturating_add(parts.value_offset);
-    match parse_expression(&parts.value) {
-        Ok(expr) => Ok(Some(RuleBodyTerm::Assignment(RuleAssignment {
-            pattern,
-            value: expr,
-        }))),
-        Err(errs) => Err(shift_errors(errs, value_base_offset)),
     }
 }
 

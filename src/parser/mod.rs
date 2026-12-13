@@ -25,6 +25,7 @@ mod span_scanner;
 use span_scanner::{merge_spans, parse_tokens};
 mod cst_builder;
 use cst_builder::build_green_tree;
+mod assignment;
 mod delimiter;
 pub mod diagnostics;
 pub mod expression;

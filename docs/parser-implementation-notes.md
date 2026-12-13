@@ -476,3 +476,9 @@ token names or their human-readable equivalents.
 - Rule-body classification helpers: `src/parser/ast/rule/classification.rs`
 - Shared parse utilities: `src/parser/ast/parse_utils/*.rs`
 - Test assertion helpers: `src/test_util/assertions.rs`
+
+The rule expression span validator and the rule AST accessor share
+`parse_rule_assignment` from `src/parser/assignment.rs`. This helper parses one
+assignment's pattern and value, validates rule-body placement, and reports
+diagnostics in file coordinates. The scanner still owns statement boundaries
+and the AST wrapper owns the classification of non-assignment terms.
