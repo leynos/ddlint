@@ -476,3 +476,7 @@ token names or their human-readable equivalents.
 - Rule-body classification helpers: `src/parser/ast/rule/classification.rs`
 - Shared parse utilities: `src/parser/ast/parse_utils/*.rs`
 - Test assertion helpers: `src/test_util/assertions.rs`
+
+The rule scanner's collection loop owns token advancement and line recovery.
+After a rule span is known, `collect_rule_expression_spans` validates the head
+and collects the body literal spans without moving the scanner cursor.
