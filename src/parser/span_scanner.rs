@@ -177,7 +177,7 @@ fn build_parsed_spans(
         .indexes(input.scanned.indexes)
         .functions(input.scanned.functions)
         .transformers(input.scanned.transformers)
-        .applys(input.scanned.applys)
+        .applies(input.scanned.applys)
         .rules(input.rule_spans)
         .expressions(input.expr_spans)
         .build();

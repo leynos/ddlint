@@ -162,10 +162,15 @@ impl ParsedSpansBuilder {
 
     /// Set the `apply` statement spans.
     #[must_use]
-    pub fn applys(mut self, spans: Vec<Span>) -> Self {
+    pub fn applies(mut self, spans: Vec<Span>) -> Self {
         self.applys = spans;
         self
     }
+
+    /// Compatibility spelling for [`Self::applies`].
+    #[deprecated(since = "0.1.0", note = "use ParsedSpansBuilder::applies instead")]
+    #[must_use]
+    pub fn applys(self, spans: Vec<Span>) -> Self { self.applies(spans) }
 
     /// Set the rule spans.
     #[must_use]
@@ -271,7 +276,12 @@ impl ParsedSpans {
 
     /// Access `apply` statement spans.
     #[must_use]
-    pub fn applys(&self) -> &[Span] { &self.applys }
+    pub fn applies(&self) -> &[Span] { &self.applys }
+
+    /// Compatibility spelling for [`Self::applies`].
+    #[deprecated(since = "0.1.0", note = "use ParsedSpans::applies instead")]
+    #[must_use]
+    pub fn applys(&self) -> &[Span] { self.applies() }
 
     /// Access rule spans.
     #[must_use]

@@ -210,5 +210,5 @@ pub(super) fn parse_import(src: impl Into<SourceText>) -> Option<Import> {
 
 /// Parse a program containing a single apply statement and return it.
 pub(super) fn parse_apply(src: impl Into<SourceText>) -> Option<crate::parser::ast::Apply> {
-    parse_single_item(src, crate::parser::ast::Root::applys)
+    parse_single_item(src, crate::parser::ast::Root::applies)
 }

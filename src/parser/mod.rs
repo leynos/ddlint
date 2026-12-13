@@ -128,7 +128,7 @@ fn top_level_for_exclusions(spans: &ParsedSpans) -> Vec<Span> {
     exclusions.extend(spans.indexes().iter().cloned());
     exclusions.extend(spans.functions().iter().cloned());
     exclusions.extend(spans.transformers().iter().cloned());
-    exclusions.extend(spans.applys().iter().cloned());
+    exclusions.extend(spans.applies().iter().cloned());
     exclusions.extend(spans.rules().iter().cloned());
     merge_spans(exclusions)
 }

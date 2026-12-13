@@ -46,11 +46,11 @@ fn parses_apply_statements(
 #[case("apply t x -> (y)")]
 fn apply_errors(#[case] src: &str) {
     let parsed = parse_err(src);
-    assert!(parsed.root().applys().is_empty());
+    assert!(parsed.root().applies().is_empty());
 }
 
 #[rstest]
 fn apply_round_trip(apply_single: &str) {
     let parsed = parse_ok(apply_single);
-    assert_eq!(parsed.root().applys().len(), 1);
+    assert_eq!(parsed.root().applies().len(), 1);
 }

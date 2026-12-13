@@ -18,14 +18,49 @@ fn parses_apply_items_in_program() {
         "unexpected parse errors: {:?}",
         parsed.errors()
     );
-    let applys = parsed.root().applys();
-    assert_eq!(applys.len(), 1);
-    let Some(apply) = applys.first() else {
+    let applies = parsed.root().applies();
+    assert_eq!(
+        applies.len(),
+        1,
+        "the root should expose exactly one apply statement"
+    );
+    let Some(apply) = applies.first() else {
         panic!("apply missing");
     };
     assert_eq!(apply.transformer_name().as_deref(), Some("normalise"));
     assert_eq!(apply.inputs(), vec!["User".to_owned()]);
     assert_eq!(apply.outputs(), vec!["Normalised".to_owned()]);
+}
+
+#[test]
+#[expect(deprecated, reason = "exercise the API spellings retained for callers")]
+fn legacy_apply_accessors_match_canonical_accessors() {
+    let parsed = parse("apply normalise(User) -> (Normalised)");
+    let root = parsed.root();
+    assert_eq!(
+        root.applys().len(),
+        1,
+        "the legacy root accessor should expose the parsed statement"
+    );
+    assert_eq!(
+        root.applys().len(),
+        root.applies().len(),
+        "both root accessors should expose the same number of statements"
+    );
+
+    let legacy = ddlint::parser::ParsedSpans::builder()
+        .applys(vec![1..2, 4..5])
+        .build()
+        .expect("the legacy setter should accept ordered spans");
+    let canonical = ddlint::parser::ParsedSpans::builder()
+        .applies(vec![1..2, 4..5])
+        .build()
+        .expect("the canonical setter should accept ordered spans");
+    assert_eq!(
+        legacy.applys(),
+        canonical.applies(),
+        "both builder spellings should preserve the same span list"
+    );
 }
 
 #[rstest]

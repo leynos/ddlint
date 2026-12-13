@@ -103,7 +103,7 @@ mod tests {
         crate::test_util::assert_no_parse_errors(parsed.errors());
         let apply = parsed
             .root()
-            .applys()
+            .applies()
             .first()
             .cloned()
             .expect("apply missing");
