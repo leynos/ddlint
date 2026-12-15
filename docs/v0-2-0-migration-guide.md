@@ -56,7 +56,7 @@ if let Some(names) = names {
 After:
 
 <!-- tested-example: migration-example-01 -->
-```rust,no_run
+```rust
 use ddlint::parse;
 
 let parsed = parse("input relation User(id: u32) primary key (id)");
@@ -70,7 +70,7 @@ Callers that need owned names, such as a value stored in a struct, bind the
 `PrimaryKey` and map the borrowed names themselves:
 
 <!-- tested-example: migration-example-02 -->
-```rust,no_run
+```rust
 use ddlint::parse;
 
 let parsed = parse("input relation User(id: u32) primary key (id)");
@@ -93,7 +93,7 @@ Previously a caller had to search the source for each name. With a `PrimaryKey`
 in hand, every binder and the clause itself carry source-absolute spans:
 
 <!-- tested-example: migration-example-03 -->
-```rust,no_run
+```rust
 use ddlint::parse;
 
 let src = "input relation User(id: u32) primary key (id)";
@@ -116,7 +116,7 @@ A clause may carry an expression after the binder list, as in
 text, so no caller needs to re-scan for it.
 
 <!-- tested-example: migration-example-04 -->
-```rust,no_run
+```rust
 use ddlint::parse;
 
 let src = "input relation Book(row: BookRow) primary key (row) (row.author, row.title)";
@@ -137,7 +137,7 @@ source-absolute spans and never hides the binders, so a caller can report a
 malformed expression while still using the binder list:
 
 <!-- tested-example: migration-example-05 -->
-```rust,no_run
+```rust
 use ddlint::parse;
 
 let src = "input relation Book(row: BookRow) primary key (row) (row.author, row.title)";
@@ -234,7 +234,7 @@ fn body_expressions(rule: &SemanticRule) -> &[Expr] {
 After:
 
 <!-- tested-example: migration-semantic-rule-body-after -->
-```rust,no_run
+```rust
 use ddlint::parse;
 use ddlint::parser::ast::{Expr, SemanticBodyTerm};
 
