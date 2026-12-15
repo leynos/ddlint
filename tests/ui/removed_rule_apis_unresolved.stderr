@@ -1,0 +1,42 @@
+error[E0432]: unresolved import `ddlint::parser::ast::RuleForLoop`
+ --> tests/ui/removed_rule_apis_unresolved.rs:3:57
+  |
+3 | use ddlint::parser::ast::{BinaryOp, Rule, RuleBodyTerm, RuleForLoop};
+  |                                                         ^^^^^^^^^^^ no `RuleForLoop` in `parser::ast`
+
+error[E0599]: no variant, associated function, or constant named `Seq` found for enum `BinaryOp` in the current scope
+ --> tests/ui/removed_rule_apis_unresolved.rs:6:23
+  |
+6 |     let _ = BinaryOp::Seq;
+  |                       ^^^ variant, associated function, or constant not found in `BinaryOp`
+  |
+help: there is a method `eq` with a similar name
+ --> $RUST/core/src/cmp.rs
+  |
+  | pub const trait PartialEq<Rhs: PointeeSized = Self>: PointeeSized {
+...
+  |     fn eq(&self, other: &Rhs) -> bool;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: there is a variant with a similar name
+  |
+6 -     let _ = BinaryOp::Seq;
+6 +     let _ = BinaryOp::Neq;
+  |
+
+error[E0599]: no variant, associated function, or constant named `ForLoop` found for enum `RuleBodyTerm` in the current scope
+ --> tests/ui/removed_rule_apis_unresolved.rs:7:27
+  |
+7 |     let _ = RuleBodyTerm::ForLoop;
+  |                           ^^^^^^^ variant, associated function, or constant not found in `RuleBodyTerm`
+
+error[E0599]: no method named `flattened_body_terms` found for struct `ddlint::ast::Rule` in the current scope
+  --> tests/ui/removed_rule_apis_unresolved.rs:11:22
+   |
+11 |         let _ = rule.flattened_body_terms();
+   |                      ^^^^^^^^^^^^^^^^^^^^
+   |
+help: there is a method `body_terms` with a similar name
+   |
+11 -         let _ = rule.flattened_body_terms();
+11 +         let _ = rule.body_terms();
+   |
