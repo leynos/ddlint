@@ -54,12 +54,12 @@ fn struct_field_order_is_stable(#[case] src: &str, #[case] expected: &str) {
 )]
 #[case("for (item in items) item", "(for item items item)")]
 #[case(
-    "for (entry in items if entry.active) process(entry)",
-    "(for entry items (field entry active) (call process entry))"
+    "for (entry in items) { process(entry) }",
+    "(for entry items (block (value (call process entry))))"
 )]
 #[case(
-    "for (entry in items(entry) if entry.active) process(entry)",
-    "(for entry (call items entry) (field entry active) (call process entry))"
+    "for (entry in items(entry)) entry",
+    "(for entry (call items entry) entry)"
 )]
 fn more_variants(#[case] src: &str, #[case] expected: &str) {
     let expr = parse_expression(src).expect("expression variant should parse");

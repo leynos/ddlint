@@ -145,7 +145,6 @@ fn non_brace_expression_rendering_is_characterized() {
     "A() -<10>" => (delay 10 (call A))
     "if flag value" => (if flag value (tuple))
     "for (item in items) item" => (for item items item)
-    "for (entry in items if entry.active) process(entry)" => (for entry items (field entry active) (call process entry))
     "#);
 }
 
@@ -167,7 +166,7 @@ fn non_brace_error_diagnostics_are_characterized() {
     "x :" => missing right-hand side for operator @ 2..3
     "x as" => missing right-hand side for operator @ 2..4
     "x =" => missing right-hand side for operator @ 2..3
-    "x ;" => missing right-hand side for operator @ 2..3
+    "x ;" => `;` separates items only inside a block; wrap the sequence in `{ … }` @ 2..3
     "x =>" => missing right-hand side for operator @ 2..4
     "" => invalid expression @ 0..0
     "e[1 0]" => expected T_COMMA @ 4..5
@@ -178,9 +177,9 @@ fn non_brace_error_diagnostics_are_characterized() {
     "t.-1" => expected identifier or tuple index after '.' @ 2..3
     "t.+1" => expected identifier or tuple index after '.' @ 2..3
     "t..0" => expected identifier or tuple index after '.' @ 2..3
-    "if cond else value" => expected expression for 'then' branch of 'if' @ 8..12
-    "if cond value else" => expected expression for 'else' branch of 'if' @ 14..18
-    "if" => expected condition expression after 'if' @ 2..2
+    "if cond else value" => `else` must directly follow the `if` branch; wrap the branch in `{ … }` @ 8..12
+    "if cond value else" => an `if` condition and branches are single terms; parenthesize the condition and brace the branches @ 14..18
+    "if" => an `if` condition and branches are single terms; parenthesize the condition and brace the branches @ 2..2
     "[]" => empty vector literals are not DDlog syntax; use vec_empty() instead @ 1..2
     "[1, 2" => expected T_RBRACKET @ 5..5
     "[a, b -> c]" => cannot mix vector elements and map entries in one literal @ 4..5

@@ -1,142 +1,115 @@
-//! Rule body loop structure, guards, and flattening.
+//! Rule-body `for` loops are expression clauses.
+//!
+//! Upstream has no relational rule-body loop: a `for` is an ordinary
+//! expression over a collection that declares nothing for later clauses. These
+//! tests pin that classification keeps the loop whole, that aggregation misuse
+//! inside its body is still a rule-body error, and that a loop between two
+//! ordinary clauses keeps its position.
 
-use ddlint::parser::ast::{AggregationSource, Rule, RuleBodyTerm};
+use ddlint::parser::ast::{Expr, Rule, RuleBodyTerm};
 
 use super::{
     assert_body_terms_error_contains,
     assert_body_terms_ok,
-    assert_expression_term_sexpr,
-    assert_flattened_expression_terms,
     mixed_rule,
     parse_and_extract_rule,
 };
 
 #[test]
-fn for_loop_in_rule_body_is_classified_as_for_term() {
-    let src = "ItemsProcessed(count) :- for (entry in Items(entry)) Process(entry).";
+fn for_loop_in_rule_body_is_an_expression_clause() {
+    let src = "ItemsProcessed(count) :- for (entry in Items(entry)) { Process(entry) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
-    assert!(matches!(terms.first(), Some(RuleBodyTerm::ForLoop(_))));
-}
-
-#[test]
-fn for_loop_with_guard_has_guard_expression() {
-    let src = "FilteredItems(x) :- for (x in Items(x) if valid(x)) Accept(x).";
-    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
-    let terms = assert_body_terms_ok(&rule);
-    let Some(RuleBodyTerm::ForLoop(for_loop)) = terms.first() else {
-        panic!("expected ForLoop term");
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { iterable, body, .. })) = terms.first() else {
+        panic!("expected one loop expression, got {terms:?}");
     };
-    assert!(for_loop.guard.is_some());
+    assert_eq!(iterable.to_sexpr(), "(call Items entry)");
     assert_eq!(
-        for_loop
-            .guard
-            .as_ref()
-            .map(ddlint::parser::ast::Expr::to_sexpr)
-            .as_deref(),
-        Some("(call valid x)")
+        body.to_sexpr(),
+        "(block (value (call Process entry)))",
+        "the braced body stays inside the loop expression"
     );
 }
 
 #[test]
 fn nested_for_loops_preserve_structure() {
-    let src = "Pairs(a, b) :- for (a in A(a)) for (b in B(b)) Match(a, b).";
+    let src = "Pairs(a, b) :- for (a in A(a)) { for (b in B(b)) { Match(a, b) } }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
     assert_eq!(terms.len(), 1);
 
-    let Some(RuleBodyTerm::ForLoop(outer)) = terms.first() else {
-        panic!("expected outer ForLoop term");
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { iterable, body, .. })) = terms.first() else {
+        panic!("expected one outer loop expression, got {terms:?}");
     };
-    assert_eq!(outer.iterable.to_sexpr(), "(call A a)");
-    assert_eq!(outer.body_terms.len(), 1);
+    assert_eq!(iterable.to_sexpr(), "(call A a)");
 
-    let Some(RuleBodyTerm::ForLoop(inner)) = outer.body_terms.first() else {
-        panic!("expected inner ForLoop term");
+    let Expr::Block(block) = body.as_ref() else {
+        panic!("expected the braced body as a block, got {body:?}");
     };
-    assert_eq!(inner.iterable.to_sexpr(), "(call B b)");
-}
-
-#[rstest::rstest]
-#[case::guarded_loop(
-    "R(x) :- for (x in Source(x) if pred(x)) Target(x).",
-    ["(call Source x)", "(call pred x)", "(call Target x)"]
-)]
-#[case::nested_loops(
-    "R(a, b) :- for (a in A(a)) for (b in B(b)) Pair(a, b).",
-    ["(call A a)", "(call B b)", "(call Pair a b)"]
-)]
-fn flattened_for_loops_expand_to_expected_components(
-    #[case] src: &str,
-    #[case] expected: [&str; 3],
-) {
-    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
-    let flattened = match rule.flattened_body_terms() {
-        Ok(terms) => terms,
-        Err(errors) => panic!("should flatten successfully: {errors:?}"),
+    let Some(Expr::ForLoop {
+        iterable: inner_iterable,
+        ..
+    }) = block.value.as_deref()
+    else {
+        panic!("expected the nested loop in the outer body, got {body:?}");
     };
-
-    assert_eq!(flattened.len(), expected.len());
-    for (index, expected_sexpr) in expected.iter().enumerate() {
-        assert_expression_term_sexpr(&flattened, index, expected_sexpr);
-    }
-}
-
-#[rstest::rstest]
-fn mixed_for_loop_and_regular_terms(#[from(mixed_rule)] rule_res: Result<Rule, String>) {
-    let rule = rule_res.expect("mixed rule fixture should parse and contain a rule");
-    let terms = assert_body_terms_ok(&rule);
-    assert_eq!(terms.len(), 3);
-
-    // First term: Pre(x)
-    assert!(matches!(terms.first(), Some(RuleBodyTerm::Expression(_))));
-
-    // Second term: for loop
-    assert!(matches!(terms.get(1), Some(RuleBodyTerm::ForLoop(_))));
-
-    // Third term: Post(x, y)
-    assert!(matches!(terms.get(2), Some(RuleBodyTerm::Expression(_))));
-}
-
-#[test]
-fn for_loop_with_aggregation_in_body() {
-    let src =
-        "Totals(user, total) :- for (order in Orders(order)) group_by(sum(order.amt), order.user).";
-    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
-    let terms = assert_body_terms_ok(&rule);
-    assert_eq!(terms.len(), 1);
-
-    let Some(RuleBodyTerm::ForLoop(for_loop)) = terms.first() else {
-        panic!("expected ForLoop term");
-    };
-
-    // The for-loop body should contain the aggregation
-    assert_eq!(for_loop.body_terms.len(), 1);
-    assert!(matches!(
-        for_loop.body_terms.first(),
-        Some(RuleBodyTerm::Aggregation(agg)) if agg.source == AggregationSource::GroupBy
-    ));
+    assert_eq!(inner_iterable.to_sexpr(), "(call B b)");
 }
 
 #[test]
 fn for_loop_pattern_is_preserved() {
-    let src = "R(k, v) :- for ((k, v) in Pairs(k, v)) Accept(k, v).";
+    let src = "R(k, v) :- for ((k, v) in Pairs(k, v)) { Accept(k, v) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     let terms = assert_body_terms_ok(&rule);
 
-    let Some(RuleBodyTerm::ForLoop(for_loop)) = terms.first() else {
-        panic!("expected ForLoop term");
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { pattern, .. })) = terms.first() else {
+        panic!("expected one loop expression, got {terms:?}");
     };
+    assert_eq!(pattern.to_source(), "(k, v)");
+}
 
-    // Pattern should be a tuple
-    assert_eq!(for_loop.pattern.to_source(), "(k, v)");
+#[test]
+fn block_body_stays_inside_the_loop_expression() {
+    let src = "R(x) :- for (x in Source(x)) { Pre(x); Inner(x) }.";
+    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
+    let terms = assert_body_terms_ok(&rule);
+    assert_eq!(terms.len(), 1);
+
+    let Some(RuleBodyTerm::Expression(Expr::ForLoop { body, .. })) = terms.first() else {
+        panic!("expected one loop expression, got {terms:?}");
+    };
+    let Expr::Block(block) = body.as_ref() else {
+        panic!("expected the braced body as a block, got {body:?}");
+    };
+    assert_eq!(
+        block.statements.len() + usize::from(block.value.is_some()),
+        2,
+        "the block should hold both body items"
+    );
+}
+
+#[test]
+fn for_loop_with_aggregation_in_body() {
+    let src = "Totals(user, total) :- for (order in Orders(order)) { group_by(sum(order.amt), \
+               order.user) }.";
+    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
+    let terms = assert_body_terms_ok(&rule);
+    assert_eq!(terms.len(), 1);
+    assert!(
+        matches!(
+            terms.first(),
+            Some(RuleBodyTerm::Expression(Expr::ForLoop { .. }))
+        ),
+        "the loop body is an expression, not an aggregation clause"
+    );
 }
 
 #[test]
 fn rejects_multiple_aggregations_inside_for_loop() {
-    // Aggregation inside for-loop should count toward the one-aggregation limit.
-    let src = "R(x) :- for (x in X(x)) group_by(sum(x), x), group_by(count(x), x).";
+    // Aggregation inside a loop body still counts toward the one-aggregation
+    // limit for the rule body.
+    let src = "R(x) :- for (x in X(x)) { group_by(sum(x), x); group_by(count(x), x) }.";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     assert_body_terms_error_contains(
         &rule,
@@ -146,8 +119,7 @@ fn rejects_multiple_aggregations_inside_for_loop() {
 
 #[test]
 fn rejects_aggregation_inside_and_outside_for_loop() {
-    // Aggregation inside for-loop plus aggregation outside should trigger error.
-    let src = "R(x) :- for (x in X(x)) group_by(sum(x), x), group_by(count(x), k).";
+    let src = "R(x) :- for (x in X(x)) { group_by(sum(x), x) }, group_by(count(x), k).";
     let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
     assert_body_terms_error_contains(
         &rule,
@@ -155,96 +127,31 @@ fn rejects_aggregation_inside_and_outside_for_loop() {
     );
 }
 
-#[test]
-fn for_loop_with_sequence_body_flattens_correctly() {
-    // Test for-loop with semicolon-sequence body: (Pre(x); Inner(x))
-    // Note: DDlog uses `;` for sequences, not `,` in braces
-    let src = "R(x) :- for (x in Source(x)) (Pre(x); Inner(x)).";
-    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
-    let terms = assert_body_terms_ok(&rule);
-    assert_eq!(terms.len(), 1);
-
-    let Some(RuleBodyTerm::ForLoop(for_loop)) = terms.first() else {
-        panic!("expected ForLoop term");
-    };
-
-    // Sequence body should produce multiple body_terms
-    assert_eq!(
-        for_loop.body_terms.len(),
-        2,
-        "sequence body should produce 2 body_terms"
-    );
-
-    // Flattening should produce: Source(x), Pre(x), Inner(x)
-    let flattened = rule
-        .flattened_body_terms()
-        .expect("should flatten successfully");
-    assert_flattened_expression_terms(
-        &flattened,
-        &["(call Source x)", "(call Pre x)", "(call Inner x)"],
-    );
-}
-
-#[test]
-fn mixed_body_nested_for_loop_preserves_structure() {
-    // Test mixed content inside a for-loop body: Pre; nested for (with body that chains to Post)
-    // Using semicolon sequences as DDlog requires
-    // Note: Due to right-associativity of `;`, the parse is:
-    //   Pre(a) ; (for (b in B(b)) (Match(a, b) ; Post(a)))
-    // But the for-loop body classifier unwraps sequences, so the outer for-loop body is:
-    //   [Pre(a), for (b in B(b)) Match(a, b), Post(a)]
-    let src = "Pairs(a, b) :- for (a in A(a)) (Pre(a); for (b in B(b)) Match(a, b); Post(a)).";
-    let rule = parse_and_extract_rule(src).expect("source should parse and contain a rule");
-    let terms = assert_body_terms_ok(&rule);
-
-    // Still a single top-level for-loop term
-    assert_eq!(terms.len(), 1);
-    let Some(RuleBodyTerm::ForLoop(outer)) = terms.first() else {
-        panic!("expected outer ForLoop term for mixed-body nested for-loop rule");
-    };
-
-    // The outer for-loop body has 2 elements due to how Seq right-associates:
-    // Pre(a), then (for (b in B(b)) Match(a, b); Post(a))
-    // But the nested for's body is just Match(a,b) and Post(a) is a sibling
-    // Total after flattening the Seq: Pre(a), ForLoop, Post(a)
-    // Actually due to right-associativity: Pre(a) ; rest where rest = for ... ; Post
-    // The for-loop gets Match as body, then ; Post(a) is another Seq term
-    assert!(
-        outer.body_terms.len() >= 2,
-        "expected at least 2 body_terms in outer for-loop, got {}",
-        outer.body_terms.len()
-    );
-
-    // First: Pre(a) - an expression
-    assert!(
-        matches!(outer.body_terms.first(), Some(RuleBodyTerm::Expression(_))),
-        "expected Pre(a) as expression term"
-    );
-
-    // Check that there's a nested for-loop somewhere in the body
-    let has_nested_for = outer
-        .body_terms
-        .iter()
-        .any(|t| matches!(t, RuleBodyTerm::ForLoop(_)));
-    assert!(has_nested_for, "expected at least one nested ForLoop term");
-}
-
 #[rstest::rstest]
-fn mixed_for_loop_and_regular_terms_flattened(#[from(mixed_rule)] rule_res: Result<Rule, String>) {
-    // Verify flattened_body_terms preserves order for mixed for-loop and regular terms.
+fn mixed_for_loop_and_regular_terms(#[from(mixed_rule)] rule_res: Result<Rule, String>) {
     let rule = rule_res.expect("mixed rule fixture should parse and contain a rule");
-    let flattened = rule
-        .flattened_body_terms()
-        .expect("should flatten successfully");
+    let terms = assert_body_terms_ok(&rule);
+    assert_eq!(terms.len(), 3);
 
-    // Should be: Pre(x), Items(y), Process(y), Post(x, y)
-    assert_flattened_expression_terms(
-        &flattened,
-        &[
-            "(call Pre x)",
-            "(call Items y)",
-            "(call Process y)",
-            "(call Post x y)",
-        ],
+    assert!(
+        matches!(
+            terms.first(),
+            Some(RuleBodyTerm::Expression(Expr::Apply { .. }))
+        ),
+        "the clause before the loop is an expression"
+    );
+    assert!(
+        matches!(
+            terms.get(1),
+            Some(RuleBodyTerm::Expression(Expr::ForLoop { .. }))
+        ),
+        "the loop between the clauses stays one expression"
+    );
+    assert!(
+        matches!(
+            terms.get(2),
+            Some(RuleBodyTerm::Expression(Expr::Apply { .. }))
+        ),
+        "the clause after the loop is an expression"
     );
 }

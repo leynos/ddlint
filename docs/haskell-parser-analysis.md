@@ -186,7 +186,8 @@ rule = withPos $
                   <*  dot
 ```
 
-- `statement` and its helpers – parse imperative statements used within rules.
+- `statement` and its helpers – parse the statement that forms the body of a
+  top-level `for` declaration.
 - `expr` – an expression parser built via `buildExpressionParser`; it handles
   literals, operators, and function calls.
 
@@ -208,9 +209,16 @@ parseIfStatement = IfStatement nopos <$ reserved "if"
 
 【F:Parse.hs†L364-L395】
 
-`parseForStatement` recognizes `for (pat in expr)` loops with an optional `if`
-guard, while `parseIfStatement` handles conditional branching with an optional
-`else` clause. Both return structured statement nodes used by the rule parser.
+`parseForStatement` takes its header through `atom False`: an optional binder
+that is a single lower-case identifier followed by `in`, then a relation atom
+with an optional `&`, relation name, optional delay and diff mark, and optional
+parenthesized arguments. An optional `if` guard follows the atom, and the body
+is one `statement`, with no terminating `.`.
+
+`parseIfStatement` handles conditional branching with an optional `else`
+clause. Both return structured statement nodes, which `decl` lowers through
+`convertStatement` into zero or more rules rather than keeping in the syntax
+tree.
 
 ### Expression grammar
 

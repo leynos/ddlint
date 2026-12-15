@@ -102,6 +102,10 @@ impl<'a> TokenStream<'a> {
 
     /// Returns a reference to the source text associated with this token stream.
     ///
+    /// The returned reference carries the source lifetime, not the borrow of
+    /// the stream, so a scanner can build a parser from it and still mutate
+    /// the collector afterwards.
+    ///
     /// # Examples
     ///
     /// ```rust,ignore
@@ -109,7 +113,7 @@ impl<'a> TokenStream<'a> {
     /// assert_eq!(stream.src(), "let x = 1;");
     /// ```
     #[must_use]
-    pub(crate) const fn src(&self) -> &str { self.src }
+    pub(crate) const fn src(&self) -> &'a str { self.src }
 
     /// Advances the cursor past all tokens whose span ends at or before the specified position.
     ///

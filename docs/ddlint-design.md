@@ -256,6 +256,17 @@ these decisions, the representation alternatives, and the divergences that
 remain scheduled. This is pre-release syntax work: the specification records
 the change and no migration guidance is provided.
 
+Sequencing and rule-level `for` continue that alignment.
+[ADR 0010](adrs/adr-0010-semicolon-sequencing-and-for-statements.md) records
+that `;` is a block-item separator and nothing else; that a top-level `for`
+takes upstream's atom header and lowers upstream's statement grammar into
+rules; that a rule-body `for` is an expression clause declaring nothing for
+later clauses; that an expression `for` has no guard and takes no postfix form;
+and that `if` and `for` tails parse as terms. The statement tree is private and
+transient, as upstream's is, so no statement node is added to the CST. Lowering
+is a pure structural recursion whose lemmas are checked by tests and recorded
+as not proved (section 2.6).
+
 Relation declarations use the same CST-backed boundary. The `Relation` wrapper
 models the declaration preamble with `RelationRole` (`Input`, `Output`, or
 defaulted `Internal`), `RelationKind` (`Relation`, `Stream`, or `Multiset`), and
@@ -506,6 +517,66 @@ one worked example of lowering a parsed rule into planner-facing data.
 
 Detailed execution sequencing for this work lives in `docs/roadmap.md` items
 `2.7` through `2.10`.
+
+### 2.6. Top-level `for` statements and their lowering
+
+Upstream keeps no statement in its syntax tree: `decl` parses one statement and
+passes it through `convertStatement`, keeping only the resulting rules. ddlint
+follows that split. `src/parser/expression/statement/` parses one statement
+into a private, transient tree; `src/parser/top_level_for/lowering.rs` lowers
+it with the `convertStatement` equations; and the program exposes only the
+lowered `SemanticRule`s, which carry the statement's index, its span, and one
+spanned term per contributed clause. The statement's tokens remain children of
+`N_DATALOG_PROGRAM`, so the CST stays lossless without inventing a node
+upstream does not have.
+
+Statements are located before the other span scanners run, because a statement
+body may begin with a bare atom on its own line and a declaration may follow a
+statement on the same line. The pre-scan accepts a `for` at delimiter depth
+zero and at a line start; the relation scanner skips statement spans, and both
+the relation scanner and the rules scanner treat a statement's end as a line
+boundary.
+
+The abstract model is a finite tree `S` of `For`, `If`, `Match`, `Assign`,
+`Block`, `Skip`, and `Insert`. A rule is a head, an optional location, and a
+term list of `Lit(binder?, atom)`, `Cond(e)`, and `Asg(p, v)`. The lowering is
+a path enumeration: each insert leaf prepends the terms contributed by its
+ancestors, in source order. The following lemmas are recorded as the contract:
+
+- `L-LOWER`: `lower(S)` equals the declarative `spec(S)` for every well-formed
+  `S`.
+- `L-COUNT`: `|lower(S)|` equals the number of insert leaves; `Skip` and an
+  empty block yield none, and an else-less `If` yields only its then-leaves.
+- `L-PREFIX`: for a `for` node, every lowered rule begins with its literal and
+  guard terms, and the remainders are exactly the lowering of its body.
+- `L-EXCL`: every rule from an `if` then-branch carries its condition and every
+  rule from the else-branch carries its negation; a `match` arm filter maps
+  exactly one arm to `true`, preserving first-match semantics.
+
+Erasing every `SemanticBodyTerm::Assignment` to `Condition(p = v)` reproduces
+upstream's `RHSCondition` term for term. These lemmas are checked by
+`src/parser/tests/rules/top_level_for_props/` (a 2048-case generated comparison
+against an independent specification, a direct-lowering property with an
+explicit-stack oracle, and a deterministic 2,048-draw sample that asserts every
+form and every parent/child pair occurs at least ten times) and by the equation
+table and snapshots. They are not proved in this item.
+
+The design **recommends** a machine-checked proof of all four lemmas over the
+abstract statement model, tracked as roadmap item 3.3.7 and bridged through the
+proof lane added by roadmap item 3.3.6. The proof must establish the lowering
+recursion itself rather than restate the property. Plan decision `SF-D9`
+(accepted by the user) defers it because the production kernel works over
+`Expr`, `String`, and `Box`, which Verus handles poorly, and hosting `verus!`
+in production would add the `vstd` dependency the plan forbids; the proof
+should be written once the lowering kernel is reshaped as an index arena
+suitable for that bridge.
+
+Known limitation: the statement scope declares each binder once, by name, as
+`SF-D7` records. Two nested loops that bind the same name are therefore one
+symbol, and a rule can resolve a binder from a loop that is not on its own
+path. Upstream's full lexical-scope model, which distinguishes shadowed binders
+and path visibility, is roadmap item 3.3.5; this item keeps the simpler model
+so that one binder used by several lowered rules is reported once.
 
 ## 3. The rule ecosystem: definition, configuration, and management
 

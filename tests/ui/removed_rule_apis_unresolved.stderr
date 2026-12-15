@@ -1,0 +1,32 @@
+error[E0432]: unresolved imports `ddlint::parser::ast::BinaryOp::Seq`, `ddlint::parser::ast::RuleBodyTerm::ForLoop`, `ddlint::parser::ast::RuleForLoop`
+ --> tests/ui/removed_rule_apis_unresolved.rs:7:27
+  |
+7 | use ddlint::parser::ast::{BinaryOp::Seq, RuleBodyTerm::ForLoop, RuleForLoop};
+  |                           ^^^^^^^^^^---  ^^^^^^^^^^^^^^-------  ^^^^^^^^^^^ no `RuleForLoop` in `parser::ast`
+  |                                     |                  |
+  |                                     |                  no `ForLoop` in `parser::ast::rule::RuleBodyTerm`
+  |                                     no `Seq` in `parser::ast::expr::BinaryOp`
+  |
+  = help: consider importing this struct instead:
+          chumsky::primitive::Seq
+  = help: consider importing one of these variants instead:
+          ddlint::ast::Expr::ForLoop
+          ddlint::sema::ScopeKind::ForLoop
+          ddlint::sema::ScopeOrigin::ForLoop
+help: a similar name exists in the module
+  |
+7 - use ddlint::parser::ast::{BinaryOp::Seq, RuleBodyTerm::ForLoop, RuleForLoop};
+7 + use ddlint::parser::ast::{BinaryOp::Neq, RuleBodyTerm::ForLoop, RuleForLoop};
+  |
+
+error[E0599]: no method named `flattened_body_terms` found for struct `ddlint::ast::Rule` in the current scope
+  --> tests/ui/removed_rule_apis_unresolved.rs:14:22
+   |
+14 |         let _ = rule.flattened_body_terms();
+   |                      ^^^^^^^^^^^^^^^^^^^^
+   |
+help: there is a method `body_terms` with a similar name
+   |
+14 -         let _ = rule.flattened_body_terms();
+14 +         let _ = rule.body_terms();
+   |

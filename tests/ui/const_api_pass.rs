@@ -20,14 +20,26 @@
 //! - `Parsed::green`;
 //! - `Parsed::root`;
 //! - `PrimaryKey::expression`;
-//! - `BlockExpr::ends_with_semicolon`.
+//! - `BlockExpr::ends_with_semicolon`;
+//! - `SemanticLiteral::atom`;
+//! - `SemanticRule::origin`;
+//! - `SemanticRule::statement_index`;
+//! - `SemanticRule::head`;
+//! - `SemanticRule::location`.
 
 use ddlint::{
     DiagnosticCategory,
     ParseAttemptContext,
     Parsed,
     linter::{LintDiagnostic, RuleConfigValue, RuleCtx},
-    parser::ast::{BlockExpr, PrimaryKey, StringKind, StringLiteral},
+    parser::ast::{
+        BlockExpr,
+        PrimaryKey,
+        SemanticLiteral,
+        SemanticRule,
+        StringKind,
+        StringLiteral,
+    },
     sema::{SymbolOrigin, UseOrigin},
 };
 
@@ -112,6 +124,19 @@ const fn check_primary_key(key: &PrimaryKey) {
     let _ = key.expression();
 }
 
+/// Semantic-rule accessors are callable from a `const fn`.
+const fn check_semantic_rule(rule: &SemanticRule) {
+    let _ = rule.origin();
+    let _ = rule.statement_index();
+    let _ = rule.head();
+    let _ = rule.location();
+}
+
+/// A semantic literal's atom is inspectable from a `const fn`.
+const fn check_semantic_literal(literal: &SemanticLiteral) {
+    let _ = literal.atom();
+}
+
 fn main() {
     // Reference the helpers so they are not dead code. Their `const fn` bodies
     // are what prove the accessors above remain `const`.
@@ -120,5 +145,7 @@ fn main() {
         check_rule_ctx,
         check_parsed,
         check_primary_key,
+        check_semantic_rule,
+        check_semantic_literal,
     );
 }

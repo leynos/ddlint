@@ -25,6 +25,75 @@ pub const MISSING_MAP_ARROW_ERROR: &str = "expected '->' in map entry";
 pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
     "empty vector literals are not DDlog syntax; use vec_empty() instead";
 
+/// Diagnostic emitted for `;` outside a block item.
+///
+/// Upstream `DDlog` has no sequencing operator: `;` separates the items of a
+/// brace block (`eseq`) and has no other meaning, so a sequence in any other
+/// position is a block that lost its braces.
+pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
+    "`;` separates items only inside a block; wrap the sequence in `{ … }`";
+
+/// Diagnostic emitted when a top-level `for` binder is not one lower-case name.
+pub const TOP_LEVEL_FOR_BINDER_ERROR: &str =
+    "a top-level `for` binds a single lower-case variable before `in`";
+
+/// Diagnostic emitted when a top-level `for` header is not a relation atom.
+pub const TOP_LEVEL_FOR_ATOM_ERROR: &str =
+    "a top-level `for` iterates a relation atom: write `for (R(…))` or `for (v in R(…))`";
+
+/// Diagnostic emitted for a `.` terminating a top-level `for` statement.
+pub const TOP_LEVEL_FOR_TERMINATOR_ERROR: &str =
+    "a top-level `for` statement takes no terminating `.`";
+
+/// Diagnostic emitted when an `if` statement condition is not parenthesized.
+pub const STATEMENT_IF_PAREN_ERROR: &str =
+    "an `if` statement condition is parenthesized: `if (cond) …`";
+
+/// Diagnostic emitted for a `;` after the last statement of a statement block.
+pub const STATEMENT_BLOCK_TRAILING_SEPARATOR_ERROR: &str =
+    "statements in a block are separated by `;` with no trailing `;`";
+
+/// Diagnostic emitted when a statement body is not a statement form.
+pub const STATEMENT_EXPECTED_ERROR: &str =
+    "expected a statement: an `if`, `match`, `for`, `skip`, block, assignment, or insert";
+
+/// Diagnostic emitted when an attribute precedes a top-level `for` statement.
+pub const STATEMENT_ATTRIBUTE_ERROR: &str =
+    "an attribute cannot precede a top-level `for` statement";
+
+/// Diagnostic emitted when top-level statements nest too deeply.
+pub const STATEMENT_DEPTH_ERROR: &str = "top-level `for` statements are nested too deeply";
+
+/// Diagnostic emitted when the left-hand side of `=` is not a pattern.
+///
+/// A loop or conditional expression is not an assignment target: upstream's
+/// `checkLExpr` rejects `for (x in xs) y = f(x)`, because `=` splits the
+/// literal at the loop rather than inside its body.
+pub const ASSIGNMENT_TARGET_ERROR: &str =
+    "the left-hand side of `=` must be a pattern; wrap a loop body in `{ … }`";
+
+/// Diagnostic emitted when an `if` condition or branch is not a term.
+pub const IF_TERM_EXPECTED_ERROR: &str = concat!(
+    "an `if` condition and branches are single terms; ",
+    "parenthesize the condition and brace the branches",
+);
+
+/// Diagnostic emitted when `else` does not directly follow an `if` branch.
+pub const DANGLING_ELSE_ERROR: &str =
+    "`else` must directly follow the `if` branch; wrap the branch in `{ … }`";
+
+/// Diagnostic emitted when a `for` body is not a term.
+pub const FOR_BODY_TERM_ERROR: &str =
+    "a `for` body is a single term; brace the body: `for (x in xs) { … }`";
+
+/// Diagnostic emitted when a postfix form applies to a `for` expression.
+pub const FOR_POSTFIX_ERROR: &str =
+    "a `for` loop has type `()`; brace the body: `for (x in xs) { f(x) }`";
+
+/// Diagnostic emitted when an expression `for` carries an `if` guard.
+pub const FOR_GUARD_ERROR: &str =
+    "an expression `for` takes no `if` guard; test the condition in the body";
+
 /// Diagnostic emitted when a block item is not followed by `;` or `}`.
 ///
 /// Inside braces `;` separates block items; it is not the sequencing operator,

@@ -28,19 +28,19 @@ fn run_rule(source: &str) -> Vec<ddlint::linter::LintDiagnostic> {
     Vec::new()
 )]
 #[case(
-    "Output(result) :- Source(result), for (item_y in Items(result)) Inner(result).",
+    "Output(result) :- Source(result), for (item_y in Items(result)) { Inner(result) }.",
     vec!["variable `item_y` is defined but never used in this rule"],
 )]
 #[case(
-    "Output(result) :- Source(result), for (item_y in Items(result)) Inner(item_y).",
+    "Output(result) :- Source(result), for (item_y in Items(result)) { Inner(item_y) }.",
     Vec::new()
 )]
 #[case("Output(_) :- Source(_).", Vec::new())]
 #[case(
-    "for (item_y in Source(_)) Output(0).",
+    "for (item_y in Source(_)) Output(0)",
     vec!["variable `item_y` is defined but never used in this rule"],
 )]
-#[case("for (item_y in Source(item_y)) Output(item_y).", Vec::new())]
+#[case("for (item_y in Source(item_y)) Output(item_y)", Vec::new())]
 #[case(
     "Output(x) :- Source(0), var x = Seed(0), Sink(x).",
     vec!["variable `x` is defined but never used in this rule"],
@@ -67,7 +67,8 @@ fn unused_variable_rule_matches_expected_messages(
 #[rstest]
 fn unused_variable_rule_reports_multiple_diagnostics_in_symbol_order() {
     let diagnostics = run_rule(
-        "Output(head_x) :- Source(0), var assigned_x = Seed(0), for (item_y in Items(0)) Inner(0).",
+        "Output(head_x) :- Source(0), var assigned_x = Seed(0), for (item_y in Items(0)) { \
+         Inner(0) }.",
     );
     let actual_messages: Vec<_> = diagnostics
         .iter()

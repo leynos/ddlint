@@ -122,6 +122,20 @@ fn legacy_type_names_are_rejected_outwith_type_position(#[case] expected: Expect
     assert_reserved_token_error(parsed.errors(), expected, expected_span);
 }
 
+/// An `if` branch reports a reserved token once, with its policy message.
+#[test]
+fn a_reserved_token_in_an_if_branch_reports_one_error() {
+    let Err(errors) = parse_expression("if (c) typedef") else {
+        panic!("the reserved token should be rejected");
+    };
+    assert_eq!(
+        errors.len(),
+        1,
+        "expected one reserved-token error, got {errors:?}"
+    );
+    assert_reserved_token_error(&errors, ExpectedReservedToken::Typedef, 7..14);
+}
+
 /// Check that `<=>` is rejected in expressions and reported at its span.
 #[test]
 fn spaceship_operator_is_rejected_in_expression_context() {

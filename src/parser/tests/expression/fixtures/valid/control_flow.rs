@@ -12,7 +12,6 @@ use crate::{
         block,
         call,
         field,
-        field_access,
         for_loop,
         if_expr,
         lit_bool,
@@ -74,13 +73,13 @@ fn basic_if_expression_cases() -> Vec<ExpressionCase> {
             ),
         },
         ExpressionCase {
-            src: "if a and b { x } else { y }",
+            src: "if (a and b) { x } else { y }",
             expected: if_expr(
-                Expr::Binary {
+                Expr::Group(Box::new(Expr::Binary {
                     op: BinaryOp::And,
                     lhs: Box::new(var("a")),
                     rhs: Box::new(var("b")),
-                },
+                })),
                 block(vec![], Some(var("x"))),
                 Some(block(vec![], Some(var("y")))),
             ),
@@ -189,15 +188,14 @@ fn match_and_for_expression_cases() -> Vec<ExpressionCase> {
         },
         ExpressionCase {
             src: "for (item in items) item",
-            expected: for_loop("item", var("items"), None, var("item")),
+            expected: for_loop("item", var("items"), var("item")),
         },
         ExpressionCase {
-            src: "for (entry in items if entry.active) process(entry)",
+            src: "for (entry in items) { process(entry) }",
             expected: for_loop(
                 "entry",
                 var("items"),
-                Some(field_access(var("entry"), "active")),
-                call("process", vec![var("entry")]),
+                block(vec![], Some(call("process", vec![var("entry")]))),
             ),
         },
     ]

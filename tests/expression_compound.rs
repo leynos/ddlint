@@ -147,13 +147,13 @@ fn compound_expression_errors(#[case] case: CompoundErrorCase) {
     )
 )]
 #[case(
-    "if a and b { x } else { y }",
+    "if (a and b) { x } else { y }",
     if_expr(
-        Expr::Binary {
+        Expr::Group(Box::new(Expr::Binary {
             op: BinaryOp::And,
             lhs: Box::new(var("a")),
             rhs: Box::new(var("b")),
-        },
+        })),
         block(vec![], Some(var("x"))),
         Some(block(vec![], Some(var("y")))),
     )
@@ -225,17 +225,24 @@ fn parses_if_then_with_struct_literal(#[case] src: &str, #[case] expected: Expr)
 #[rstest]
 #[case(
     "if cond else value",
-    "expected expression for 'then' branch of 'if'",
+    "`else` must directly follow the `if` branch; wrap the branch in `{ … }`",
     8,
     12
 )]
 #[case(
     "if cond value else",
-    "expected expression for 'else' branch of 'if'",
+    "an `if` condition and branches are single terms; parenthesize the condition and brace the \
+     branches",
     14,
     18
 )]
-#[case("if", "expected condition expression after 'if'", 2, 2)]
+#[case(
+    "if",
+    "an `if` condition and branches are single terms; parenthesize the condition and brace the \
+     branches",
+    2,
+    2
+)]
 fn if_expression_errors(
     #[case] src: &str,
     #[case] msg: &str,

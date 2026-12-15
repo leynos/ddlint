@@ -2,7 +2,7 @@
 
 use super::super::helpers::parse_err;
 use crate::{
-    parser::ast::{Expr, Pattern, RuleBodyTerm},
+    parser::ast::{BinaryOp, Expr, Pattern, RuleBodyTerm},
     test_util::{call, var},
 };
 
@@ -162,5 +162,97 @@ fn body_terms_rejects_whitespace_only_value() {
             .iter()
             .any(|e| format!("{e:?}").contains("expected expression after '='")),
         "expected 'expected expression after =' diagnostic, got {errors:?}",
+    );
+}
+
+#[test]
+fn loop_left_hand_side_is_an_assignment_target_error() {
+    // `=` splits the literal at the loop, so the loop itself would be the
+    // assignment target; upstream's `checkLExpr` rejects it.
+    let src = "R(x) :- S(xs), for (x in xs) y = f(x).";
+    let parsed = parse_err(src);
+    let rule = parsed
+        .root()
+        .rules()
+        .first()
+        .cloned()
+        .expect("rule missing");
+    let Err(errors) = rule.body_terms() else {
+        panic!("expected the loop left-hand side to be rejected");
+    };
+    assert!(
+        errors.iter().any(|error| matches!(
+            error.reason(),
+            chumsky::error::SimpleReason::Custom(message)
+                if message == crate::parser::error_messages::ASSIGNMENT_TARGET_ERROR
+        )),
+        "expected the assignment-target diagnostic, got {errors:?}"
+    );
+}
+
+/// The term-level `elhs` probe reads a dotted lvalue in a loop body.
+///
+/// Upstream's `term` tries `elhs` before the ordinary productions, so
+/// `for (x in xs) acc.f = x` reads `acc.f` as the loop body and leaves `= x`
+/// to the enclosing expression. `checkLExpr` then rejects the loop as an
+/// assignment target, and the diagnostic covers the dotted lvalue.
+#[test]
+fn a_dotted_loop_body_lvalue_is_an_assignment_target() {
+    let src = "R(x) :- S(xs), for (x in xs) acc.f = x.";
+    // The scanner keeps the whole literal, including the access dot, so the
+    // assignment-target defect is reported by rule-body classification; the
+    // parse also reports the pattern mismatch on the same left-hand side.
+    let parsed = parse_err(src);
+    let rule = parsed
+        .root()
+        .rules()
+        .first()
+        .cloned()
+        .expect("rule missing");
+    let Err(errors) = rule.body_terms() else {
+        panic!("expected the loop left-hand side to be rejected");
+    };
+    let targets: Vec<_> = errors
+        .iter()
+        .filter(|error| {
+            matches!(
+                error.reason(),
+                chumsky::error::SimpleReason::Custom(message)
+                    if message == crate::parser::error_messages::ASSIGNMENT_TARGET_ERROR
+            )
+        })
+        .collect();
+    assert_eq!(
+        targets.len(),
+        1,
+        "expected exactly one assignment-target error, got {errors:?}"
+    );
+    let span = targets.first().expect("one target error").span();
+    let text = src.get(span).unwrap_or_default();
+    assert!(
+        text.contains("acc.f"),
+        "the diagnostic should cover the dotted lvalue, got {text:?}"
+    );
+}
+
+/// The term-level `elhs` probe returns the dotted lvalue as a field access.
+#[test]
+fn a_loop_body_lvalue_probe_reads_a_field_access() {
+    let expr = crate::parser::expression::parse_expression("for (x in xs) acc.f = x")
+        .expect("the loop and assignment should parse");
+    let Expr::Binary { op, lhs, .. } = expr else {
+        panic!("expected an assignment expression, got {expr:?}");
+    };
+    assert_eq!(op, BinaryOp::Assign, "expected the assignment operator");
+    let Expr::ForLoop { body, .. } = *lhs else {
+        panic!("expected the loop as the assignment target, got {lhs:?}");
+    };
+    assert_eq!(
+        *body,
+        Expr::FieldAccess {
+            expr: Box::new(var("acc")),
+            field: "f".to_owned(),
+        },
+        "the probe should read `acc.f` as the loop body"
     );
 }

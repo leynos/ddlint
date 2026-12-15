@@ -14,10 +14,10 @@ use crate::{SyntaxKind, parser::lexer_helpers::balanced_block};
 /// scanned as a left-hand side followed by a separate statement. Keyword
 /// statements are tried before this parser, keeping a leading `if` or `for`
 /// under its own grammar.
-pub(super) fn assignment_statement(
-    ws: impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + 'static,
-    statement: BoxedParser<'static, SyntaxKind, (), Simple<SyntaxKind>>,
-) -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone {
+pub(super) fn assignment_statement<'a>(
+    ws: impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + 'a,
+    statement: BoxedParser<'a, SyntaxKind, (), Simple<SyntaxKind>>,
+) -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + 'a {
     // Each delimiter is scanned as a unit so an `=` inside it cannot be
     // mistaken for the assignment's own separator, as in
     // `1 + { y = obj.field; y }`.

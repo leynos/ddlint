@@ -46,6 +46,8 @@ pub enum SymbolOrigin {
     AssignmentPattern,
     /// Symbol comes from a `for`-loop pattern.
     ForPattern,
+    /// Symbol comes from a top-level `for` statement's `v in` binder.
+    ForStatementBinder,
     /// Symbol comes from a closure parameter.
     ClosureParameter,
 }
@@ -66,10 +68,6 @@ pub enum UseOrigin {
     RelationHead,
     /// Relation use from a normal rule-body atom or semantic-rule body atom.
     RelationBody,
-    /// Relation use from a `for` iterable expression.
-    ForIterable,
-    /// Relation use from a `for` guard expression.
-    ForGuard,
     /// Variable use recorded while traversing expressions.
     Variable,
 }
@@ -77,12 +75,7 @@ pub enum UseOrigin {
 impl UseOrigin {
     /// Return `true` when this origin is a read-like relation position.
     #[must_use]
-    pub const fn is_relation_read(self) -> bool {
-        matches!(
-            self,
-            Self::RelationBody | Self::ForIterable | Self::ForGuard
-        )
-    }
+    pub const fn is_relation_read(self) -> bool { matches!(self, Self::RelationBody) }
 }
 
 impl SymbolOrigin {
@@ -91,7 +84,7 @@ impl SymbolOrigin {
     pub const fn is_warning_eligible_rule_binding(self) -> bool {
         matches!(
             self,
-            Self::RuleHead | Self::AssignmentPattern | Self::ForPattern
+            Self::RuleHead | Self::AssignmentPattern | Self::ForPattern | Self::ForStatementBinder
         )
     }
 }

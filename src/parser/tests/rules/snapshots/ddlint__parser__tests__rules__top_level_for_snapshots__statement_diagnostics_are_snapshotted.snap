@@ -1,0 +1,10 @@
+---
+source: src/parser/tests/rules/top_level_for_snapshots.rs
+expression: "rendered.join(\"\\n\")"
+---
+"for (A(a)) B(a)." => a top-level `for` statement takes no terminating `.` @ 15..16
+"for ((k, v) in Pairs(k, v)) Out(k)" => a top-level `for` binds a single lower-case variable before `in` @ 5..11
+"for (a + b) Out(x)" => a top-level `for` iterates a relation atom: write `for (R(…))` or `for (v in R(…))` @ 7..8
+"for (A(a)) { B(a); }" => statements in a block are separated by `;` with no trailing `;` @ 19..20
+"for (A(a)) if a > 0 B(a)" => an `if` statement condition is parenthesized: `if (cond) …` @ 14..15
+"for (A(a))" => expected a statement @ 10..10

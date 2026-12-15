@@ -73,7 +73,7 @@ fn semantic_model_records_declarations_and_resolved_uses_end_to_end(
 
 #[rstest]
 fn semantic_model_keeps_relation_reads_distinct_from_head_writes(
-    #[with("for (x in Source(x)) Output(x).\nHeadOnly(x) :- Source(x).")]
+    #[with("for (x in Source(x)) Output(x)\nHeadOnly(x) :- Source(x).")]
     semantic_model: ddlint::sema::SemanticModel,
 ) {
     let output_uses = uses_named(&semantic_model, "Output", UseKind::Relation);

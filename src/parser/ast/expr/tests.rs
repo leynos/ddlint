@@ -27,7 +27,6 @@ fn binary_op_symbols_match_expected() {
         (BinaryOp::Ascribe, ":"),
         (BinaryOp::Cast, "as"),
         (BinaryOp::Assign, "="),
-        (BinaryOp::Seq, ";"),
         (BinaryOp::Imply, "=>"),
     ];
 

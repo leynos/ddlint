@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2585bdbb96ce569fb6a855d2d1d800166ca42cf8da0ab3de61f8ab9066c6d727 # shrinks to stmt = If { cond: "c(a)", then_branch: CondAssign { expr: "c(a)", body: Block([Insert { head: "Z(z)", location: Some("l(a)") }, Insert { head: "Z(z)", location: None }]) }, else_branch: None }, declaration = "relation R1(x: u32)", statement_first = false
