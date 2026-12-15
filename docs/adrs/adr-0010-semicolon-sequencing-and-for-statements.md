@@ -1,5 +1,8 @@
 # Architectural decision record (ADR) 0010: `;` sequencing and `for` statements
 
+Renumbered from 0009 on 2026-12-05 (duplicate number: `main` assigned 0009 to
+the OrthoConfig v0.12.0 migration record).
+
 ## Status
 
 Accepted on 1 December 2026. `;` separates block items only, rule-level `for`

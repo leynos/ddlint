@@ -55,9 +55,11 @@ section. The conventions those modules share are recorded below.
 - `parse_tokens_full` and `TokenScan` in `src/parser/span_scanner.rs` produce
   the diagnostic span set, while `RuleScan` in
   `src/parser/span_scanners/rules.rs` carries rule spans, expression spans, and
-  diagnostics. `test_util::semantic` owns the two statement renderers,
-  `render_semantic_rule` and `render_semantic_term`; use them rather than
-  adding a second source printer.
+  diagnostics. `test_util::semantic` owns the shared semantic-rule renderers,
+  `render_semantic_rule` and `render_semantic_term`, which print lowered rules
+  and their terms as s-expressions. They are distinct from the property model's
+  source renderer and from any diagnostic renderer; reuse them rather than
+  adding a second s-expression printer.
 - Prefer `Relation::body()` over combining `columns()` and `element_type()`
   when code must branch on relation body shape.
 - Keep postfix dispatch in `postfix.rs`; add new postfix behaviour there only

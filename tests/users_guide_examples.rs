@@ -46,6 +46,17 @@ fn ddlog_examples_parse_as_documented() {
 }
 
 #[test]
+fn every_marked_example_has_content() {
+    for example in guide_examples().into_iter().flatten() {
+        assert!(
+            !example.source.trim().is_empty(),
+            "example {} should not be an empty fence",
+            example.id
+        );
+    }
+}
+
+#[test]
 fn text_examples_match_their_contracts() {
     let examples: Vec<DocExample> = guide_examples().into_iter().flatten().collect();
     let text = |identifier: &str| {
