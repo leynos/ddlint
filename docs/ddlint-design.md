@@ -110,24 +110,19 @@ structure and behaviour of every lint rule:
   processed, and the user-provided configuration for the specific rule being
   executed.
 
-The linter's engine, or **Rule Runner**, will be a visitor-based traversal
-engine responsible for orchestrating the entire analysis. Its process will be
-as follows:
+The rule runner visits the CST in source order. With up to three active rules,
+a single traversal dispatches each node or token to the rules that target its
+kind. This avoids the overhead of building an index for small rule sets.
 
-1. Upon receiving a `rowan` CST for a file, the runner begins a traversal of the
-   tree, visiting every node and token.
+For larger sets, the runner indexes candidates by `SyntaxKind` in one traversal
+and dispatches rules through Rayon.[^4] The index stores source-order locations
+rather than red-tree nodes, which are confined to their owning thread. Each job
+resolves the locations in its own red tree and reuses its `RuleCtx` across
+rules. If a location is ambiguous, such as an empty syntax element, the
+affected rule walks its job's tree directly.
 
-2. For each element, it queries a `CstRuleStore`—a central registry of all
-   enabled lint rules—to identify which rules have registered an interest in
-   the current element's `SyntaxKind`.
-
-3. For each matching rule, the runner invokes the appropriate method (e.g.,
-   `check_node`), passing it the node itself and the `RuleCtx`.
-
-4. To maximize performance, these invocations will be dispatched to a thread
-   pool (such as one managed by the `rayon` crate[^4]), allowing multiple rules
-   to be checked against multiple nodes concurrently, a pattern proven
-   effective by `rslint`.[^2]
+Each rule receives matching nodes and tokens in source order. The runner sorts
+the combined diagnostics by span start, span end, and rule name.
 
 ### 1.3. The CST-centric toolchain
 
