@@ -6,7 +6,10 @@
 
 use chumsky::prelude::*;
 
-use super::utils::State;
+use super::{
+    indexes_support::{TypeDepths, adjust_type_depths},
+    utils::State,
+};
 use crate::{
     Span,
     SyntaxKind,
@@ -14,6 +17,7 @@ use crate::{
         error_messages::{CAPITALIZED_TRANSFORMER_NAME_ERROR, MISSING_OUTPUT_SIGNATURE_ERROR},
         lexer_helpers::{balanced_block, ident, inline_ws},
     },
+    tokenizer::is_vmware_reserved_identifier,
 };
 
 const NON_EXTERN_TRANSFORMER_ERROR: &str = "transformer declarations must be extern";
@@ -99,10 +103,12 @@ fn handle_extern_transformer(st: &mut State<'_>, span: Span) {
     let (res, errs) = st.parse_span(parser, start);
     if let Some(declaration_span) = res {
         let name_valid = push_invalid_name_diagnostic_if_needed(st, start);
+        let argument_errors = transformer_argument_name_errors(st, &declaration_span);
         st.stream.skip_until(declaration_span.end);
-        if name_valid {
+        if name_valid && argument_errors.is_empty() {
             st.spans.push(declaration_span);
         }
+        st.extra.extend(argument_errors);
         st.extra.extend(errs);
         return;
     }
@@ -126,6 +132,50 @@ fn handle_extern_transformer(st: &mut State<'_>, span: Span) {
         .unwrap_or_else(|| st.stream.line_end(st.stream.cursor()));
     st.stream.skip_until(max_error_end);
     st.extra.extend(errs);
+}
+
+/// Check only names in the outer argument list. Type punctuation can include
+/// commas and colons that do not start another transformer argument.
+fn transformer_argument_name_errors(st: &State<'_>, declaration: &Span) -> Vec<Simple<SyntaxKind>> {
+    let tokens = st.stream.tokens();
+    let Some((_, open_index)) = skip_extern_transformer_prefix(tokens, declaration.start) else {
+        return Vec::new();
+    };
+
+    let mut arguments = tokens
+        .iter()
+        .skip(open_index + 1)
+        .take_while(|(_, span)| span.start < declaration.end)
+        .filter(|(kind, _)| should_stop_skipping_trivia(*kind))
+        .peekable();
+    let mut errors = Vec::new();
+    let mut depths = TypeDepths::default();
+    let mut at_name = true;
+
+    while let Some((kind, span)) = arguments.next() {
+        if depths.at_top_level() && *kind == SyntaxKind::T_RPAREN {
+            break;
+        }
+        if at_name
+            && arguments
+                .peek()
+                .is_some_and(|(next, _)| *next == SyntaxKind::T_COLON)
+        {
+            let reserved_name = st
+                .stream
+                .src()
+                .get(span.clone())
+                .filter(|name| is_vmware_reserved_identifier(name));
+            errors.extend(
+                reserved_name
+                    .map(|_| Simple::custom(span.clone(), "reserved transformer argument name")),
+            );
+        }
+        at_name = depths.at_top_level() && *kind == SyntaxKind::T_COMMA;
+        adjust_type_depths(*kind, &mut depths);
+    }
+
+    errors
 }
 
 fn handle_non_extern_transformer(st: &mut State<'_>, span: Span) {

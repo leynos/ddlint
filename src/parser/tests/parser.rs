@@ -215,12 +215,12 @@ fn function_errors(#[case] prog: FunctionProgram) {
 }
 
 #[rstest]
-#[case(TransformerProgram::TransformerSingleIo, TransformerSpec::new("normalize").input("input", "UnnormalizedData").output("NormalizedData"))]
+#[case(TransformerProgram::TransformerSingleIo, TransformerSpec::new("normalize").input("value", "UnnormalizedData").output("NormalizedData"))]
 #[case(TransformerProgram::TransformerMultiIo, TransformerSpec::new("correlate").input("users", "User").input("sessions", "UserSession").output("UserActivity").output("SessionAlerts"))]
 #[case(TransformerProgram::TransformerNoInputs, TransformerSpec::new("no_inputs").output("OutputType"))]
 #[case(TransformerProgram::TransformerExtraWs, TransformerSpec::new("spaced").input("foo", "Bar").input("baz", "Qux").output("Out1").output("Out2"))]
 #[case(TransformerProgram::TransformerDupInputs, TransformerSpec::new("dup_inputs").input("foo", "Bar").input("foo", "Baz").output("Out"))]
-#[case(TransformerProgram::TransformerReservedNames, TransformerSpec::new("reserved").input("transformer", "Type").input("extern", "Type").output("out"))]
+#[case(TransformerProgram::TransformerContextualNames, TransformerSpec::new("contextual").input("on", "string").input("value", "Type").output("out"))]
 fn transformer_parsing(#[case] prog: TransformerProgram, #[case] spec: TransformerSpec) {
     let parsed = parse_ok(prog.source());
     assert_eq!(parsed.root().transformers().len(), 1, "expected exactly one transformer");
