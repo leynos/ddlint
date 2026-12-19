@@ -5,15 +5,7 @@
 
 use ddlint::{
     parser::{ast::Expr, expression::parse_expression},
-    test_util::{
-        assert_delimiter_error,
-        assert_parse_error,
-        assert_unclosed_delimiter_error,
-        call,
-        lit_num,
-        qualified_call,
-        var,
-    },
+    test_util::{assert_delimiter_error, assert_parse_error, call, lit_num, qualified_call, var},
 };
 use rstest::rstest;
 
@@ -33,7 +25,6 @@ fn parses_vars_and_calls(#[case] src: &str, #[case] expected: Expr) {
 
 #[derive(Debug, Copy, Clone)]
 enum Kind {
-    Unclosed,
     Mismatch,
     Other,
 }
@@ -51,10 +42,10 @@ struct CallErrorCase {
 #[rstest]
 #[case(CallErrorCase {
     src: "foo(",
-    msg: "right paren",
+    msg: "expected ')' to close call arguments",
     start: 4,
     end: 4,
-    kind: Kind::Unclosed,
+    kind: Kind::Other,
 })]
 #[case(CallErrorCase {
     src: "foo(]",
@@ -72,7 +63,7 @@ struct CallErrorCase {
 })]
 #[case(CallErrorCase {
     src: "foo(1 2)",
-    msg: "expected right paren",
+    msg: "expected ')' to close call arguments",
     start: 6,
     end: 7,
     kind: Kind::Other,
@@ -89,7 +80,6 @@ fn call_parsing_errors(#[case] case: CallErrorCase) {
         panic!("expected error");
     };
     match kind {
-        Kind::Unclosed => assert_unclosed_delimiter_error(&errors, msg, start, end),
         Kind::Mismatch => assert_delimiter_error(&errors, msg, start, end),
         Kind::Other => assert_parse_error(&errors, msg, start, end),
     }
