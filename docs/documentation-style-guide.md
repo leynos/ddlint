@@ -722,7 +722,10 @@ contents of the manual.
 - Explicitly document all parameters with `# Parameters`, describing each
   argument.
 - Document the return value with `# Returns`.
-- Document any panics or errors with `# Panics` or `# Errors` as appropriate.
+- Use `# Errors` for the conditions that return an error and `# Panics` for
+  conditions that can panic.
+- Use `# Safety` for the preconditions callers must uphold when invoking an
+  unsafe API. State the caller obligations in the public documentation.
 - Place examples under `# Examples`. Let examples run as documentation tests
   when they can execute correctly, so the compiler verifies that they compile
   and behave as documented.

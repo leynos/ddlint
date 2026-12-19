@@ -1,4 +1,7 @@
 //! Tests for type expression parsing.
+//!
+//! Exercise type annotations and return types through declaration CST tokens.
+//! Property cases check that nesting preserves type boundaries.
 
 use fixture_lints::allow_fixture_expansion_lints;
 use proptest::{prelude::*, test_runner::TestCaseError};
