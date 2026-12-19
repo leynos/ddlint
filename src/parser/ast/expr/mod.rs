@@ -7,6 +7,8 @@ use std::fmt;
 
 mod block;
 mod sexpr;
+#[cfg(test)]
+mod sexpr_snapshots;
 
 pub use block::BlockExpr;
 
