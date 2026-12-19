@@ -6,7 +6,10 @@
 
 use rstest::rstest;
 
-use crate::{parse, test_util::assert_no_parse_errors};
+use crate::{
+    parse,
+    test_util::{assert_custom_parse_error_contains, assert_no_parse_errors},
+};
 
 #[rstest]
 #[case("#[cold]\ntype T = u32")]
@@ -24,23 +27,15 @@ fn attribute_on_permitted_item_no_error(#[case] src: &str) {
 }
 
 #[rstest]
-#[case("#[cold]\nindex I(x: u32) on R[x]", "attribute")]
-#[case("#[cold]\napply T(R) -> (S)", "attribute")]
-#[case("#[cold]\nimport foo", "attribute")]
-#[case("#[cold]\nextern transformer t(x: A): B", "attribute")]
-#[case("#[cold]\nextern typedef T = u32", "attribute")]
-fn attribute_on_forbidden_item_emits_error(#[case] src: &str, #[case] expected_msg: &str) {
+#[case("#[cold]\nindex I(x: u32) on R[x]")]
+#[case("#[cold]\napply T(R) -> (S)")]
+#[case("#[cold]\nimport foo")]
+#[case("#[cold]\nextern transformer t(x: A): B")]
+#[case("#[cold]\nextern typedef T = u32")]
+fn attribute_on_forbidden_item_emits_error(#[case] src: &str) {
     let parsed = parse(src);
-    assert!(!parsed.errors().is_empty(), "expected errors for: {src}");
-    let has_match = parsed
-        .errors()
-        .iter()
-        .any(|e| format!("{e:?}").contains(expected_msg));
-    assert!(
-        has_match,
-        "expected error containing '{expected_msg}' in: {:?}",
-        parsed.errors()
-    );
+    // These item kinds do not accept leading attributes.
+    assert_custom_parse_error_contains(parsed.errors(), "attribute not permitted on this item");
 }
 
 #[test]
@@ -54,13 +49,6 @@ fn stacked_attributes_on_type_no_error() {
 fn attribute_on_rule_emits_error() {
     let src = "#[cold]\nR(x) :- S(x).";
     let parsed = parse(src);
-    let has_attr_error = parsed
-        .errors()
-        .iter()
-        .any(|e| format!("{e:?}").contains("attribute"));
-    assert!(
-        has_attr_error,
-        "expected attribute placement error in: {:?}",
-        parsed.errors()
-    );
+    // Rules do not accept leading attributes.
+    assert_custom_parse_error_contains(parsed.errors(), "attribute not permitted on this item");
 }
