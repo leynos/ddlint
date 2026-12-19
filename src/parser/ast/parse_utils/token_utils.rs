@@ -34,7 +34,11 @@ impl<'a> TokenParseContext<'a> {
         expected: Delim,
         token: &rowan::SyntaxToken<DdlogLanguage>,
     ) {
-        record_delimiter_error(self.errors, expected, token);
+        self.errors.push(ParseError::Delimiter(DelimiterError {
+            expected,
+            found: token.kind(),
+            span: token.text_range(),
+        }));
     }
 }
 
@@ -85,22 +89,6 @@ pub(crate) fn close_delimiter(stack: &mut DelimStack, delim: Delim, count: usize
 /// Appends token text to the buffer without modifying the stack.
 pub(crate) fn push(token: &rowan::SyntaxToken<DdlogLanguage>, ctx: &mut TokenParseContext<'_>) {
     ctx.buf.push_str(token.text());
-}
-
-/// Record an unexpected delimiter in the provided error list.
-///
-/// A [`ParseError::Delimiter`] is appended with the expected delimiter
-/// type and the span of the found token.
-pub(crate) fn record_delimiter_error(
-    errors: &mut Vec<ParseError>,
-    expected: Delim,
-    token: &rowan::SyntaxToken<DdlogLanguage>,
-) {
-    errors.push(ParseError::Delimiter(DelimiterError {
-        expected,
-        found: token.kind(),
-        span: token.text_range(),
-    }));
 }
 
 /// Determines whether the element is whitespace or a comment.
