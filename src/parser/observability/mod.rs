@@ -5,41 +5,16 @@
 //! [`parse_with_observer`](crate::parser::parse_with_observer). Observer return
 //! values cannot alter parser control flow.
 
-use std::fmt;
+use chumsky::error::Simple;
 
-use chumsky::error::{Simple, SimpleReason};
-
-use super::diagnostics::{DiagnosticCategory, DiagnosticCode};
-use crate::{Span, SyntaxKind, parser::lexer_helpers::token_display};
+pub use super::diagnostics::DiagnosticSeverity;
+use super::diagnostics::{DiagnosticCategory, DiagnosticCode, ParseDiagnostic};
+use crate::{Span, SyntaxKind};
 
 #[cfg(feature = "observability")]
 mod telemetry;
 #[cfg(feature = "observability")]
 pub use telemetry::TelemetryObserver;
-
-/// Severity of a parser diagnostic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum DiagnosticSeverity {
-    /// The parser could not accept or validate part of the source.
-    Error,
-}
-
-impl DiagnosticSeverity {
-    /// Return the stable, low-cardinality severity label.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Error => "error",
-        }
-    }
-}
-
-impl fmt::Display for DiagnosticSeverity {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.as_str())
-    }
-}
 
 /// Structured context for one parser diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,13 +124,13 @@ pub(crate) fn report_diagnostics(
     }
 
     for error in errors {
-        let message = diagnostic_message(error);
+        let diagnostic = ParseDiagnostic::from_error(error);
         let context = DiagnosticContext {
-            code: DiagnosticCode::from_message(&message),
+            code: diagnostic.code(),
             category,
-            span: error.span(),
-            severity: DiagnosticSeverity::Error,
-            message: &message,
+            span: diagnostic.span().clone(),
+            severity: diagnostic.severity(),
+            message: diagnostic.message(),
         };
         observer.diagnostic_emitted(&context);
     }
@@ -168,78 +143,4 @@ pub(crate) fn complete_attempt(
 ) {
     report_diagnostics(observer, category, errors);
     observer.parse_attempt_completed(ParseAttemptContext::new(category, errors.len()));
-}
-
-fn diagnostic_message(error: &Simple<SyntaxKind>) -> String {
-    match error.reason() {
-        SimpleReason::Custom(message) => message.clone(),
-        SimpleReason::Unexpected => {
-            let found = error
-                .found()
-                .map_or_else(|| "end of input".to_owned(), |kind| display_kind(*kind));
-            let mut expected: Vec<String> = error
-                .expected()
-                .map(|kind| {
-                    kind.as_ref().map_or_else(
-                        || "end of input".to_owned(),
-                        |expected_kind| display_kind(*expected_kind),
-                    )
-                })
-                .collect();
-            expected.sort();
-
-            if expected.is_empty() {
-                format!("unexpected {found}")
-            } else {
-                format!("expected {} but found {found}", expected.join(" or "))
-            }
-        }
-        SimpleReason::Unclosed { delimiter, .. } => {
-            format!("unclosed {}", display_kind(*delimiter))
-        }
-    }
-}
-
-fn display_kind(kind: SyntaxKind) -> String {
-    match token_display(kind) {
-        "" => format!("{kind:?}"),
-        symbol => format!("`{symbol}`"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    //! Tests for detailed, deterministic observer messages.
-
-    use chumsky::error::Error;
-
-    use super::diagnostic_message;
-    use crate::SyntaxKind;
-
-    #[test]
-    fn unexpected_message_includes_sorted_expected_and_found_tokens() {
-        let error = chumsky::error::Simple::<SyntaxKind>::expected_input_found(
-            4..5,
-            [Some(SyntaxKind::T_IDENT), Some(SyntaxKind::T_LPAREN)],
-            Some(SyntaxKind::T_RPAREN),
-        );
-
-        assert_eq!(
-            diagnostic_message(&error),
-            "expected T_IDENT or `(` but found `)`"
-        );
-    }
-
-    #[test]
-    fn unclosed_message_includes_the_delimiter_kind() {
-        let error = chumsky::error::Simple::<SyntaxKind>::unclosed_delimiter(
-            0..1,
-            SyntaxKind::T_LBRACKET,
-            4..5,
-            SyntaxKind::T_RBRACKET,
-            Some(SyntaxKind::T_IDENT),
-        );
-
-        assert_eq!(diagnostic_message(&error), "unclosed `[`");
-    }
 }

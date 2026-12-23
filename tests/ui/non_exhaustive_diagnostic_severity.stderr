@@ -5,7 +5,7 @@ error[E0004]: non-exhaustive patterns: `_` not covered
   |           ^^^^^ pattern `_` not covered
   |
 note: `DiagnosticSeverity` defined here
- --> src/parser/observability/mod.rs
+ --> src/parser/diagnostics/parse.rs
   |
   | pub enum DiagnosticSeverity {
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -22,7 +22,7 @@ pub use parser::observability::TelemetryObserver;
 pub use parser::{
     Parsed,
     ast,
-    diagnostics::{DiagnosticCategory, DiagnosticCode},
+    diagnostics::{DiagnosticCategory, DiagnosticCode, ParseDiagnostic, ParseDiagnosticKind},
     observability::{
         DiagnosticContext,
         DiagnosticSeverity,
