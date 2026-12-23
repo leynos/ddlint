@@ -47,7 +47,7 @@ struct PostfixErrorCase {
 #[rstest]
 #[case::unclosed_call(PostfixErrorCase {
     src: "foo.bar(",
-    msg: "right paren",
+    msg: "expected ')' to close call arguments",
     start: 8,
     end: 8,
     is_unclosed: true,
