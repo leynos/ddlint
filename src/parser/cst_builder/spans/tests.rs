@@ -85,3 +85,54 @@ fn builder_reports_all_errors() {
     assert!(text.contains("imports not sorted"));
     assert!(text.contains("typedefs not sorted"));
 }
+
+/// Public builder setter and getter for one span category.
+struct Category {
+    name: &'static str,
+    set: fn(ParsedSpansBuilder, Vec<Span>) -> ParsedSpansBuilder,
+    get: fn(&ParsedSpans) -> &[Span],
+}
+
+const fn category(
+    name: &'static str,
+    set: fn(ParsedSpansBuilder, Vec<Span>) -> ParsedSpansBuilder,
+    get: fn(&ParsedSpans) -> &[Span],
+) -> Category {
+    Category { name, set, get }
+}
+
+#[rstest]
+#[case(category("imports", ParsedSpansBuilder::imports, ParsedSpans::imports))]
+#[case(category("typedefs", ParsedSpansBuilder::typedefs, ParsedSpans::typedefs))]
+#[case(category("relations", ParsedSpansBuilder::relations, ParsedSpans::relations))]
+#[case(category("indexes", ParsedSpansBuilder::indexes, ParsedSpans::indexes))]
+#[case(category("functions", ParsedSpansBuilder::functions, ParsedSpans::functions))]
+#[case(category(
+    "transformers",
+    ParsedSpansBuilder::transformers,
+    ParsedSpans::transformers
+))]
+#[case(category("applys", ParsedSpansBuilder::applys, ParsedSpans::applys))]
+#[case(category("rules", ParsedSpansBuilder::rules, ParsedSpans::rules))]
+#[case(category(
+    "expressions",
+    ParsedSpansBuilder::expressions,
+    ParsedSpans::expressions
+))]
+#[case(category("attributes", ParsedSpansBuilder::attributes, ParsedSpans::attributes))]
+fn each_category_round_trips_and_validates(#[case] category: Category) {
+    let Category { name, set, get } = category;
+    let valid = set(ParsedSpans::builder(), vec![2..4, 4..8])
+        .build()
+        .expect("adjacent spans should validate");
+    assert_eq!(get(&valid), [2..4, 4..8], "{name} should retain both spans");
+
+    let invalid = set(ParsedSpans::builder(), vec![2..5, 4..8])
+        .build()
+        .expect_err("overlapping spans should fail validation");
+    assert_eq!(
+        invalid.issues(),
+        [SpanListIssue::new(name, 2..5, 4..8)],
+        "{name} should label its own invalid spans",
+    );
+}
