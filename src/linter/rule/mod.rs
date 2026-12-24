@@ -140,6 +140,24 @@ impl RuleCtx {
     /// `Parsed` value should prefer [`Self::from_parsed`], and callers that
     /// already computed semantic analysis should prefer
     /// [`Self::with_semantic_model`].
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use ddlint::{
+    ///     linter::{RuleConfig, RuleCtx},
+    ///     parse,
+    /// };
+    ///
+    /// let source = "input relation Source(x: u32)";
+    /// let root = parse(source).root().clone();
+    /// let context = RuleCtx::new(source, root, RuleConfig::new());
+    /// assert_eq!(
+    ///     context.source_text(),
+    ///     source,
+    ///     "the context should retain the source"
+    /// );
+    /// ```
     #[must_use]
     pub fn new(
         source_text: impl Into<Arc<str>>,
@@ -151,6 +169,32 @@ impl RuleCtx {
     }
 
     /// Create a new rule context using a precomputed semantic model.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use std::sync::Arc;
+    ///
+    /// use ddlint::{
+    ///     linter::{RuleConfig, RuleCtx},
+    ///     parse,
+    ///     sema,
+    /// };
+    ///
+    /// let source = "input relation Source(x: u32)";
+    /// let parsed = parse(source);
+    /// let model = Arc::new(sema::build(&parsed));
+    /// let context = RuleCtx::with_semantic_model(
+    ///     source,
+    ///     parsed.root().clone(),
+    ///     Arc::clone(&model),
+    ///     RuleConfig::new(),
+    /// );
+    /// assert!(
+    ///     std::ptr::eq(context.semantic_model(), model.as_ref()),
+    ///     "the context should reuse the shared model",
+    /// );
+    /// ```
     #[must_use]
     pub fn with_semantic_model(
         source_text: impl Into<Arc<str>>,
@@ -170,6 +214,23 @@ impl RuleCtx {
     ///
     /// This helper clones the typed AST root from `parsed`, so callers can
     /// keep using the parse result after constructing the context.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use ddlint::{
+    ///     linter::{RuleConfig, RuleCtx},
+    ///     parse,
+    /// };
+    ///
+    /// let source = "for (x in Source(x)) Output(x).";
+    /// let parsed = parse(source);
+    /// let context = RuleCtx::from_parsed(source, &parsed, RuleConfig::new());
+    /// assert!(
+    ///     !context.semantic_model().uses().is_empty(),
+    ///     "the context should include use sites from lowered rules",
+    /// );
+    /// ```
     #[must_use]
     pub fn from_parsed(
         source_text: impl Into<Arc<str>>,
