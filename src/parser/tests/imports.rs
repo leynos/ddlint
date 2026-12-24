@@ -39,10 +39,15 @@ fn import_statement_invalid_missing_path() {
 fn import_invalid_then_valid() {
     let src = "import as\nimport foo";
     let parsed = parse(src);
-    assert_ne!(parsed.errors().len(), 0);
+    // The first import is missing its path before the alias keyword.
+    assert_parse_error(parsed.errors(), "identifier", 7, 9);
     let imports = parsed.root().imports();
-    assert_eq!(imports.len(), 1);
-    assert_eq!(imports.first().map(Import::path), Some("foo".to_owned()));
+    assert_eq!(imports.len(), 1, "the valid import should survive recovery");
+    assert_eq!(
+        imports.first().map(Import::path),
+        Some("foo".to_owned()),
+        "only the second import should be preserved",
+    );
 }
 
 #[rstest]
