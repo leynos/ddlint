@@ -2,89 +2,21 @@ matches := []
 defined := {}
 reported := {}
 
-// Vale executes Tengo scripts without filesystem access, so this inlined
-// allow map mirrors the always-on acronyms from
-// .vale/Vocab/concordat/accept.txt. Keep both lists in sync: accept.txt
-// remains the canonical vocabulary reference, whilst this subset prevents the
-// first-use rule from repeatedly flagging ubiquitous abbreviations.
-allow := {
-  // Commonly accepted initialisms in this repo
-  "AGENTS": true,
-  "AND": true,
-  "API": true,
-  "ATOM": true,
-  "AT": true,
-  "BODY": true,
-  "CLI": true,
-  "COLON": true,
-  "COMMA": true,
-  "COMMENT": true,
-  "CPU": true,
-  "DECIDE": true,
-  "DECL": true,
-  "DEF": true,
-  "DNS": true,
-  "DX": true,
-  "EOF": true,
-  "EQEQ": true,
-  "EQ": true,
-  "ERROR": true,
-  "EXPR": true,
-  "FALSE": true,
-  "FN": true,
-  "GB": true,
-  "GPU": true,
-  "GUI": true,
-  "HTML": true,
-  "HTTPS": true,
-  "HTTP": true,
-  "IDE": true,
-  "IMPORT": true,
-  "IO": true,
-  "IP": true,
-  "JSON": true,
-  "LICENSE": true,
-  "LIT": true,
-  "MD": true,
-  "MIT": true,
-  "MUST": true,
-  "NODE": true,
-  "NOT": true,
-  "NUMBER": true,
-  "OK": true,
-  "OR": true,
-  "OS": true,
-  "OUTPUT": true,
-  "PLUS": true,
-  "POSIX": true,
-  "QA": true,
-  "RAM": true,
-  "README": true,
-  "SDK": true,
-  "SSH": true,
-  "TCP": true,
-  "TD": true,
-  "TLS": true,
-  "TOML": true,
-  "UDP": true,
-  "UI": true,
-  "UNIX": true,
-  "URL": true,
-  "USB": true,
-  "UTF": true,
-  "UX": true,
-  "YAML": true,
+text := import("text")
 
-  // Roman numerals appearing in API names
-  "II": true,
-  "III": true,
-  "IV": true,
-  "IX": true,
-  "VI": true,
-  "VII": true,
-  "VIII": true,
-  "XI": true,
-  "XII": true
+// BEGIN GENERATED ACRONYM LIST
+allowed_words := "ACE AGENTS AI AMI AND API ARN ASCII AST AT ATOM AWS BDD BODY CC CD CI CLI COLON COMMA COMMENT CPU " +
+  "CQRS CRLF CST DAG DATALOG DECIDE DECL DEF DNS DOT DRY DX EBNF EBS EOF EQ EQEQ ERROR EXPR EXTERN " +
+  "FALSE FN FP GB GCP GCS GET GNU GPU GUI HCL HTML HTTP HTTPS IAM ID IDE IDENT II III IMPLIES IMPORT " +
+  "INPUT IO IP IV IX JSON LF LG LICENSE LIT LLVM LPAREN LSP MD MIT MUST NODE NOT NUMBER OIDC OK OPA OR " +
+  "OS OUTPUT PD PLUS POSIX PR PROGRAM QA RAM README RPAREN RS SARIF SDK SHA SP SRP SSH TACOS TCP TD TL " +
+  "TLS TOML TRUE TYPE UDP UI UNIX URL US USB UTF UUID UX VI VII VIII VPC WHITESPACE XI XII XIII XIV XIX " +
+  "XV XVI XVII XVIII XX XXI XXII XXIII XXIV XXIX XXV XXVI XXVII XXVIII XXX YAML "
+// END GENERATED ACRONYM LIST
+
+allow := {}
+for word in text.fields(allowed_words) {
+  allow[word] = true
 }
 
 // Character classification helpers operate on ASCII bytes only. Multi-byte
@@ -188,29 +120,18 @@ advance_past_ignore := func(idx) {
 
 pos := 0
 for pos < n {
-  if pos+4 <= n && s[pos:pos+4] == "<!--" {
-    end := pos + 4
-    closed := false
-
-    for end < n {
-      if end+3 <= n && s[end:end+3] == "-->" {
-        comment_ranges = append(comment_ranges, {"begin": pos, "end": end + 3})
-        pos = end + 3
-        closed = true
-        break
-      }
-      end += 1
-    }
-
-    if !closed {
-      comment_ranges = append(comment_ranges, {"begin": pos, "end": n})
-      pos = n
-    }
-
-    continue
+  opener := text.index(s[pos:], "<!--")
+  if opener < 0 {
+    break
   }
-
-  pos += 1
+  begin := pos + opener
+  body := begin + 4
+  closer := text.index(s[body:], "-->")
+  pos = n
+  if closer >= 0 {
+    pos = body + closer + 3
+  }
+  comment_ranges = append(comment_ranges, {"begin": begin, "end": pos})
 }
 
 is_in_comment := func(idx) {
@@ -228,131 +149,109 @@ is_in_comment := func(idx) {
   return false
 }
 
+// Both fence and inline delimiters are runs of a single ASCII byte.
+run_end := func(start, limit, delimiter) {
+  cursor := start
+  for cursor < limit && s[cursor:cursor+1] == delimiter {
+    cursor += 1
+  }
+  return cursor
+}
+
 line_start := 0
-in_fence := false
 fence_char := ""
 fence_count := 0
 fence_begin := 0
-
 for line_start < n {
-  line_end := line_start
-  for line_end < n && s[line_end:line_end+1] != "\n" {
-    line_end += 1
+  line_end := n
+  newline := text.index(s[line_start:], "\n")
+  if newline >= 0 {
+    line_end = line_start + newline
   }
 
-  content_idx := line_start
-  for content_idx < line_end {
-    ch_line := s[content_idx:content_idx+1]
-    if ch_line != " " && ch_line != "\t" {
-      break
-    }
-    content_idx += 1
+  content := line_start
+  for content < line_end && (s[content:content+1] == " " || s[content:content+1] == "\t") {
+    content += 1
+  }
+  next_line := n
+  if line_end < n {
+    next_line = line_end + 1
   }
 
-  if !in_fence {
-    if content_idx < line_end {
-      fence_candidate := s[content_idx:content_idx+1]
-      if fence_candidate == "`" || fence_candidate == "~" {
-        candidate_idx := content_idx
-        count := 0
-        for candidate_idx < line_end && s[candidate_idx:candidate_idx+1] == fence_candidate {
-          count += 1
-          candidate_idx += 1
-        }
-        if count >= 3 {
-          in_fence = true
-          fence_char = fence_candidate
-          fence_count = count
-          fence_begin = line_start
-        }
-      }
-    }
-  } else {
-    if content_idx < line_end {
-      fence_candidate := s[content_idx:content_idx+1]
-      if fence_candidate == fence_char {
-        candidate_idx := content_idx
-        count := 0
-        for candidate_idx < line_end && s[candidate_idx:candidate_idx+1] == fence_char {
-          count += 1
-          candidate_idx += 1
-        }
-        if count >= fence_count {
-          fence_end := line_end
-          if line_end < n {
-            fence_end += 1
-          }
-          add_ignore_range(fence_begin, fence_end)
-          in_fence = false
-        }
+  if content < line_end {
+    delimiter := s[content:content+1]
+    if delimiter == "`" || delimiter == "~" {
+      count := run_end(content, line_end, delimiter) - content
+      if fence_char == "" && count >= 3 {
+        fence_char = delimiter
+        fence_count = count
+        fence_begin = line_start
+      } else if fence_char == delimiter && count >= fence_count {
+        add_ignore_range(fence_begin, next_line)
+        fence_char = ""
       }
     }
   }
-
-  if line_end >= n {
-    line_start = n
-  } else {
-    line_start = line_end + 1
-  }
+  line_start = next_line
+}
+if fence_char != "" {
+  add_ignore_range(fence_begin, n)
 }
 
-if in_fence {
-  add_ignore_range(fence_begin, n)
+// Look for an exact run length outside fenced blocks and earlier code spans.
+closing_ticks := func(cursor, ticks) {
+  for cursor < n {
+    next := advance_past_ignore(cursor)
+    if next != cursor {
+      cursor = next
+      continue
+    }
+    if s[cursor:cursor+1] != "`" {
+      cursor += 1
+      continue
+    }
+    end := run_end(cursor, n, "`")
+    if end - cursor == ticks {
+      return end
+    }
+    cursor = end
+  }
+  return -1
 }
 
 inline_pos := 0
 for inline_pos < n {
-  next_inline := advance_past_ignore(inline_pos)
-  if next_inline != inline_pos {
-    inline_pos = next_inline
+  next := advance_past_ignore(inline_pos)
+  if next != inline_pos {
+    inline_pos = next
     continue
   }
-
-  if inline_pos+1 <= n && s[inline_pos:inline_pos+1] == "`" {
-    j := inline_pos
-    ticks := 0
-    for j < n && s[j:j+1] == "`" {
-      ticks += 1
-      j += 1
-    }
-
-    if ticks > 0 {
-      search := j
-      found := false
-      for search < n {
-        next_search := advance_past_ignore(search)
-        if next_search != search {
-          search = next_search
-          continue
-        }
-
-        if search+1 <= n && s[search:search+1] == "`" {
-          k := search
-          count := 0
-          for k < n && s[k:k+1] == "`" {
-            count += 1
-            k += 1
-          }
-          if count == ticks {
-            add_ignore_range(inline_pos, k)
-            inline_pos = k
-            found = true
-            break
-          }
-          search = k
-          continue
-        }
-
-        search += 1
-      }
-
-      if found {
-        continue
-      }
+  if s[inline_pos:inline_pos+1] == "`" {
+    opener_end := run_end(inline_pos, n, "`")
+    closer := closing_ticks(opener_end, opener_end - inline_pos)
+    if closer >= 0 {
+      add_ignore_range(inline_pos, closer)
+      inline_pos = closer
+      continue
     }
   }
-
   inline_pos += 1
+}
+
+// Find the next visible delimiter without looking inside ignored spans.
+find_visible := func(cursor, delimiter) {
+  for cursor < n {
+    next := advance_past_ignore(cursor)
+    if next != cursor {
+      cursor = next
+      continue
+    }
+    if s[cursor:cursor+1] == delimiter {
+      break
+    }
+    cursor += 1
+  }
+  return cursor
 }
 
 link_pos := 0
@@ -366,20 +265,7 @@ for link_pos < n {
   ch_link := s[link_pos:link_pos+1]
 
   if ch_link == "[" {
-    close := link_pos + 1
-    for close < n {
-      next_close := advance_past_ignore(close)
-      if next_close != close {
-        close = next_close
-        continue
-      }
-
-      if s[close:close+1] == "]" {
-        break
-      }
-      close += 1
-    }
-
+    close := find_visible(link_pos + 1, "]")
     if close < n && close+1 < n && s[close+1:close+2] == "(" {
       paren := close + 2
       depth := 1
@@ -409,22 +295,11 @@ for link_pos < n {
       }
     }
   } else if ch_link == "<" {
-    end := link_pos + 1
-    for end < n {
-      next_end := advance_past_ignore(end)
-      if next_end != end {
-        end = next_end
-        continue
-      }
-
-      if s[end:end+1] == ">" {
-        add_ignore_range(link_pos, end+1)
-        link_pos = end + 1
-        break
-      }
-      end += 1
-    }
-    if link_pos != end + 1 {
+    end := find_visible(link_pos + 1, ">")
+    if end < n {
+      add_ignore_range(link_pos, end + 1)
+      link_pos = end + 1
+    } else {
       link_pos += 1
     }
     continue
