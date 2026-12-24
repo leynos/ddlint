@@ -179,3 +179,77 @@ pub(super) fn current_span(tokens: &[(SyntaxKind, Span)], src: &str, cursor: usi
 pub(super) fn expected_eof(src: &str, expected: SyntaxKind) -> Simple<SyntaxKind> {
     Simple::expected_input_found(src.len()..src.len(), [Some(expected)], None)
 }
+
+#[cfg(test)]
+mod tests {
+    //! Regression cases for index scanner delimiter boundaries.
+
+    use rstest::rstest;
+
+    use super::{SyntaxKind, TypeDepths, adjust_type_depths, update_delimiter_stack};
+
+    #[rstest]
+    #[case(SyntaxKind::T_LPAREN, SyntaxKind::T_RPAREN)]
+    #[case(SyntaxKind::T_LBRACKET, SyntaxKind::T_RBRACKET)]
+    #[case(SyntaxKind::T_LBRACE, SyntaxKind::T_RBRACE)]
+    #[case(SyntaxKind::T_LT, SyntaxKind::T_GT)]
+    fn tracks_nested_delimiters(#[case] open: SyntaxKind, #[case] close: SyntaxKind) {
+        let mut depths = TypeDepths::default();
+        for kind in [open, open, close] {
+            adjust_type_depths(kind, &mut depths);
+            assert!(
+                !depths.at_top_level(),
+                "{kind:?} should leave a delimiter open"
+            );
+        }
+
+        adjust_type_depths(close, &mut depths);
+        assert!(
+            depths.at_top_level(),
+            "balanced delimiters should restore top level"
+        );
+        adjust_type_depths(close, &mut depths);
+        assert!(
+            depths.at_top_level(),
+            "a surplus {close:?} should saturate at zero"
+        );
+    }
+
+    #[test]
+    fn combined_angle_tokens_operate_on_two_delimiters() {
+        let mut depths = TypeDepths::default();
+        adjust_type_depths(SyntaxKind::T_SHL, &mut depths);
+        adjust_type_depths(SyntaxKind::T_SHR, &mut depths);
+        assert!(
+            depths.at_top_level(),
+            ">> should close both angles opened by <<"
+        );
+
+        adjust_type_depths(SyntaxKind::T_SHL, &mut depths);
+        adjust_type_depths(SyntaxKind::T_GT, &mut depths);
+        assert!(
+            !depths.at_top_level(),
+            "one angle should remain after << followed by >"
+        );
+
+        adjust_type_depths(SyntaxKind::T_SHR, &mut depths);
+        assert!(
+            depths.at_top_level(),
+            ">> should saturate when only one angle remains"
+        );
+    }
+
+    #[test]
+    fn reports_mismatch_on_second_half_of_combined_closer() {
+        let mut stack = vec![SyntaxKind::T_RBRACKET, SyntaxKind::T_GT];
+        let span = 11..13;
+        let error = update_delimiter_stack(&mut stack, SyntaxKind::T_SHR, &span)
+            .expect_err("the second half of >> should require another angle opener");
+
+        assert_eq!(error.span(), span, "both halves of >> share the token span");
+        assert!(
+            stack.is_empty(),
+            "the mismatched expected closer should be consumed"
+        );
+    }
+}
