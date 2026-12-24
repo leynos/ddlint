@@ -202,6 +202,14 @@ static KEYWORDS: phf::Map<&'static str, SyntaxKind> = phf_map! {
 
 fn keyword_kind(ident: &str) -> Option<SyntaxKind> { KEYWORDS.get(ident).copied() }
 
+/// Whether the upstream lexer reserves this identifier spelling.
+///
+/// `index` and `on` are contextual in the upstream grammar. `string` is reserved
+/// there but uses a regular identifier token in this lexer.
+pub(crate) fn is_vmware_reserved_identifier(text: &str) -> bool {
+    text == "string" || (keyword_kind(text).is_some() && !matches!(text, "index" | "on"))
+}
+
 #[must_use]
 fn tokenize_impl(src: &str) -> Vec<(SyntaxKind, Span)> {
     let mut lexer = Token::lexer(src);

@@ -168,14 +168,14 @@ pub enum TransformerProgram {
     TransformerNoOutputs,
     TransformerExtraWs,
     TransformerDupInputs,
-    TransformerReservedNames,
+    TransformerContextualNames,
 }
 
 impl TransformerProgram {
     pub fn source(self) -> &'static str {
         match self {
             Self::TransformerSingleIo => {
-                "extern transformer normalize(input: UnnormalizedData): NormalizedData"
+                "extern transformer normalize(value: UnnormalizedData): NormalizedData"
             }
             Self::TransformerMultiIo => {
                 "extern transformer correlate(users: User, sessions: UserSession): UserActivity, SessionAlerts"
@@ -195,8 +195,8 @@ impl TransformerProgram {
             Self::TransformerDupInputs => {
                 "extern transformer dup_inputs(foo: Bar, foo: Baz): Out"
             }
-            Self::TransformerReservedNames => {
-                "extern transformer reserved(transformer: Type, extern: Type): out"
+            Self::TransformerContextualNames => {
+                "extern transformer contextual(on: string, value: Type): out"
             }
         }
     }
