@@ -460,7 +460,7 @@ dependencies = [
  "insta",
  "log",
  "logos",
- "metrics",
+ "metrics 0.25.1",
  "metrics-util",
  "num-bigint",
  "num-derive",
@@ -1222,6 +1222,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "metrics"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eb1b882a87a42420c952fbb7173ff4fa5d380b51eb26c95bf77435811201db7a"
+dependencies = [
+ "portable-atomic",
+ "rapidhash",
+]
+
+[[package]]
 name = "metrics-util"
 version = "0.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1231,7 +1241,7 @@ dependencies = [
  "crossbeam-utils",
  "hashbrown 0.16.1",
  "indexmap",
- "metrics",
+ "metrics 0.24.6",
  "ordered-float",
  "rand 0.9.5",
  "rand_xoshiro",
