@@ -59,7 +59,7 @@ def _reusable_job_routes(
                 f"{workflow_name}:{job_name} must pass install-mold: true"
             )
         return (SuiteConsumer(workflow_name, job_name, "mutation-cargo", None),)
-    if uses in {DEPENDABOT_AUTOMERGE, DELAYED_PR_COMMENT}:
+    if uses == DEPENDABOT_AUTOMERGE or DELAYED_PR_COMMENT.fullmatch(uses):
         # These immutable shared workflows call the GitHub API and have no consumer checkout.
         return ()
     raise BuildProvisioningError(
