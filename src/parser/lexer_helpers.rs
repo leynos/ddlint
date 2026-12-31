@@ -7,7 +7,7 @@
 
 use chumsky::prelude::*;
 
-use crate::SyntaxKind;
+use crate::{Span, SyntaxKind, parser::delimiter::is_access_follower};
 
 /// Convert a punctuation [`SyntaxKind`] to a printable character.
 ///
@@ -116,22 +116,51 @@ pub(super) fn ident() -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>>
 
 /// Parser for a rule atom: `Ident` with optional argument list.
 ///
+/// A module path continues after `::`. A dot continues the name only when the
+/// following identifier is an access field under [`is_access_follower`]. An
+/// upper-case name after a dot makes the dot a rule terminator, so the next
+/// declaration is not swallowed into this atom.
+///
 /// # Examples
 ///
 /// ```rust,ignore
 /// use ddlint::parser::lexer_helpers::atom;
-/// let parser = atom();
+/// let parser = atom(src);
 /// ```
-pub(super) fn atom() -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone {
+#[expect(
+    clippy::result_large_err,
+    reason = "the scanner's chumsky `Simple` error is large and `try_map` must return it unchanged"
+)]
+pub(super) fn atom(
+    src: &str,
+) -> impl Parser<SyntaxKind, (), Error = Simple<SyntaxKind>> + Clone + '_ {
     let ws = inline_ws().repeated();
 
+    let module_sep = just(SyntaxKind::T_COLON_COLON)
+        .padded_by(ws.clone())
+        .ignore_then(ident());
+    // A rejected dot must stay for the rule terminator, so `try_map` reports
+    // the failure without consuming input: `repeated` rewinds each failed
+    // iteration.
+    let access_sep = just(SyntaxKind::T_DOT).padded_by(ws.clone()).ignore_then(
+        just(SyntaxKind::T_IDENT)
+            .map_with_span(|_, span: Span| span)
+            .try_map(move |span, _| {
+                let text = src.get(span.clone()).unwrap_or("");
+                if is_access_follower(SyntaxKind::T_IDENT, text) {
+                    Ok(())
+                } else {
+                    Err(Simple::custom(
+                        span,
+                        "a dot after a name must introduce a field access",
+                    ))
+                }
+            })
+            .padded_by(ws.clone()),
+    );
+
     let scoped_ident = ident()
-        .then(
-            choice((just(SyntaxKind::T_COLON_COLON), just(SyntaxKind::T_DOT)))
-                .padded_by(ws.clone())
-                .ignore_then(ident())
-                .repeated(),
-        )
+        .then(choice((module_sep, access_sep)).repeated())
         .ignored()
         .padded_by(ws.clone());
 
@@ -299,9 +328,30 @@ mod tests {
     fn atom_accepts_optional_args() {
         let src = "foo(bar)";
         let tokens = tokenize(src);
-        let parser = atom();
+        let parser = atom(src);
         let res = parser.parse(Stream::from_iter(0..src.len(), tokens.into_iter()));
         assert!(res.is_ok());
+    }
+
+    #[test]
+    fn atom_consumes_an_access_dot() {
+        let src = "y.f";
+        let tokens = tokenize(src);
+        let parser = atom(src).then_ignore(end());
+        let res = parser.parse(Stream::from_iter(0..src.len(), tokens.into_iter()));
+        assert!(res.is_ok(), "access dot should stay inside the atom");
+    }
+
+    #[test]
+    fn atom_stops_before_a_rule_terminator_dot() {
+        let src = "x.C(y)";
+        let tokens = tokenize(src);
+        let parser = atom(src).then_ignore(just(SyntaxKind::T_DOT));
+        let res = parser.parse(Stream::from_iter(0..src.len(), tokens.into_iter()));
+        assert!(
+            res.is_ok(),
+            "an upper-case name after a dot should leave the dot as a terminator"
+        );
     }
 
     #[test]

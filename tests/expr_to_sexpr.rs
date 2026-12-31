@@ -246,11 +246,10 @@ fn for_loop_renders() {
     let expr = Expr::ForLoop {
         pattern: pat("item"),
         iterable: Box::new(var("items")),
-        guard: Some(Box::new(var("ready"))),
         body: Box::new(Expr::Call {
             callee: Box::new(var("emit")),
             args: vec![var("item")],
         }),
     };
-    assert_eq!(expr.to_sexpr(), "(for item items ready (call emit item))");
+    assert_eq!(expr.to_sexpr(), "(for item items (call emit item))");
 }

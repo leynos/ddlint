@@ -1,5 +1,5 @@
-//! Behavioural tests covering rule parsing with aggregations, `FlatMap`, and for-loop
-//! constructs.
+//! Behavioural tests covering rule parsing with aggregations, `FlatMap`, and `for`
+//! expressions.
 
 mod aggregations;
 mod body_bounds;
@@ -33,27 +33,4 @@ fn assert_body_terms_error_contains(rule: &Rule, expected_msg: &str) {
         has_error,
         "expected error containing '{expected_msg}', got: {errors:?}"
     );
-}
-
-/// Assert that a flattened body term at a given index is an Expression
-/// with the expected S-expression representation.
-#[track_caller]
-fn assert_expression_term_sexpr(terms: &[RuleBodyTerm], index: usize, expected_sexpr: &str) {
-    let Some(RuleBodyTerm::Expression(expr)) = terms.get(index) else {
-        panic!("expected expression term at index {index}");
-    };
-    assert_eq!(expr.to_sexpr(), expected_sexpr);
-}
-
-/// Assert that flattened rule terms match an ordered S-expression sequence.
-#[track_caller]
-fn assert_flattened_expression_terms(terms: &[RuleBodyTerm], expected: &[&str]) {
-    assert_eq!(
-        terms.len(),
-        expected.len(),
-        "flattened terms must match the expected expression count"
-    );
-    for (index, expected_sexpr) in expected.iter().enumerate() {
-        assert_expression_term_sexpr(terms, index, expected_sexpr);
-    }
 }

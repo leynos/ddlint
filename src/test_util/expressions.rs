@@ -151,18 +151,12 @@ pub fn field(name: impl Into<Name>, expr: Expr) -> (String, Expr) {
 
 /// Construct a for-loop expression node.
 #[must_use]
-pub fn for_loop(
-    pattern: impl Into<String>,
-    iterable: Expr,
-    guard: Option<Expr>,
-    body: Expr,
-) -> Expr {
+pub fn for_loop(pattern: impl Into<String>, iterable: Expr, body: Expr) -> Expr {
     let pattern_src = pattern.into();
     let parsed_pattern = parse_pattern_or_panic(&pattern_src);
     Expr::ForLoop {
         pattern: parsed_pattern,
         iterable: Box::new(iterable),
-        guard: guard.map(Box::new),
         body: Box::new(body),
     }
 }

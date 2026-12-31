@@ -6,6 +6,10 @@ Accepted on 17 November 2026. Braces are normative block expressions, bracket
 map literals replace brace map literals, and a scoped parser state keeps `;`
 from escaping a block item.
 
+Amended by ADR-0010 (2026-12-01): `BinaryOp::Seq` is deleted, so `BG-D3` no
+longer names a live operator and `BG-D11`'s propagation through control-flow
+tails has no operator left to suppress.
+
 ## Date
 
 2026-11-17.
@@ -260,3 +264,22 @@ in `docs/roadmap.md`:
   the colon form is not upstream.
 - **Accept `[]` as a ddlint extension.** The user directed upstream fidelity;
   `vec_empty()` and `map_empty()` are the upstream spellings.
+
+## Amendments
+
+### Amended by ADR-0010 (2026-12-01)
+
+[ADR 0010](adr-0010-semicolon-sequencing-and-for-statements.md) aligns `;`
+sequencing with upstream by deleting `BinaryOp::Seq`; `;` is a block-item
+separator and nothing else. Two decisions above are affected, and the original
+text is retained as history.
+
+- `BG-D3` named `BinaryOp::Seq` when it recorded that, inside braces, `;` is a
+  separator handled by the block parser rather than the operator. The separator
+  behaviour is unchanged; the operator no longer exists. A stray `;` outside a
+  block item reports `SEMICOLON_OUTSIDE_BLOCK_ERROR` once and is consumed for
+  recovery.
+- `BG-D11` keeps `;` from being swallowed by a control-flow tail. The scoped
+  state is retained and renamed `in_block_item`; it now only decides whether
+  the infix loop stops at `;`, because outside a block item there is no
+  sequencing operator to build.

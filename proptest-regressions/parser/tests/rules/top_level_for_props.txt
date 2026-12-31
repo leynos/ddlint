@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7da2cdceac22c83de57a5b99c522314afc8463d6a2b8ffe66768db869490e434 # shrinks to stmt = If { cond: "c(a)", then_branch: Match { scrutinee: "a", arms: [("x", If { cond: "c(a)", then_branch: CondAssign { expr: "c(a)", body: Insert { head: "A(a)", location: None } }, else_branch: None })] }, else_branch: None }
+cc 67b2d8183e45716591b5876a7be4eb2d4061b9a36f4249ea80204e58b90fb7dd # shrinks to stmt = Block([For { binder: None, atom: "Z(z)", guard: None, body: For { binder: None, atom: "Z(z)", guard: None, body: Assign { pattern: "x", value: "f(a)", body: Insert { head: "Z(z)", location: None } } } }, Assign { pattern: "x", value: "f(a)", body: For { binder: None, atom: "Z(z)", guard: None, body: For { binder: None, atom: "Z(z)", guard: None, body: Insert { head: "Z(z)", location: None } } } }])
+cc 6e9dc0f2193dd3685c751691d9e4144822f2acccf4c2a17268fa0926c8cb7f3f # shrinks to stmt = Match { scrutinee: "a", arms: [("x", Match { scrutinee: "a", arms: [("x", Assign { pattern: "x", value: "f(a)", body: Block([Insert { head: "Z(z)", location: Some("l(a)") }, Insert { head: "Z(z)", location: None }]) })] })] }
+cc 5041a43819840d40c66a27e11887ec62534a3121aa5b2aeed254ca78374ba90c # shrinks to stmt = Match { scrutinee: "a", arms: [("x", Block([Block([Block([Insert { head: "Z(z)", location: Some("l(a)") }, Insert { head: "Z(z)", location: None }])])]))] }

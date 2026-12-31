@@ -62,9 +62,8 @@ impl Expr {
             Self::ForLoop {
                 pattern,
                 iterable,
-                guard,
                 body,
-            } => format_for_loop(pattern, iterable, guard.as_deref(), body),
+            } => format_for_loop(pattern, iterable, body),
             Self::Match { scrutinee, arms } => format_match(scrutinee, arms),
             Self::Break => "(break)".to_owned(),
             Self::Continue => "(continue)".to_owned(),
@@ -156,18 +155,11 @@ fn format_if_else(condition: &Expr, then_branch: &Expr, else_branch: &Expr) -> S
     )
 }
 
-fn format_for_loop(
-    pattern: &Pattern,
-    iterable: &Expr,
-    guard: Option<&Expr>,
-    body: &Expr,
-) -> String {
-    let mut parts = vec![pattern.to_source(), iterable.to_sexpr()];
-    if let Some(condition) = guard {
-        parts.push(condition.to_sexpr());
-    }
-    parts.push(body.to_sexpr());
-    format_nary("for", parts)
+fn format_for_loop(pattern: &Pattern, iterable: &Expr, body: &Expr) -> String {
+    format_nary(
+        "for",
+        [pattern.to_source(), iterable.to_sexpr(), body.to_sexpr()],
+    )
 }
 
 fn format_match(scrutinee: &Expr, arms: &[MatchArm]) -> String {

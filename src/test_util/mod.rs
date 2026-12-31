@@ -8,6 +8,7 @@
 mod assertions;
 mod expressions;
 mod literals;
+mod semantic;
 
 pub use assertions::{
     assert_custom_parse_error_contains,
@@ -35,6 +36,19 @@ pub const MISSING_MAP_ARROW_ERROR: &str = crate::parser::error_messages::MISSING
 /// Diagnostic emitted for `[]`, which `DDlog` spells `vec_empty()`.
 pub const EMPTY_VECTOR_LITERAL_ERROR: &str =
     crate::parser::error_messages::EMPTY_VECTOR_LITERAL_ERROR;
+/// Diagnostic emitted when an `if` condition or branch is not a term.
+pub const IF_TERM_EXPECTED_ERROR: &str = crate::parser::error_messages::IF_TERM_EXPECTED_ERROR;
+/// Diagnostic emitted when `else` does not directly follow an `if` branch.
+pub const DANGLING_ELSE_ERROR: &str = crate::parser::error_messages::DANGLING_ELSE_ERROR;
+/// Diagnostic emitted when a `for` body is not a term.
+pub const FOR_BODY_TERM_ERROR: &str = crate::parser::error_messages::FOR_BODY_TERM_ERROR;
+/// Diagnostic emitted when a postfix form applies to a `for` expression.
+pub const FOR_POSTFIX_ERROR: &str = crate::parser::error_messages::FOR_POSTFIX_ERROR;
+/// Diagnostic emitted when an expression `for` carries an `if` guard.
+pub const FOR_GUARD_ERROR: &str = crate::parser::error_messages::FOR_GUARD_ERROR;
+/// Diagnostic emitted for `;` outside a block item.
+pub const SEMICOLON_OUTSIDE_BLOCK_ERROR: &str =
+    crate::parser::error_messages::SEMICOLON_OUTSIDE_BLOCK_ERROR;
 /// Diagnostic emitted when two block items lack the `;` between them.
 pub const BLOCK_ITEM_SEPARATOR_ERROR: &str =
     crate::parser::error_messages::BLOCK_ITEM_SEPARATOR_ERROR;
@@ -83,6 +97,7 @@ pub use literals::{
     lit_raw_str,
     lit_str,
 };
+pub use semantic::{render_semantic_rule, render_semantic_term};
 
 use crate::{Span, SyntaxKind, tokenize_with_trivia};
 

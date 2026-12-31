@@ -91,18 +91,20 @@ fn top_level_declarations_capture_identifier_name_spans(#[case] case: TopLevelDe
 
 #[rstest]
 fn semantic_rule_head_bindings_leave_name_span_unavailable() {
-    let source = "for (item_y in Source(item_y)) Output(item_y).";
+    // `other` is a fresh head binding; `item_y` would instead be a use of the
+    // statement's binder.
+    let source = "for (item_y in Source(item_y)) Output(other)";
     let parsed = parse_ok(source);
     let semantic_model = super::super::build(&parsed);
     let symbol = find_symbol(
         &semantic_model,
-        "item_y",
+        "other",
         DeclarationKind::RuleBinding,
         SymbolOrigin::SemanticRuleHead,
     );
 
     assert!(symbol.name_span().is_none());
-    assert_eq!(span_text(source, symbol.span()), source);
+    assert_eq!(span_text(source, symbol.span()), "Output(other)");
 }
 
 /// One binding declaration name-span case.
@@ -132,14 +134,6 @@ struct BindingDeclarationCase {
     expected_name_text: "assigned_x",
     expected_name_span_start: None,
     expected_span_text: "var assigned_x = Seed(result)",
-})]
-#[case(BindingDeclarationCase {
-    source: "Output(result) :- Source(result), for (item_y in Items(result)) Inner(result).",
-    symbol_name: "item_y",
-    origin: SymbolOrigin::ForPattern,
-    expected_name_text: "item_y",
-    expected_name_span_start: None,
-    expected_span_text: "for (item_y in Items(result)) Inner(result)",
 })]
 fn binding_declarations_capture_identifier_name_spans(#[case] case: BindingDeclarationCase) {
     let BindingDeclarationCase {
@@ -171,23 +165,27 @@ fn binding_declarations_capture_identifier_name_spans(#[case] case: BindingDecla
 }
 
 #[rstest]
-fn nested_for_loop_bindings_lack_name_span() {
+fn for_loop_bindings_lack_name_span(#[values("outer", "inner")] binding_name: &str) {
+    // The expression walker sees no CST handle for a loop pattern, so a loop
+    // binder reports the whole loop literal rather than an identifier span.
     let source = concat!(
-        "Output(x) :- Source(x), for (outer in Items(x)) for (inner in Nested(outer)) ",
-        "Inner(inner)."
+        "Output(x) :- Source(x), for (outer in Items(x)) { for (inner in Nested(outer)) { ",
+        "Inner(inner) } }."
     );
     let parsed = parse_ok(source);
     let semantic_model = super::super::build(&parsed);
-    let symbol = find_symbol(
-        &semantic_model,
-        "inner",
-        DeclarationKind::RuleBinding,
-        SymbolOrigin::ForPattern,
-    );
+    let symbols = symbols_named(&semantic_model, binding_name, DeclarationKind::RuleBinding);
+    let Some(symbol) = symbols.first() else {
+        panic!("missing `{binding_name}` binding");
+    };
 
-    assert!(symbol.name_span().is_none());
+    assert!(
+        symbol.name_span().is_none(),
+        "`{binding_name}` should not claim a precise identifier span"
+    );
     assert_eq!(
         span_text(source, symbol.span()),
-        "for (outer in Items(x)) for (inner in Nested(outer)) Inner(inner)"
+        "for (outer in Items(x)) { for (inner in Nested(outer)) { Inner(inner) } }",
+        "the binding span should cover the enclosing loop literal"
     );
 }

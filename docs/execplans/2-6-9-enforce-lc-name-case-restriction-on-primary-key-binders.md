@@ -143,7 +143,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 - [x] `EP-M3` imports.
   (2026-12-11) Implemented: manual import scanner with full path/alias
   consumption, `Import::alias()` returning the whole path, specification
-  section 5.2, register item 23, and the accepted/rejected tables. Gates pass
+  section 5.2, register item 25, and the accepted/rejected tables. Gates pass
   (2026-12-11).
 - [x] `EP-M4` case-predicate consolidation.
   (2026-12-11) Implemented: `pattern/mod.rs` and `qualified.rs` use

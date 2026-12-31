@@ -198,7 +198,7 @@ The expression-boundary heuristic decided as `D5` in the ExecPlan is a
 token-level approximation of the upstream expression grammar. Its known
 mismatches are recorded in the conformance register and scheduled for roadmap
 item `2.6.18`. Import alias policy is not part of this ADR; see specification
-section 5.2 and register item 23.
+section 5.2 and register item 25.
 
 ## Consequences
 

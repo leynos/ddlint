@@ -254,7 +254,7 @@ fn parse_expr_with_offset(src: &str, base_offset: usize) -> Result<Expr, Vec<Sim
     }
 }
 
-fn lower_by_ref_head(expr: Expr) -> Expr {
+pub(crate) fn lower_by_ref_head(expr: Expr) -> Expr {
     match expr {
         Expr::Unary {
             op: UnaryOp::Ref,

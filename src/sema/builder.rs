@@ -4,14 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use rowan::SyntaxNode;
 
-use super::resolve::{collect_head_binding_names, collect_pattern_binding_names};
 use crate::{
     Span,
     SyntaxKind,
-    parser::{
-        ast,
-        ast::{Pattern, SemanticRule, rule::text_range_to_span},
-    },
+    parser::{ast, ast::rule::text_range_to_span},
     sema::model::{
         DeclarationKind,
         Resolution,
@@ -188,86 +184,6 @@ impl SemanticModelBuilder {
                 maybe_node.map(ast::AstNode::syntax),
                 &term,
             );
-        }
-    }
-
-    pub(crate) fn collect_semantic_rules(&mut self, semantic_rules: &[SemanticRule]) {
-        for (rule_index, rule) in semantic_rules.iter().enumerate() {
-            let rule_span = rule.source_span();
-            let rule_scope = self.new_scope(ScopeSpec {
-                kind: ScopeKind::Rule,
-                parent: Some(self.program_scope),
-                origin: ScopeOrigin::SemanticRule {
-                    index: rule_index,
-                    origin: rule.origin(),
-                },
-                span: rule_span.clone(),
-            });
-
-            self.collect_head_expr(
-                rule.head(),
-                super::traverse::RuleHeadContext {
-                    scope: rule_scope,
-                    span: &rule_span,
-                    origin: SymbolOrigin::SemanticRuleHead,
-                },
-            );
-            // This is intentionally asymmetric with `traverse.rs`: AST rule-head
-            // bindings capture precise `SymbolSpec.name_span` values from
-            // `binding_spans`, but parse-time `SemanticRule` values do not
-            // retain the CST handles needed to recover those token spans here.
-            for binding_name in collect_head_binding_names(rule.head()) {
-                self.declare_symbol(SymbolSpec {
-                    name: binding_name,
-                    kind: DeclarationKind::RuleBinding,
-                    origin: SymbolOrigin::SemanticRuleHead,
-                    scope: rule_scope,
-                    span: rule_span.clone(),
-                    name_span: None,
-                    source_order: self.symbols.len(),
-                    visible_from_rule_order: 0,
-                });
-            }
-
-            for pattern in rule.patterns() {
-                self.declare_pattern_bindings(rule_scope, &rule_span, pattern);
-            }
-
-            for (literal_index, expr) in rule.body().iter().enumerate() {
-                self.collect_expression_term(
-                    expr,
-                    super::variables::VariableUseContext::new(
-                        rule_scope,
-                        literal_index,
-                        &rule_span,
-                        literal_index,
-                    ),
-                );
-            }
-        }
-    }
-
-    /// Declare the rule bindings introduced by one `for` pattern.
-    ///
-    /// Parse-time semantic rules do not currently preserve CST token handles,
-    /// so precise identifier spans are unavailable here.
-    fn declare_pattern_bindings(
-        &mut self,
-        rule_scope: ScopeId,
-        rule_span: &Span,
-        pattern: &Pattern,
-    ) {
-        for binding_name in collect_pattern_binding_names(pattern) {
-            self.declare_symbol(SymbolSpec {
-                name: binding_name,
-                kind: DeclarationKind::RuleBinding,
-                origin: SymbolOrigin::ForPattern,
-                scope: rule_scope,
-                span: rule_span.clone(),
-                name_span: None,
-                source_order: self.symbols.len(),
-                visible_from_rule_order: 0,
-            });
         }
     }
 

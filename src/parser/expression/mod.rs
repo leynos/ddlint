@@ -23,8 +23,22 @@ mod pattern_collection;
 mod pratt;
 mod prefix;
 mod qualified;
+mod statement;
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::take_token_visits;
 mod token_stream;
 
 pub use numeric::parse_numeric_literal;
 pub use pratt::parse_expression;
 pub(crate) use pratt::parse_rule_body_expression;
+#[cfg(test)]
+pub(crate) use statement::parse_top_level_statement;
+pub(crate) use statement::{
+    MatchArmStatement,
+    Statement,
+    StatementTerm,
+    TopLevelStatement,
+    parse_top_level_statements,
+};

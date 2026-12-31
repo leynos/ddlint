@@ -33,14 +33,6 @@ const BP_AND: u8 = 20;
 const BP_OR: u8 = 10;
 const BP_ASSIGN: u8 = 8;
 const BP_IMPLY: u8 = 5;
-const BP_SEQ: u8 = 0;
-
-/// Minimum binding power for an item inside a brace-delimited block.
-///
-/// Block items are parsed one above [`BinaryOp::Seq`] so the block parser, not
-/// the infix loop, owns `;`. Operator right-hand sides use higher binding
-/// powers, so they remain unaffected.
-pub(crate) const BLOCK_ITEM_MIN_BP: u8 = BP_SEQ + 1;
 
 const PREFIX_TABLE: &[(SyntaxKind, PrefixEntry)] = &[
     (
@@ -78,8 +70,7 @@ const INFIX_TABLE: &[(SyntaxKind, InfixEntry)] = &[
     // Ascribe (:) and Cast (as) bind tighter than logical operators and
     // assignment yet looser than arithmetic.
     // Logical operators outrank assignment, which still binds more tightly than
-    // Imply (=>) and Seq (;).
-    // Seq (;) remains lowest, with Imply (=>) just above it.
+    // Imply (=>). `;` has no binding power: it separates block items only.
     (
         SyntaxKind::T_COLON,
         InfixEntry {
@@ -243,7 +234,7 @@ const INFIX_TABLE: &[(SyntaxKind, InfixEntry)] = &[
     (
         SyntaxKind::T_FAT_ARROW,
         InfixEntry {
-            l_bp: BP_IMPLY, // Imply is above Seq, below Assign
+            l_bp: BP_IMPLY, // Imply is the loosest operator, below Assign
             r_bp: BP_IMPLY - 1,
             op: BinaryOp::Imply,
         },
@@ -259,17 +250,9 @@ const INFIX_TABLE: &[(SyntaxKind, InfixEntry)] = &[
     (
         SyntaxKind::T_EQ,
         InfixEntry {
-            l_bp: BP_ASSIGN, // Assign binds looser than logical operators but above Imply and Seq
+            l_bp: BP_ASSIGN, // Assign binds looser than logical operators but above Imply
             r_bp: BP_ASSIGN - 1,
             op: BinaryOp::Assign,
-        },
-    ),
-    (
-        SyntaxKind::T_SEMI,
-        InfixEntry {
-            l_bp: BP_SEQ, // Seq is lowest
-            r_bp: BP_SEQ + 1,
-            op: BinaryOp::Seq,
         },
     ),
 ];

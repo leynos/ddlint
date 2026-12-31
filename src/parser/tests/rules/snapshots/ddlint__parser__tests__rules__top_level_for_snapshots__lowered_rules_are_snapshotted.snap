@@ -1,0 +1,12 @@
+---
+source: src/parser/tests/rules/top_level_for_snapshots.rs
+expression: "rendered.join(\"\\n\")"
+---
+"for (A(a)) B(a)" => (call B a) :- (call A a)
+"for (r in A(a) if a > 0) if (ok(r)) B(a) else C(a)" => (call B a) :- r in (call A a), (> a 0), (call ok r) | (call C a) :- r in (call A a), (> a 0), not ((call ok r))
+"for (A(a)) match (a) { 0 -> B(a), _ -> C(a) }" => (call B a) :- (call A a), (match a (arm 0 true) (arm _ false)) | (call C a) :- (call A a), (match a (arm 0 false) (arm _ true))
+"for (A(a)) var b = f(a) in B(b)" => (call B b) :- (call A a), var b = (call f a)
+"for (A(a)) { B(a); skip; C(a) }" => (call B a) :- (call A a) | (call C a) :- (call A a)
+"for (a in A(a)) for (b in B(b)) Pair(a, b)" => (call Pair a b) :- a in (call A a), b in (call B b)
+"for (A(a)) B(a) @ l(a)" => (call B a) @ (call l a) :- (call A a)
+"for (A(a)) B(a)\nR(x) :- A(x)." => (call B a) :- (call A a)

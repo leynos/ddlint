@@ -1,0 +1,11 @@
+error[E0603]: struct `SemanticRuleSpec` is private
+ --> tests/ui/semantic_rule_spec_private.rs:3:26
+  |
+3 | use ddlint::parser::ast::SemanticRuleSpec;
+  |                          ^^^^^^^^^^^^^^^^ private struct
+  |
+note: the struct `SemanticRuleSpec` is defined here
+ --> src/parser/ast/mod.rs
+  |
+  | pub(crate) use semantic_rule::SemanticRuleSpec;
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

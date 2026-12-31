@@ -7,10 +7,7 @@
 use rstest::rstest;
 
 use crate::{
-    parser::{
-        ast::{BinaryOp, Expr},
-        expression::parse_expression,
-    },
+    parser::{ast::Expr, expression::parse_expression},
     test_util::{
         UNCLOSED_BLOCK_ERROR,
         assert_parse_error,
@@ -48,14 +45,6 @@ fn parses_continue_expressions(#[case] src: &str, #[case] expected: Expr) {
 #[case("return", return_expr(None))]
 #[case("return value", return_expr(Some(var("value"))))]
 #[case("return (x, y)", return_expr(Some(tuple(vec![var("x"), var("y")]))))]
-#[case(
-    "return; x",
-    Expr::Binary {
-        op: BinaryOp::Seq,
-        lhs: Box::new(return_expr(None)),
-        rhs: Box::new(var("x")),
-    },
-)]
 #[case("{ return }", block(vec![], Some(return_expr(None))))]
 #[case("(return)", Expr::Group(Box::new(return_expr(None))))]
 #[case("(return,)", tuple(vec![return_expr(None)]))]
@@ -83,15 +72,15 @@ fn return_with_unclosed_block_reports_block_error() {
 #[rstest]
 #[case(
     "for (item in items) break",
-    for_loop("item", var("items"), None, break_expr())
+    for_loop("item", var("items"), break_expr())
 )]
 #[case(
     "for (item in items) continue",
-    for_loop("item", var("items"), None, continue_expr())
+    for_loop("item", var("items"), continue_expr())
 )]
 #[case(
     "for (item in items) return value",
-    for_loop("item", var("items"), None, return_expr(Some(var("value"))))
+    for_loop("item", var("items"), return_expr(Some(var("value"))))
 )]
 fn parses_control_flow_in_for_loops(#[case] src: &str, #[case] expected: Expr) {
     let expr = parse_expression(src).unwrap_or_else(|e| panic!("source {src:?} errors: {e:?}"));

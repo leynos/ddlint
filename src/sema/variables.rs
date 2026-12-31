@@ -18,8 +18,8 @@ use crate::{
 
 #[derive(Clone, Copy)]
 pub(super) struct ForLoopExprs<'a> {
+    pub(super) pattern: &'a crate::parser::ast::Pattern,
     pub(super) iterable: &'a Expr,
-    pub(super) guard: Option<&'a Expr>,
     pub(super) body: &'a Expr,
 }
 
@@ -250,14 +250,13 @@ impl SemanticModelBuilder {
     fn walk_variable_uses_loop_and_match(&mut self, expr: &Expr, context: VariableUseContext<'_>) {
         match expr {
             Expr::ForLoop {
+                pattern,
                 iterable,
-                guard,
                 body,
-                ..
-            } => self.walk_for_loop_uses(
+            } => self.walk_for_loop_scope(
                 ForLoopExprs {
+                    pattern,
                     iterable,
-                    guard: guard.as_deref(),
                     body,
                 },
                 context,
@@ -273,14 +272,6 @@ impl SemanticModelBuilder {
         }
     }
 
-    fn walk_for_loop_uses(&mut self, exprs: ForLoopExprs<'_>, context: VariableUseContext<'_>) {
-        self.walk_variable_uses(exprs.iterable, context);
-        if let Some(guard) = exprs.guard {
-            self.walk_variable_uses(guard, context);
-        }
-        self.walk_variable_uses(exprs.body, context);
-    }
-
     fn walk_map_entries_uses(&mut self, entries: &[(Expr, Expr)], context: VariableUseContext<'_>) {
         for (key, value) in entries {
             self.walk_variable_uses(key, context);
@@ -288,7 +279,7 @@ impl SemanticModelBuilder {
         }
     }
 
-    fn record_variable_use(&mut self, name: &str, context: VariableUseContext<'_>) {
+    pub(super) fn record_variable_use(&mut self, name: &str, context: VariableUseContext<'_>) {
         let resolution = self.resolve_name(context, UseKind::Variable, name);
         self.uses.push(UseSite {
             name: name.to_owned(),

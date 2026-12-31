@@ -56,8 +56,7 @@ Current pipeline guarantees are intentionally narrow:
 - `parse()` does **not** classify rule-body aggregations or report duplicate or
   wrong-arity aggregation diagnostics in `Parsed::errors()`.
 - Aggregation classification and validation happen when callers request
-  rule-body semantic terms through `Rule::body_terms()` or
-  `Rule::flattened_body_terms()`.
+  rule-body semantic terms through `Rule::body_terms()`.
 
 The expression parser is a bespoke Pratt parser over the token stream. It does
 not use `chumsky::pratt`; operator binding powers are defined centrally in
@@ -162,18 +161,19 @@ conformance register.
 ### Block expressions and the `;` state
 
 - `T_LBRACE` always dispatches to `parse_block`. `parse_block_items` reads each
-  item at `BLOCK_ITEM_MIN_BP` (`BP_SEQ + 1`), so an item cannot absorb the
-  following `;` through the sequencing operator.
+  item at `parse_expr(0)` and consumes `;` as the block-item separator, so an
+  item cannot absorb it as an operator.
 - `classify_block_follow` maps the item position (`Opening`, `AfterItem`,
   `AfterSeparator`) and the next token to the next action, which keeps the
   empty-item and missing-separator diagnostics in one place.
 - `;`-terminating is a scoped Pratt flag set only while parsing block items.
   `with_nested_delimiter_scope` wraps every nested delimiter context -
   parentheses, brackets, braces, call arguments, and match arms - so a `;`
-  inside those delimiters keeps its sequencing meaning. A `for` guard uses
-  `with_guard_expression_scope`, which clears the `;` state and keeps the
-  struct-literal guard active, so `ident {` there is not a struct literal. This
-  is the `BG-D11` invariant and the subject of `V-B2` to `V-B4`.
+  inside those delimiters is diagnosed as a stray separator unless an enclosing
+  block item makes it a separator. A `for` guard uses
+  `with_guard_expression_scope`, which clears the block-item context while the
+  forbidden guard is consumed; expression `for` loops take no guard. This is the
+  `BG-D11` invariant and the subject of `V-B2` to `V-B4`.
 - `BlockExpr::from_items` returns `None` exactly for an empty item list that
   ends with `;`, which is the `{ ; }`-style empty item already rejected by
   `classify_block_follow`.
@@ -244,8 +244,9 @@ The current aggregation boundary is helper-stage rather than parse-stage:
 - `Rule::body_terms()` recognizes `group_by(project, key)` and legacy
   `Aggregate((key), project)` literals, normalizes legacy argument order, and
   enforces the at-most-one-per-rule-body rule.
-- `Rule::flattened_body_terms()` reuses that same boundary after flattening
-  nested `for` loops.
+- A rule-body `for` is an expression clause, so it is one
+  `RuleBodyTerm::Expression`; aggregation misuse inside its body is still
+  detected by the same boundary.
 - `Parsed::errors()` remains reserved for scanner, CST, top-level `for`, and
   parser-validator diagnostics; it does not include aggregation misuse unless a
   caller explicitly requests rule-body semantic extraction.

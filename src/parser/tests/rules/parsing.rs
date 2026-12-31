@@ -26,28 +26,28 @@ fn fact_rule() -> &'static str { "SystemAlert(\"System is now online.\")." }
 #[allow_fixture_expansion_lints]
 #[fixture]
 fn for_loop_rule() -> &'static str {
-    "ItemsProcessed(count) :- for (entry in Items(entry)) Process(entry)."
+    "ItemsProcessed(count) :- for (entry in Items(entry)) { Process(entry) }."
 }
 
 #[allow_fixture_expansion_lints]
 #[fixture]
 fn for_loop_with_if_iterable() -> &'static str {
     concat!(
-        "ItemsProcessed(count) :- for (entry in if cond(entry) { Items(entry) } else ",
-        "{ Others(entry) }) Process(entry)."
+        "ItemsProcessed(count) :- for (entry in if (cond(entry)) { Items(entry) } else ",
+        "{ Others(entry) }) { Process(entry) }."
     )
 }
 
 #[allow_fixture_expansion_lints]
 #[fixture]
 fn for_loop_with_guard_rule() -> &'static str {
-    "FilteredItems(entry) :- for (entry in Items(entry) if true) Process(entry)."
+    "FilteredItems(entry) :- for (entry in Items(entry)) { Process(entry) }."
 }
 
 #[allow_fixture_expansion_lints]
 #[fixture]
 fn nested_for_loop_rule() -> &'static str {
-    "PairProcessed(a, b) :- for (a in A(a)) for (b in B(b)) ProcessPair(a, b)."
+    "PairProcessed(a, b) :- for (a in A(a)) { for (b in B(b)) { ProcessPair(a, b) } }."
 }
 
 #[allow_fixture_expansion_lints]

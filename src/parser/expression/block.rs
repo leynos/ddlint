@@ -16,7 +16,7 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        ast::{BLOCK_ITEM_MIN_BP, BlockExpr, Expr},
+        ast::{BlockExpr, Expr},
         error_messages::{
             BLOCK_ITEM_SEPARATOR_ERROR,
             EMPTY_BLOCK_ITEM_ERROR,
@@ -49,7 +49,7 @@ pub(super) enum BlockFollow {
     Close,
     /// Consume `;` and await the next item.
     Separator,
-    /// Parse one item at [`BLOCK_ITEM_MIN_BP`].
+    /// Parse one block item.
     Item,
     /// Report an empty item.
     EmptyItem,
@@ -134,7 +134,7 @@ where
                     position = ItemPosition::AfterSeparator;
                 }
                 BlockFollow::Item => {
-                    let item = self.parse_expr(BLOCK_ITEM_MIN_BP)?;
+                    let item = self.parse_expr(0)?;
                     items.push(item);
                     position = ItemPosition::AfterItem;
                 }

@@ -1,8 +1,7 @@
 //! Scanner for relation declarations.
 //!
-//! Parses relation declarations before CST construction, including role/kind
-//! preambles, record and bracket body forms, ref markers, and primary-key
-//! clause recovery.
+//! Parses role/kind preambles, record and bracket bodies, ref markers, and
+//! primary-key clause recovery before CST construction.
 
 mod cursor;
 mod preamble;
@@ -40,15 +39,14 @@ use super::{BodyForm, RelationSuffixContext, utils::State};
 pub(super) type ScanResult<T> = Result<T, Box<Simple<SyntaxKind>>>;
 
 /// One relation declaration's scan outcome.
+///
+/// `end` is the accepted span's end, `None` when the declaration is rejected
+/// and exposes no relation. `skip_from` marks an accepted but recovered suffix.
 #[derive(Debug)]
 struct ParsedRelation {
-    /// End of the accepted declaration span; `None` when the declaration is
-    /// rejected and exposes no relation.
     end: Option<usize>,
-    /// Offset at which scanning resumes after the declaration.
     recovery_end: usize,
     error: Option<Simple<SyntaxKind>>,
-    /// Start of a suffix skipped for an accepted but recoverable relation.
     skip_from: Option<usize>,
 }
 
@@ -63,10 +61,8 @@ impl ParsedRelation {
         }
     }
 
-    /// A declaration that is exposed but whose suffix is rejected.
-    ///
-    /// The relation span ends at `body_end`; the suffix from `body_end` to
-    /// `recovery_end` is skipped so rule scanning cannot reinterpret it.
+    /// A declaration exposed up to `body_end`, whose rejected suffix is
+    /// skipped so rule scanning cannot reinterpret it.
     fn recoverable(body_end: usize, recovery_end: usize, message: &'static str) -> Self {
         Self {
             end: Some(body_end),
@@ -95,26 +91,50 @@ pub(crate) struct RelationScan {
     pub(crate) errors: Vec<Simple<SyntaxKind>>,
 }
 
-/// Extract relation declaration spans from the token stream.
+/// Extract relation declaration spans without statement boundaries.
 ///
-/// * `tokens` - Slice of `(SyntaxKind, Span)` pairs representing the tokenised source.
-/// * `src` - Source string used for span slicing and diagnostic context.
-///
-/// Returns the accepted spans, the recovery ranges excluded from rule and
-/// top-level `for` scanning, and any parse errors.
+/// Test helper for [`collect_relation_spans_with_boundaries`].
+#[cfg(test)]
 pub(crate) fn collect_relation_spans(tokens: &[(SyntaxKind, Span)], src: &str) -> RelationScan {
+    collect_relation_spans_with_boundaries(tokens, src, &[])
+}
+
+/// Extract relation declaration spans, skipping top-level `for` statements.
+///
+/// A statement's body can begin with a bare atom on its own line, which would
+/// otherwise look like a relation declaration, so statement spans are skipped
+/// wholesale. Their ends still count as line starts, because a declaration may
+/// follow a statement on the same line.
+///
+/// A rejected declaration also contributes a skipped range, so later scanners
+/// cannot reinterpret its tokens as an import or a rule.
+pub(crate) fn collect_relation_spans_with_boundaries(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+    statement_spans: &[Span],
+) -> RelationScan {
     let mut st: State<'_> = State::new(tokens, src, Vec::new());
     let mut skipped = Vec::new();
     let mut context = RelationScanContext::default();
+    let statement_ends: Vec<usize> = statement_spans.iter().map(|span| span.end).collect();
 
+    let stream = TokenStream::new(tokens, src);
     while let Some(&(kind, ref span_ref)) = st.stream.peek() {
         let span = span_ref.clone();
+        if let Some(statement) = statement_spans
+            .iter()
+            .find(|statement| statement.start <= span.start && span.start < statement.end)
+        {
+            st.stream.skip_until(statement.end);
+            context.observe_until(&stream, st.stream.cursor());
+            continue;
+        }
         let skipped_range = if is_relation_candidate(kind) {
             handle_candidate(
                 &mut st,
                 &mut skipped,
                 span,
-                context.is_top_level_line_start(),
+                context.is_top_level_line_start(&statement_ends),
             )
         } else {
             st.stream.advance();
@@ -124,7 +144,7 @@ pub(crate) fn collect_relation_spans(tokens: &[(SyntaxKind, Span)], src: &str) -
             context.skip_rejected(&range, src);
             context.observed = st.stream.cursor();
         }
-        context.observe_until(&TokenStream::new(tokens, src), st.stream.cursor());
+        context.observe_until(&stream, st.stream.cursor());
     }
 
     let (spans, errors) = st.into_parts();
@@ -266,16 +286,10 @@ fn is_bare_rule_or_fact(
 
     let mut next = *cursor;
     let saw_newline = skip_trivia_and_check_newline(tokens, src, &mut next);
-    if tokens.get(next).is_none() || starts_primary_key(tokens, src, next) {
-        *cursor = next;
-        return false;
-    }
-    if saw_newline {
-        return false;
-    }
-
+    let is_rule =
+        !saw_newline && tokens.get(next).is_some() && !starts_primary_key(tokens, src, next);
     *cursor = next;
-    true
+    is_rule
 }
 
 fn skip_trivia_and_check_newline(
@@ -298,19 +312,24 @@ fn skip_trivia_and_check_newline(
 struct RelationScanContext {
     delimiters: Vec<SyntaxKind>,
     previous_non_trivia: Option<SyntaxKind>,
+    previous_non_trivia_end: usize,
     saw_newline_since_non_trivia: bool,
     /// Index of the next token to observe.
     observed: usize,
 }
 
 impl RelationScanContext {
-    fn is_top_level_line_start(&self) -> bool {
+    fn is_top_level_line_start(&self, statement_ends: &[usize]) -> bool {
+        let after_statement = statement_ends.contains(&self.previous_non_trivia_end);
         self.delimiters.is_empty()
             && self.previous_non_trivia.is_none_or(|previous| {
                 // A `;` terminates the enclosing statement, so the next
-                // declaration may start on the same line. Otherwise a newline
-                // must separate statements.
-                (self.saw_newline_since_non_trivia || previous == SyntaxKind::T_SEMI)
+                // declaration may start on the same line. A top-level `for`
+                // statement ends without a separator, so its end is a boundary
+                // too. Otherwise a newline must separate statements.
+                (after_statement
+                    || self.saw_newline_since_non_trivia
+                    || previous == SyntaxKind::T_SEMI)
                     && !matches!(
                         previous,
                         SyntaxKind::K_ON
@@ -330,6 +349,7 @@ impl RelationScanContext {
 
         adjust_stack(kind, &mut self.delimiters);
         self.previous_non_trivia = Some(kind);
+        self.previous_non_trivia_end = span.end;
         self.saw_newline_since_non_trivia = false;
     }
 

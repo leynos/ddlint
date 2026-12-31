@@ -6,9 +6,11 @@
 
 mod build;
 mod builder;
+mod loop_scope;
 mod model;
 mod resolve;
 mod scope_origin;
+mod semantic_rules;
 mod traverse;
 mod variables;
 

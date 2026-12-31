@@ -21,6 +21,8 @@ pub enum ScopeKind {
     Rule,
     /// Nested scope created for a `for`-loop body.
     ForLoop,
+    /// Scope created for one top-level `for` statement's binders.
+    ForStatement,
     /// Nested scope created for a closure body.
     Closure,
 }
@@ -46,6 +48,14 @@ pub enum ScopeOrigin {
     ForLoop {
         /// Index of the enclosing rule's body literal that holds the loop.
         literal_index: usize,
+    },
+    /// Scope for one top-level `for` statement.
+    ///
+    /// Each lowered rule's scope is a child, so a binder is declared once even
+    /// when one statement lowers into several rules.
+    TopLevelForStatement {
+        /// Index of the statement among the parsed top-level statements.
+        index: usize,
     },
     /// Scope for a closure body.
     Closure {

@@ -7,18 +7,40 @@ use super::Pratt;
 use crate::{
     Span,
     SyntaxKind,
-    parser::{ast::Expr, expression::qualified::is_qualified_function_callee},
+    parser::{
+        ast::Expr,
+        delimiter::is_access_follower,
+        error_messages::FOR_POSTFIX_ERROR,
+        expression::qualified::is_qualified_function_callee,
+    },
 };
+
+/// Whether `expression` is a `for`, possibly wrapped in parentheses.
+///
+/// A grouped loop still has type `()`, so a postfix form applied through the
+/// group is the same defect as applying it directly.
+fn is_for_expression(expression: &Expr) -> bool {
+    match expression {
+        Expr::ForLoop { .. } => true,
+        Expr::Group(inner) => is_for_expression(inner),
+        _ => false,
+    }
+}
 
 impl<I> Pratt<'_, I>
 where
     I: Iterator<Item = (SyntaxKind, Span)> + Clone,
 {
     /// Parse highest-precedence postfix operators.
-    pub(super) fn parse_postfix(&mut self, mut lhs: Expr) -> Option<Expr> {
+    pub(in crate::parser::expression) fn parse_postfix(&mut self, mut lhs: Expr) -> Option<Expr> {
         let mut pending_diff_span: Option<Span> = None;
         loop {
-            match self.ts.peek_kind() {
+            if is_for_expression(&lhs) {
+                self.reject_for_postfix();
+            }
+            let kind = self.ts.peek_kind();
+            let terminating_dot = kind == Some(SyntaxKind::T_DOT) && self.ends_at_terminating_dot();
+            match kind {
                 Some(SyntaxKind::T_APOSTROPHE) => {
                     self.handle_diff_marker(&mut pending_diff_span)?;
                     continue;
@@ -29,6 +51,7 @@ where
                 Some(SyntaxKind::T_LBRACKET) => {
                     lhs = self.parse_bit_slice_postfix(lhs)?;
                 }
+                Some(SyntaxKind::T_DOT) if terminating_dot => break,
                 Some(SyntaxKind::T_DOT) => {
                     lhs = self.parse_dot_access_postfix(lhs)?;
                 }
@@ -44,6 +67,43 @@ where
 
         self.validate_no_pending_diff(&mut pending_diff_span)?;
         Some(lhs)
+    }
+
+    /// Report a postfix form applied to a `for` expression.
+    ///
+    /// A `for` has type `()`, so upstream type inference rejects every such
+    /// program; reporting at parse time stops `for (x in xs) f(x)` from
+    /// silently meaning `(for (x in xs) f)(x)`.
+    fn reject_for_postfix(&mut self) {
+        let applies = match self.ts.peek_kind() {
+            Some(
+                SyntaxKind::T_LPAREN
+                | SyntaxKind::T_LBRACKET
+                | SyntaxKind::T_DOT
+                | SyntaxKind::T_APOSTROPHE,
+            ) => true,
+            Some(SyntaxKind::T_MINUS) => self.ts.peek_nth_kind(1) == Some(SyntaxKind::T_LT),
+            _ => false,
+        };
+        if !applies {
+            return;
+        }
+        let span = self.ts.peek_span().unwrap_or_else(|| self.ts.eof_span());
+        self.ts.push_error(span, FOR_POSTFIX_ERROR);
+    }
+
+    /// Whether this dot is a statement terminator rather than a field access.
+    fn ends_at_terminating_dot(&mut self) -> bool {
+        if !self.in_statement() {
+            return false;
+        }
+        match self.ts.peek_nth(1) {
+            Some((kind, span)) => {
+                let text = self.ts.slice(&span);
+                !is_access_follower(kind, &text)
+            }
+            None => true,
+        }
     }
 
     fn parse_function_call_postfix(&mut self, lhs: Expr) -> Option<Expr> {

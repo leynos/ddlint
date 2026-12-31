@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7ff25c42ec786ffcb238529bda38091d1f7203d992ae39e3d0e5497b94d9f9a4 # shrinks to stmt = For { binder: None, atom: "Z(z)", guard: None, body: For { binder: None, atom: "Z(z)", guard: None, body: If { cond: "c(a)", then_branch: CondAssign { expr: "c(a)", body: Insert { head: "Z(z)", location: None } }, else_branch: None } } }

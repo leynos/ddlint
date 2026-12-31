@@ -1,0 +1,10 @@
+error[E0624]: associated function `new` is private
+ --> tests/ui/semantic_rule_new_private.rs:6:38
+  |
+6 |     let _constructor = SemanticRule::new;
+  |                                      ^^^ private associated function
+  |
+ ::: src/parser/ast/semantic_rule.rs
+  |
+  |     pub(crate) fn new(spec: SemanticRuleSpec) -> Self {
+  |     ------------------------------------------------- private associated function defined here

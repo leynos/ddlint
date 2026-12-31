@@ -64,7 +64,7 @@ fn parse_tokens_reports_unrecognized_token_for_error_token() {
     let src = "@";
     let tokens = vec![(SyntaxKind::N_ERROR, 0..src.len())];
 
-    let (_spans, _skipped, errors) = parse_tokens(
+    let (_spans, errors) = parse_tokens(
         &tokens,
         src,
         &super::super::observability::NoopParseObserver,
@@ -94,7 +94,7 @@ fn span_builder_failure_reports_diagnostic_after_existing_errors() {
         errors: vec![chumsky::error::Simple::custom(4..5, "rule failure")],
     };
 
-    let (spans, _skipped, errors) = build_parsed_spans(&observer, input);
+    let (spans, errors) = build_parsed_spans(&observer, input);
 
     assert_eq!(spans, ParsedSpans::default());
     let messages: Vec<_> = errors
