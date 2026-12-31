@@ -148,6 +148,10 @@ Times come from git commits (UTC) or, without a commit, the date.
 - [x] `EP-M4` case-predicate consolidation.
   (2026-12-11) Implemented: `pattern/mod.rs` and `qualified.rs` use
   `ident_case`; the transformer helper is untouched. Gates pass (2026-12-11).
+- [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
+  it with the relation scanner: statement boundaries and rejected-range masking
+  now compose in one orchestration. All gates pass on the merged tree and the
+  budget is re-measured against the new merge-base.
 - [x] `EP-M5` documentation and closure.
   (2026-12-11) Implemented: users' guide, implementation notes, developer's
   guide, repository layout, design document, CHANGELOG, migration guide,
@@ -278,27 +282,35 @@ Times come from git commits (UTC) or, without a commit, the date.
 - D12. Leave the three uncompiled test files unchanged; no milestone edits,
   revives, or deletes them. Reviving them would bring in failures unrelated to
   2.6.9.
+- D13 (2026-12-31). When `main` lands 2.6.10, keep both behaviours rather than
+  replaying either side: the relation scanner accepts statement boundaries and
+  returns rejected ranges, and the orchestration masks those ranges for the
+  other declaration scanners. Neither `collect_relation_spans` losing its
+  statement parameter nor dropping rejected-range masking is acceptable,
+  because each guards a distinct defect.
 
 ## Outcomes & retrospective
 
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
-documentation are delivered. Final budget, counting `src/` and `tests/`
-changes: code is 42 files and 1,497 net lines (limit 48 files and 1,500 lines);
-documentation is 13 files and 276 net lines (limit 16 files and 450 lines); the
-configuration changes are none. Two redundant accessor tests and one duplicated
-snapshot test were removed while trimming to the code budget; the contract
-table, generated agreement properties, and the BDD features cover the same
-behaviour.
+documentation are delivered. Final budget, counting `src/` and `tests/` changes
+against the merge-base with `main`: code is 42 files and 1,479 net lines (limit
+48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
+16 files and 450 lines); the configuration changes are none. The documentation
+file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
+in this series landed. Two redundant accessor tests and one duplicated snapshot
+test were removed while trimming to the code budget; the contract table,
+generated agreement properties, and the BDD features cover the same behaviour.
 
 Every gate passes: `make check-fmt`; `make lint`, including interrogate,
 Clippy, rustdoc, the Clippy policy proof, Whitaker, spelling, YAML lint, and
-actionlint; `make markdownlint`; and `make nixie`. `make test` was completed as
-four staged equivalents of its three Cargo invocations because the host's
-two-hour background ceiling interrupted the monolithic run; all stages exited
-zero (1,059 unit tests, 555 integration tests, three trybuild suites, and 41
-doctests). All 11 seeded faults failed their named test and were reverted
-byte-for-byte, with the tree diff hash unchanged.
+actionlint; `make markdownlint`; and `make nixie`. `make test` was first
+completed as four staged equivalents of its three Cargo invocations because the
+host's two-hour background ceiling interrupted the monolithic run, and later as
+the single monolithic run once the branch had merged `main`'s 2.6.10 work;
+every run exited zero (later total: 1,927 tests across 63 result blocks). All
+11 seeded faults failed their named test and were reverted byte-for-byte, with
+the tree diff hash unchanged.
 
 Lessons: the accessor and the scanner must share one acceptance module or they
 drift; a fault should carry its recovery extent so the caller cannot resume in
