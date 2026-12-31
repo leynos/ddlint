@@ -284,8 +284,8 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/`
-changes: code is 42 files and 1,498 net lines (limit 48 files and 1,500 lines);
-documentation is 11 files and 256 net lines (limit 16 files and 450 lines); the
+changes: code is 42 files and 1,497 net lines (limit 48 files and 1,500 lines);
+documentation is 13 files and 276 net lines (limit 16 files and 450 lines); the
 configuration changes are none. Two redundant accessor tests and one duplicated
 snapshot test were removed while trimming to the code budget; the contract
 table, generated agreement properties, and the BDD features cover the same
@@ -606,8 +606,8 @@ Each commit below passes the gates.
      - add `src/parser/ident_case.rs`;
      - add `src/parser/primary_key_clause/mod.rs` with
        `binder_group(tokens, src) -> Result<Span, BinderFault>` and
-       `expression_starts(tokens, src, after) -> bool`, the latter implementing
-       `D5`;
+       `expression_start(tokens, src, after) -> Option<usize>`, the latter
+       implementing `D5`;
      - use both in `parse_primary_key_clause`, replacing
        `is_binder_identifier_list` and the optional-expression branch, with
        the `D3` anchors.
@@ -817,9 +817,22 @@ A second review round found three more items, also fixed:
   agreement properties, removing a redundant identifier-case case table, and
   deleting the test-only `expression_starts` wrapper.
 
-The assessment also noted that the milestones landed as one squash-merged
-commit; the PR is squash-merged, so the landed change is a single commit gated
-as a whole.
+A third review round found two more items, also fixed:
+
+- An attribute (`T_HASH`) may precede any declaration, so an import ends before
+  one; `adjacent_declarations_do_not_invalidate_the_import` gains the
+  `attributed` case.
+- The accepted-case scanner property again queries `Relation::primary_key` on
+  the relation the parser produced and asserts its binder name, so a truncated
+  accepted relation cannot pass both agreement properties.
+
+Process deviation (2026-12-11). The assessment observed that the milestones
+landed as one commit rather than one gated commit per milestone. The evidence
+recorded here is that every gate ran on the single candidate tree before the
+commit, nothing was merged un-gated, and each review repair was a checkpoint
+commit followed by a re-run of the gates on the repair tree. Whether that
+substitutes for per-milestone rollback points is the plan owner's decision; it
+is not recorded as accepted here.
 
 ## Interfaces and dependencies
 
@@ -833,8 +846,8 @@ No new dependencies.
     group, the closing `)` and the index after it so the scanner can resume at
     the end of the group's line. Variants are `MissingOpen`, `Unclosed`,
     `Malformed`, and `NonLc`.
-  - `expression_start`, returning the first expression token's index, and
-    `expression_starts`, returning whether one exists.
+  - `expression_start`, returning the first expression token's index, so the
+    caller decodes "no expression" from `None` without a second wrapper.
 
   Only the relation scanner and the accessor call this module.
 - `PrimaryKey`: `binder() -> &PrimaryKeyBinder`,

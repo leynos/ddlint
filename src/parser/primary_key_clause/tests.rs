@@ -28,12 +28,9 @@ fn accepts_one_lowercase_binder() {
     assert_eq!(
         text(&src, &group.close),
         ")",
-        "close span should cover the closing paren"
+        "close span should cover the paren"
     );
-    assert_eq!(
-        group.next, 3,
-        "the token after the group is the separating whitespace"
-    );
+    assert_eq!(group.next, 3, "the next token is the separating whitespace");
 }
 
 #[test]
@@ -44,7 +41,7 @@ fn ignores_comments_and_whitespace_inside_the_group() {
     assert_eq!(
         text(&src, &group.binder),
         "row",
-        "comments must not enter the binder span"
+        "comments must not enter the binder"
     );
 }
 
@@ -99,7 +96,7 @@ fn reports_an_unclosed_group() {
     assert_eq!(
         fault,
         BinderFault::Unclosed,
-        "an unterminated group should be reported as unclosed"
+        "an unterminated group is unclosed"
     );
 }
 
@@ -110,11 +107,7 @@ fn reports_a_missing_open_paren() {
 
     match fault {
         BinderFault::MissingOpen { anchor, next } => {
-            assert_eq!(
-                text(&src, &anchor),
-                "row",
-                "the fault should anchor at the offending token"
-            );
+            assert_eq!(text(&src, &anchor), "row", "anchor at the offending token");
             assert_eq!(next, 0, "recovery should start at the offending token");
         }
         other => panic!("expected a missing-open fault, got {other:?}"),

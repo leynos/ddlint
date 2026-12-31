@@ -61,6 +61,7 @@ fn import_multiple_statements() {
 #[case::import("import foo import bar", &["foo", "bar"])]
 #[case::extern_function("import foo extern function f()", &["foo"])]
 #[case::typedef("import foo type T = u32", &["foo"])]
+#[case::attributed("import foo #[cold] extern function f()", &["foo"])]
 fn adjacent_declarations_do_not_invalidate_the_import(#[case] src: &str, #[case] imports: &[&str]) {
     let parsed = parse(src);
     assert_no_parse_errors(parsed.errors());

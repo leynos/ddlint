@@ -143,11 +143,12 @@ fn finish_statement(
     )))
 }
 
-/// Return whether `kind` starts a top-level declaration.
+/// Return whether `kind` starts a top-level declaration or its attribute.
 const fn starts_declaration(kind: SyntaxKind) -> bool {
     matches!(
         kind,
-        SyntaxKind::K_IMPORT
+        SyntaxKind::T_HASH
+            | SyntaxKind::K_IMPORT
             | SyntaxKind::K_EXTERN
             | SyntaxKind::K_FUNCTION
             | SyntaxKind::K_TYPE

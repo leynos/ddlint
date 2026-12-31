@@ -101,9 +101,17 @@ fn check_scanner(generated: &LabelledClause) -> Result<(), TestCaseError> {
             generated.source,
             messages(&parsed)
         );
+        let relations = parsed.root().relations();
+        prop_assert_eq!(relations.len(), 1, "source: {:?}", generated.source);
+        let key = relations
+            .first()
+            .ok_or_else(|| TestCaseError::fail("accepted clause exposed no relation"))?
+            .primary_key()
+            .map_err(|errors| TestCaseError::fail(format!("key query failed: {errors:?}")))?
+            .ok_or_else(|| TestCaseError::fail("accepted clause exposed no key"))?;
         prop_assert_eq!(
-            parsed.root().relations().len(),
-            1,
+            key.binder().name(),
+            generated.binder.as_str(),
             "source: {:?}",
             generated.source
         );

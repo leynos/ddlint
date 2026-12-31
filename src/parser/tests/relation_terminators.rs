@@ -225,13 +225,9 @@ fn rejected_clause_hides_import_keywords_from_the_import_scanner() {
     assert_eq!(
         parsed.root().imports().len(),
         0,
-        "a rejected clause must not expose an import"
+        "rejected clause exposed an import"
     );
-    assert_eq!(
-        relation_names(src),
-        ["S"],
-        "the rejected clause must not hide the next relation"
-    );
+    assert_eq!(relation_names(src), ["S"], "next relation must survive");
 }
 
 /// Checks that a binder group other than exactly one lowercase identifier, or
