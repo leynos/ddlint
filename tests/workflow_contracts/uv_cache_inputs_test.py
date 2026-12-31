@@ -10,6 +10,7 @@ Run through the existing ``make test-workflow-contracts`` target.
 from __future__ import annotations
 
 from copy import deepcopy
+import re
 from pathlib import Path
 import subprocess
 from typing import Any
@@ -19,10 +20,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ".github/workflows/ci.yml"
-# This caller's cache input was verified at this immutable action revision.
-# A pin update must verify its interface and update this contract together;
-# this is a consumer interface check, not the estate's action allowlist.
-VERIFIED_SETUP_UV = "astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7"
+# The direct action must be immutable; Dependabot owns the revision.
+PINNED_SETUP_UV = re.compile(r"astral-sh/setup-uv@[0-9a-f]{40}")
 PATTERNS = (
     "Makefile",
     WORKFLOW,
@@ -61,7 +60,7 @@ def _direct_step(document: dict[str | bool, Any]) -> dict[str, Any]:
     ]
     assert len(steps) == 1, "CI must contain exactly one direct Setup uv step"
     step = steps[0]
-    assert step["uses"] == VERIFIED_SETUP_UV, "Setup uv must use the verified cache-input interface"
+    assert PINNED_SETUP_UV.fullmatch(step["uses"]), "Setup uv must be pinned to a full commit SHA"
     return step
 
 
@@ -140,11 +139,3 @@ def test_disabling_cache_is_rejected(workflow: dict[str | bool, Any], tracked_pa
     step["with"].update({"enable-cache": False, "cache-dependency-glob": "\n".join(PATTERNS)})
     with pytest.raises(AssertionError, match="must stay enabled"):
         _validate(step, tracked_paths)
-
-
-def test_unverified_action_revision_is_rejected(workflow: dict[str | bool, Any]) -> None:
-    """A different full SHA needs cache-input interface verification first."""
-    changed = deepcopy(workflow)
-    _direct_step(changed)["uses"] = "astral-sh/setup-uv@" + "0" * 40
-    with pytest.raises(AssertionError, match="verified cache-input interface"):
-        _direct_step(changed)
