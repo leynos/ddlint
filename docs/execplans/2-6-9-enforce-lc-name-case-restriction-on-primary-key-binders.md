@@ -447,8 +447,9 @@ ADR-0002 INV-AGREE -> REQ-AGREE -> EP-M1, EP-M2
   -> src/parser/tests/relation_primary_key_clause_props.rs
      (scanner_clause_agreement_with_labels, accessor_clause_agreement_with_labels)
 D11 -> REQ-RECOVER -> EP-M1
-  -> src/parser/tests/relation_terminators.rs
-     (rejected_clause_yields_one_error_and_leaks_no_tokens)
+  -> src/parser/tests/relation_primary_key_contract.rs (primary_key_contract,
+     malformed rows) and src/parser/tests/relation_terminators.rs
+     (rejected_clause_hides_import_keywords_from_the_import_scanner)
 Parse.hs imprt, modname -> spec 5.2 -> REQ-ALIAS -> EP-M3
   -> src/parser/tests/imports.rs (import_aliases_preserve_the_whole_path,
      malformed_imports_are_rejected)
@@ -803,7 +804,7 @@ swap the anchors                Malformed anchored at `)`, NonLc at `(`
 check the role first            bracket/role checks before the clause parse
   FAILED case_23_malformed_output_clause: expected 1 error, got 2
 remove the skipped exclusion    merged_for_rule_scanning omits skipped
-  FAILED rejected_clause_yields_one_error_and_leaks_no_tokens: 4 of 4 cases
+  FAILED case_26_dotted_group_before_rule: rule count 0, expected 1
 remove the accessor prefix      parse_prefix ignores `key`
   FAILED missing_key_keyword_is_error: clause accepted
 truncate the alias              Import::alias() stops at `::`
@@ -859,6 +860,27 @@ A fourth review round found two more items, also fixed:
 - An import ends before the remaining upstream declaration forms, so the legacy
   `typedef` keyword and a top-level `for` after an import leave the import
   valid. Regression: `imports_end_before_remaining_declaration_forms`.
+
+A fifth review round found three more items, also fixed:
+
+- A statement may follow a completed declaration on the same line. Upstream
+  reads declarations with `many`, so `import foo for (A(a)) B(a)` is an import
+  and a statement. The prescan's boundary was a line start or a preceding
+  statement only, so the `for` was never read and its rule never lowered. The
+  boundary now also holds where a declaration ends at the cursor. An import's
+  last token is its path, so the prescan re-reads the nearest declaration
+  keyword with the import scanner's own grammar rather than guessing from the
+  previous token. The import test now asserts `semantic_rules()`, which is what
+  exposed the defect: the import itself was already valid.
+- The relation observer attempt spans both relation scans and the prescan
+  between them. The first scan ran before the attempt started, so an observer
+  measuring the attempt missed that work. Diagnostics and completion events are
+  still emitted once, by the second scan only.
+- The recovery trace now names the contract table and
+  `rejected_clause_hides_import_keywords_from_the_import_scanner`, rather than
+  the removed rejection table. The seeded-fault record was re-measured:
+  removing the skipped exclusion fails `case_26_dotted_group_before_rule`,
+  which was confirmed against the code before this plan was updated.
 
 Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
 1,546 net lines. Two malformed-clause tables in

@@ -62,16 +62,21 @@ pub(super) fn parse_tokens_full(
     // the other declaration scanners, and the statement prescan steps over them
     // because its forward read cannot recover from rejected text. The scan then
     // repeats with the statements as boundaries, so a declaration that follows
-    // a statement on the same line is still found. Only the second scan is
-    // observed, so the categories and diagnostics are reported once.
-    let skipped = collect_relation_spans(tokens, src).skipped;
-    let statements = parse_top_level_statements(tokens, src, &skipped);
-    let statement_spans: Vec<Span> = statements
-        .iter()
-        .map(|statement| statement.span.clone())
-        .collect();
-    let relations = observe_relation_scan(observer, || {
-        collect_relation_spans_with_boundaries(tokens, src, &statement_spans)
+    // a statement on the same line is still found.
+    //
+    // One observer attempt spans the whole sequence, including the prescan that
+    // reads the first scan's result, because that is the work the category
+    // costs. Only the second scan's diagnostics are reported, so each diagnostic
+    // and completion event is emitted once.
+    let (relations, statements) = observe_relation_scan(observer, || {
+        let skipped = discover_rejected_ranges(tokens, src);
+        let statements = parse_top_level_statements(tokens, src, &skipped);
+        let statement_spans: Vec<Span> = statements
+            .iter()
+            .map(|statement| statement.span.clone())
+            .collect();
+        let scan = collect_relation_spans_with_boundaries(tokens, src, &statement_spans);
+        (scan, statements)
     });
     let statement_errors = statements
         .iter()
@@ -260,16 +265,28 @@ fn mask_rejected_ranges(
         .collect()
 }
 
-/// Observe a relation scan, reporting its diagnostics under the relation
-/// category while retaining its skipped ranges.
+/// Run the relation stage inside one observer attempt.
+///
+/// The stage both discovers the rejected ranges and re-scans with the statement
+/// boundaries; the closure returns the observed scan with the statements it
+/// needed, and only that scan's diagnostics are reported.
 fn observe_relation_scan(
     observer: &dyn ParseObserver,
-    scan: impl FnOnce() -> crate::parser::span_scanners::RelationScan,
-) -> crate::parser::span_scanners::RelationScan {
+    scan: impl FnOnce() -> (RelationScan, Vec<TopLevelStatement>),
+) -> (RelationScan, Vec<TopLevelStatement>) {
     observer.parse_attempt_started(DiagnosticCategory::Relation);
-    let result = scan();
+    let (result, statements) = scan();
     complete_attempt(observer, DiagnosticCategory::Relation, &result.errors);
-    result
+    (result, statements)
+}
+
+/// The ranges the first relation scan rejected.
+///
+/// The scan runs without an observer because its diagnostics are reported by
+/// the observed scan that follows it; only its rejected ranges are used, to
+/// keep the statement prescan out of text that no construct owns.
+fn discover_rejected_ranges(tokens: &[(SyntaxKind, Span)], src: &str) -> Vec<Span> {
+    collect_relation_spans(tokens, src).skipped
 }
 
 fn build_parsed_spans(

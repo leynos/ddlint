@@ -48,7 +48,7 @@ pub(crate) fn collect_import_spans(
 }
 
 /// Parse the import at `index`, returning the end offset of the statement.
-fn parse_import(
+pub(crate) fn parse_import(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     index: usize,

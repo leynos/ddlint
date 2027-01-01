@@ -3,8 +3,8 @@
 //! A statement must be located before relations, rules, and the rest are
 //! scanned, because its body can begin with a bare atom on its own line and a
 //! declaration can follow it on the same line. A candidate is a `for` at
-//! delimiter depth zero and at a line start, which excludes one inside a
-//! function body or an attribute.
+//! delimiter depth zero that either starts a line or directly follows a
+//! declaration, which excludes one inside a function body or an attribute.
 
 use chumsky::error::Simple;
 
@@ -12,7 +12,11 @@ use super::{TopLevelStatement, parse_top_level_statement};
 use crate::{
     Span,
     SyntaxKind,
-    parser::{delimiter::is_access_dot, error_messages::STATEMENT_ATTRIBUTE_ERROR},
+    parser::{
+        delimiter::is_access_dot,
+        error_messages::STATEMENT_ATTRIBUTE_ERROR,
+        span_scanners::parse_import,
+    },
 };
 
 /// Parse every top-level `for` statement in `tokens`.
@@ -60,7 +64,7 @@ impl PreScan<'_> {
             if self.skip_ignored(span.clone()) {
                 continue;
             }
-            if self.is_statement_start(kind, boundary) {
+            if kind == SyntaxKind::K_FOR && self.starts_top_level(boundary) {
                 self.read_statement(span);
                 self.rule_state = OpenRule::default();
                 continue;
@@ -93,21 +97,42 @@ impl PreScan<'_> {
         true
     }
 
-    /// Whether this token starts a top-level statement.
-    fn is_statement_start(&self, kind: SyntaxKind, boundary: bool) -> bool {
-        kind == SyntaxKind::K_FOR && self.starts_top_level(boundary)
-    }
-
     /// Whether a `for` here is a top-level statement rather than a rule body.
     const fn starts_top_level(&self, boundary: bool) -> bool {
         begins_statement(self.depth, boundary) && !self.rule_state.open
     }
 
     /// Consume this token's boundary status.
+    ///
+    /// A statement may also follow a completed declaration on the same line:
+    /// upstream reads declarations with `many`, so `import foo for (A(a)) B(a)`
+    /// is an import followed by a statement, not one malformed declaration.
     fn take_boundary(&mut self) -> bool {
-        let boundary = self.after_statement || is_line_start(self.tokens, self.src, self.index);
+        let boundary = self.after_statement
+            || is_line_start(self.tokens, self.src, self.index)
+            || self.follows_declaration();
         self.after_statement = false;
         boundary
+    }
+
+    /// Whether a completed top-level declaration ends where the cursor is.
+    ///
+    /// The only declaration whose last token is not its own keyword is an
+    /// import, which ends at its path or alias. Re-reading the nearest `import`
+    /// with the scanner's own grammar also rejects an open `as` or `::`.
+    fn follows_declaration(&self) -> bool {
+        let Some(previous) = self.index.checked_sub(1) else {
+            return false;
+        };
+        let import = self.tokens.get(..=previous).and_then(|head| {
+            head.iter()
+                .rposition(|(kind, _)| *kind == SyntaxKind::K_IMPORT)
+        });
+        import.is_some_and(|start| {
+            parse_import(self.tokens, self.src, start).is_ok_and(|end| {
+                self.tokens.partition_point(|(_, token)| token.end <= end) == previous + 1
+            })
+        })
     }
 
     /// Parse the statement at the cursor and advance past it.

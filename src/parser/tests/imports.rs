@@ -72,7 +72,9 @@ fn adjacent_declarations_do_not_invalidate_the_import(#[case] src: &str, #[case]
 /// An import ends before the remaining upstream forms.
 ///
 /// Upstream `decl` admits the legacy `typedef` keyword (reported later) and a
-/// top-level `for` after an import, so `foo` stays a valid import in both.
+/// top-level `for` after an import, so `foo` stays a valid import in both. The
+/// `for` must also lower, which only a same-line statement boundary allows;
+/// asserting the import alone would pass while the statement was lost.
 #[rstest]
 #[case::legacy_typedef("import foo typedef T = u32", false)]
 #[case::for_statement("import foo for (A(a)) B(a)", true)]
@@ -85,6 +87,12 @@ fn imports_end_before_remaining_declaration_forms(#[case] src: &str, #[case] is_
         is_clean,
         "unexpected diagnostics for {src:?}: {:?}",
         parsed.errors()
+    );
+    let rules = parsed.semantic_rules().len();
+    assert_eq!(
+        rules,
+        usize::from(is_clean),
+        "a same-line statement must lower for {src:?}"
     );
 }
 
