@@ -1,8 +1,7 @@
 //! Consecutive-statement recovery and scan-work tests.
 //!
 //! These cases parse many statements in sequence, check recovery at a stray
-//! terminator, and use the token-stream visit counter to show that parsing
-//! work grows linearly with the number of statements.
+//! terminator, and use the visit counter to show linear parse work.
 
 use rstest::rstest;
 
@@ -75,8 +74,8 @@ fn a_terminating_dot_before_a_declaration_is_reported() {
     );
 }
 
-/// Boundary work must stay linear: a per-token prefix search, or re-parsing an
-/// import for every later token, makes the prescan quadratic.
+/// Boundary work must stay linear; a prefix search or a per-token re-parse of an
+/// import makes the prescan quadratic.
 #[rstest]
 #[case::no_imports(|n: usize| "A(x) :- B(x).\n".repeat(n), 50, 100, false)]
 #[case::scoped_import(|n: usize| format!("import {} for (A(a)) B(a)", vec!["a"; n].join("::")), 20, 40, false)]

@@ -32,8 +32,12 @@
 //!     ])
 //! );
 //! let key = rel.primary_key().expect("valid key").expect("key present");
-//! assert_eq!(key.binder().name(), "x");
-//! assert_eq!(key.expression().text(), "x.id");
+//! assert_eq!(key.binder().name(), "x", "binder should be x");
+//! assert_eq!(
+//!     key.expression().text(),
+//!     "x.id",
+//!     "key expression must retain x.id"
+//! );
 //! ```
 
 mod inspect;

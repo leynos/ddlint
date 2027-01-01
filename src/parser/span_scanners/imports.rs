@@ -4,9 +4,8 @@
 //! imports while skipping invalid lines to keep later passes aligned.
 //!
 //! Upstream `Parse.hs` reads an import as an optional alias over a
-//! `::`-separated `modname`. The alias may use any case and may be scoped, so
-//! `import tinyset as TS` and `import foo as a::b` parse; a trailing `::`, a
-//! bare `as`, and a keyword alias are errors.
+//! `::`-separated `modname`; an alias may use any case and may be scoped. A
+//! trailing `::`, a bare `as`, and a keyword alias are errors.
 
 use chumsky::error::Simple;
 
@@ -102,8 +101,8 @@ fn require_identifier(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<us
 
 /// Consume the end of the import statement at `cursor`.
 ///
-/// Accepts an optional `;`, inline trivia, a newline-bearing trivia token, and a
-/// declaration starting on the same line; anything else was not consumed.
+/// Accepts an optional `;`, inline trivia, a newline-bearing trivia token, a
+/// declaration, or a rule starting on the same line.
 fn finish_statement(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
@@ -126,9 +125,9 @@ fn finish_statement(
     let Some((kind, span)) = tokens.get(cursor) else {
         return Ok(end);
     };
-    // Upstream reads declarations with `many`, so any declaration may follow
+    // Upstream reads declarations with `many`: a declaration or rule may follow
     // on the same line without a separator.
-    if starts_declaration(*kind) {
+    if starts_declaration(*kind) || starts_rule(tokens, cursor) {
         return Ok(end);
     }
     if is_trivia(*kind) && token_contains_newline(src, span) {
@@ -138,6 +137,35 @@ fn finish_statement(
         span.clone(),
         "unexpected token in import",
     )))
+}
+
+/// Return whether a rule head begins at `cursor`: an identifier-led atom whose
+/// next significant token opens a rule, so `import foo bar` stays an error.
+fn starts_rule(tokens: &[(SyntaxKind, Span)], cursor: usize) -> bool {
+    if token_kind(tokens, cursor) != Some(SyntaxKind::T_IDENT) {
+        return false;
+    }
+    let mut probe = cursor + 1;
+    skip_trivia(tokens, &mut probe);
+    if token_kind(tokens, probe) != Some(SyntaxKind::T_LPAREN) {
+        return false;
+    }
+    let mut depth = 0usize;
+    for (kind, _) in tokens.get(probe..).unwrap_or_default() {
+        probe += 1;
+        match kind {
+            SyntaxKind::T_LPAREN | SyntaxKind::T_LBRACKET | SyntaxKind::T_LBRACE => depth += 1,
+            SyntaxKind::T_RPAREN | SyntaxKind::T_RBRACKET | SyntaxKind::T_RBRACE => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    skip_trivia(tokens, &mut probe);
+    token_kind(tokens, probe) == Some(SyntaxKind::T_IMPLIES)
 }
 
 /// Return whether `kind` starts a declaration, an attribute, or a statement.

@@ -38,8 +38,7 @@ fn keyed_semicolon_matches_keyless(#[case] keyed: &str, #[case] keyless: &str) {
     assert_eq!(relation_names(keyed), vec!["R".to_owned()]);
 }
 
-/// Guards against the scanner swallowing a same-line successor: the keyed
-/// source must yield both `R` and `S`, just as its keyless twin does.
+/// The scanner must not swallow a same-line successor: both `R` and `S`.
 #[test]
 fn statement_terminator_does_not_hide_next_declaration() {
     let keyed = "input relation R(x: u32) primary key (x) x.id; output relation S(x: u32)";
@@ -54,11 +53,8 @@ fn statement_terminator_does_not_hide_next_declaration() {
 }
 
 /// A `;` inside nested delimiters stays in the key expression, so only the
-/// depth-zero `;` ends the declaration and the following relation is scanned.
-///
-/// This is the boundary test the scanner's `stack.is_empty()` guard needs: a
-/// scanner that stopped at every `;` would truncate the expression at `x.a` and
-/// still pass the flat-expression cases.
+/// depth-zero `;` ends the declaration. A scanner that stopped at every `;`
+/// would truncate at `x.a` and still pass the flat-expression cases.
 #[test]
 fn nested_semicolon_stays_in_the_key_expression() {
     let src = "input relation R(x: R) primary key (x) (x.a; x.b);\noutput relation S(y: u32)";
@@ -86,10 +82,8 @@ fn nested_semicolon_stays_in_the_key_expression() {
     );
 }
 
-/// A keyed declaration owns the same trailing trivia as its keyless twin.
-///
-/// `INV-TERM`: the relation span shrinks by exactly the clause length and the
-/// CST after it is identical, so stopping at the binder list is detected.
+/// A keyed declaration owns the same trailing trivia as its keyless twin: the
+/// span shrinks by the clause length and the following CST is identical.
 #[rstest]
 #[case(
     "input relation R(x: u32) primary key (x) x.id  ;",
@@ -129,10 +123,8 @@ fn keyed_relation_owns_the_same_trivia_as_its_keyless_twin(
     );
 }
 
-/// A rejected clause hides its own tokens without hiding what follows.
-///
-/// The skipped text must expose no keyword to another scanner, and an unmatched
-/// `(` in it must not hide a later top-level `for` from the statement prescan.
+/// A rejected clause hides its own tokens without hiding what follows: no
+/// keyword leaks to another scanner, and an unmatched `(` cannot hide a `for`.
 #[rstest]
 #[case::import_keyword("input relation R(x: u32) primary key (Foo) import phantom\noutput relation S(x: u32)", &["S"], 0)]
 #[case::top_level_for("input relation R(x: u32) primary key (Foo) (\nfor (A(a)) B(a)\n", &[], 1)]

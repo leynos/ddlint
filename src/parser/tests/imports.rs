@@ -55,49 +55,37 @@ fn import_multiple_statements() {
     assert_eq!(paths, [("a".into(), None), ("b".into(), Some("c".into()))]);
 }
 
-/// Upstream reads declarations with `many`, so any declaration may follow an
-/// import on the same line without a separator.
-#[rstest]
-#[case::import("import foo import bar", &["foo", "bar"])]
-#[case::extern_function("import foo extern function f()", &["foo"])]
-#[case::typedef("import foo type T = u32", &["foo"])]
-#[case::attributed("import foo #[cold] extern function f()", &["foo"])]
-fn adjacent_declarations_do_not_invalidate_the_import(#[case] src: &str, #[case] imports: &[&str]) {
-    let parsed = parse(src);
-    assert_no_parse_errors(parsed.errors());
-    let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
-    assert_eq!(paths, imports, "unexpected imports for {src:?}");
-}
-
-/// An import ends before the remaining upstream forms.
+/// A declaration, rule, or statement may follow an import on the same line.
 ///
-/// Upstream `decl` admits a legacy `typedef` (reported later) and a `for` after
-/// an import, which must lower or the statement is lost. A path and alias may
-/// continue on the next line, so the boundary survives a newline.
+/// `decl` admits a legacy `typedef` (reported later) and a `for`, which must
+/// lower or the statement is lost. A path and alias may continue on the next
+/// line, so the boundary survives a newline.
 #[rstest]
-#[case::legacy_typedef("import foo typedef T = u32", "foo", false)]
-#[case::for_statement("import foo for (A(a)) B(a)", "foo", true)]
-#[case::path_on_next_line("import foo::\nbar for (A(a)) B(a)", "foo::bar", true)]
-#[case::alias_on_next_line("import foo as\nbar for (A(a)) B(a)", "foo", true)]
-fn imports_end_before_remaining_declaration_forms(
+#[case::import("import foo import bar", &["foo", "bar"], false, 0)]
+#[case::extern_function("import foo extern function f()", &["foo"], false, 0)]
+#[case::type_declaration("import foo type T = u32", &["foo"], false, 0)]
+#[case::attributed("import foo #[cold] extern function f()", &["foo"], false, 0)]
+#[case::rule("import foo R(x) :- S(x).", &["foo"], false, 0)]
+#[case::legacy_typedef("import foo typedef T = u32", &["foo"], true, 0)]
+#[case::for_statement("import foo for (A(a)) B(a)", &["foo"], false, 1)]
+#[case::path_on_next_line("import foo::\nbar for (A(a)) B(a)", &["foo::bar"], false, 1)]
+#[case::alias_on_next_line("import foo as\nbar for (A(a)) B(a)", &["foo"], false, 1)]
+fn imports_end_before_what_follows(
     #[case] src: &str,
-    #[case] path: &str,
-    #[case] is_clean: bool,
+    #[case] imports: &[&str],
+    #[case] has_error: bool,
+    #[case] rules: usize,
 ) {
     let parsed = parse(src);
     let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
-    assert_eq!(paths, [path], "the import must survive in {src:?}");
+    assert_eq!(paths, imports, "unexpected imports for {src:?}");
     assert_eq!(
-        parsed.errors().is_empty(),
-        is_clean,
+        !parsed.errors().is_empty(),
+        has_error,
         "unexpected diagnostics for {src:?}: {:?}",
         parsed.errors()
     );
-    assert_eq!(
-        parsed.semantic_rules().len(),
-        usize::from(is_clean),
-        "a same-line statement must lower for {src:?}"
-    );
+    assert_eq!(parsed.semantic_rules().len(), rules, "lowering for {src:?}");
 }
 
 /// A malformed import reports exactly one error and exposes no import.

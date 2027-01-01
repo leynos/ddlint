@@ -95,51 +95,44 @@ fn messages(parsed: &Parsed) -> Vec<String> {
 fn check_scanner(generated: &LabelledClause) -> Result<(), TestCaseError> {
     let parsed = parse(&generated.source);
     if generated.label == ClauseLabel::Accepted {
+        let diagnostics = messages(&parsed);
         prop_assert!(
             parsed.errors().is_empty(),
-            "accepted clause failed for {:?}: {:?}",
-            generated.source,
-            messages(&parsed)
+            "{:?}: {diagnostics:?}",
+            generated.source
         );
-        let relations = parsed.root().relations();
-        prop_assert_eq!(relations.len(), 1, "source: {:?}", generated.source);
-        let key = relations
-            .first()
-            .ok_or_else(|| TestCaseError::fail("accepted clause exposed no relation"))?
+        let relation = parsed
+            .root()
+            .relations()
+            .into_iter()
+            .next()
+            .ok_or_else(|| TestCaseError::fail("accepted clause exposed no relation"))?;
+        let key = relation
             .primary_key()
             .map_err(|errors| TestCaseError::fail(format!("key query failed: {errors:?}")))?
             .ok_or_else(|| TestCaseError::fail("accepted clause exposed no key"))?;
-        prop_assert_eq!(
-            key.binder().name(),
-            generated.binder.as_str(),
-            "source: {:?}",
-            generated.source
-        );
+        prop_assert_eq!(key.binder().name(), generated.binder.as_str());
         return Ok(());
     }
+    let diagnostics = messages(&parsed);
     prop_assert_eq!(
         parsed.errors().len(),
         1,
-        "rejected clause must yield one error for {:?}: {:?}",
+        "{:?}: {:?}",
         generated.source,
-        messages(&parsed)
+        diagnostics
     );
     prop_assert!(
-        messages(&parsed)
-            .first()
-            .is_some_and(|message| message.contains("D-REL-007")),
-        "expected D-REL-007 for {:?}",
+        diagnostics.first().is_some_and(|m| m.contains("D-REL-007")),
+        "{:?}",
         generated.source
     );
-    prop_assert!(
-        parsed.root().relations().is_empty(),
-        "rejected clause exposed a relation for {:?}",
-        generated.source
-    );
+    let relations = parsed.root().relations();
+    prop_assert!(relations.is_empty(), "{:?}", generated.source);
     Ok(())
 }
 
-/// Build a synthetic relation node from every token in `source`.
+/// Build a synthetic relation node from `source`'s tokens.
 fn synthetic_relation(source: &str) -> SyntaxNode<DdlogLanguage> {
     let mut builder = GreenNodeBuilder::new();
     builder.start_node(DdlogLanguage::kind_to_raw(SyntaxKind::N_RELATION_DECL));

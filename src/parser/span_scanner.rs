@@ -244,19 +244,30 @@ fn mask_rejected_ranges(
     tokens: &[(SyntaxKind, Span)],
     relation_scan: &crate::parser::span_scanners::RelationScan,
 ) -> Vec<(SyntaxKind, Span)> {
+    // Ranges and tokens share source order, so one cursor keeps this linear.
     let ranges = merge_spans(relation_scan.skipped.clone());
+    let mut next = 0usize;
 
     tokens
         .iter()
         .map(|(kind, span)| {
-            let is_hidden = ranges
-                .iter()
-                .any(|range| range.start <= span.start && span.end <= range.end);
-            if is_hidden {
-                (SyntaxKind::T_WHITESPACE, span.clone())
-            } else {
-                (*kind, span.clone())
+            while ranges
+                .get(next)
+                .is_some_and(|range| range.end <= span.start)
+            {
+                next += 1;
             }
+            let hidden = ranges
+                .get(next)
+                .is_some_and(|range| range.start <= span.start && span.end <= range.end);
+            (
+                if hidden {
+                    SyntaxKind::T_WHITESPACE
+                } else {
+                    *kind
+                },
+                span.clone(),
+            )
         })
         .collect()
 }
@@ -272,9 +283,8 @@ fn observe_relation_scan(
     (result, statements)
 }
 
-/// The ranges the first relation scan rejected, for the prescan to skip.
-///
-/// It runs unobserved; the scan that follows reports the diagnostics.
+/// The ranges the first relation scan rejected, for the prescan to skip. It runs
+/// unobserved; the scan that follows reports the diagnostics.
 fn discover_rejected_ranges(tokens: &[(SyntaxKind, Span)], src: &str) -> Vec<Span> {
     collect_relation_spans(tokens, src).skipped
 }

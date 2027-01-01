@@ -17,8 +17,8 @@ Roadmap item: `2.6.9` in `docs/roadmap.md`.
 `ddlint` lints programs written for VMware's Differential Datalog (DDlog). Its
 *span scanner* splits the token stream into declarations and reports most
 declaration errors. *Accessors* are typed wrappers over the concrete syntax
-tree (CST) that expose each declaration to lint rules. The project treats any
-difference from upstream DDlog as a bug (`AGENTS.md`, "Upstream fidelity").
+tree (CST) that expose each declaration to lint rules. Any difference from
+upstream DDlog is a bug (`AGENTS.md`, "Upstream fidelity").
 
 A relation may declare a primary key. Upstream reads the clause as
 `primary key`, one parenthesized *binder* (a lowercase variable naming the
@@ -39,9 +39,9 @@ input relation C(a: u32) primary key (a, b) a    // D-REL-007 at the key's (
 input relation D(x: u32) primary key (x)         // D-REL-007 at the key's )
 ```
 
-A rejected clause also stops leaking tokens to the rule scanner, so each line
-above produces exactly one error. Today, rejected keys produce a second,
-uncoded error.
+A rejected clause also stops leaking tokens to the rule scanner, so each
+rejected example above produces exactly one error. Today, rejected keys produce
+a second, uncoded error.
 
 Imports change the other way. Upstream accepts an alias of any case and a
 scoped alias (`import tinyset as TS`), and rejects malformed imports. ddlint
@@ -155,8 +155,9 @@ Times come from git commits (UTC) or, without a commit, the date.
 - [x] (2027-01-01) Restored the code budget by making the contract table the
   only home for malformed-clause rows, then by bounding the same-line boundary
   check to one line, then by caching both import parses and combining the two
-  rejection tables into one table-driven test. It is 45 files and 1,486 net
-  lines. Gates re-run on the trimmed tree and all pass.
+  rejection tables into one table-driven test, and finally by merging the two
+  import-adjacency tables. It is 45 files and 1,499 net lines. Gates re-run on
+  the trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
@@ -303,7 +304,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 45 files and 1,486 net lines (limit
+against the merge-base with `main`: code is 45 files and 1,499 net lines (limit
 48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
@@ -721,7 +722,7 @@ After each milestone, run from the repository root, in order:
 set -o pipefail
 for gate in fmt check-fmt lint test markdownlint nixie; do
   make "$gate" 2>&1 |
-    tee "/tmp/$gate-ddlint-$(git branch --show-current).out" || break
+    tee "/tmp/$gate-ddlint-$(git branch --show-current).out" || exit 1
 done
 ```
 
@@ -942,6 +943,27 @@ An eighth review round found two more items, also fixed:
 Separately, hosted CI failed on the previous head at the Markdown gate:
 `mdtablefix` wanted to rewrap a paragraph this plan gained after the last
 `make fmt`. `make fmt` was re-run before the next push.
+
+A ninth review round, the formal review of the ready pull request, found ten
+items, all fixed:
+
+- A rule may follow an import on the same line: `import foo R(x) :- S(x).` is
+  valid upstream. `starts_rule` accepts an identifier-led atom whose next
+  significant token opens a rule, while `import foo bar` stays an error. The
+  rule scanner still reads rules only at a line start; that is its own
+  documented grammar, not the import boundary, and changing it would exceed the
+  stop condition on rule-scanner grammar. Recorded as a gap rather than fixed.
+- The rejected-range mask and the prescan's ignored-range lookup now advance a
+  cursor instead of testing every range for every token. The ignored-range
+  cursor cannot be exercised by a scaling test, because the prescan stops at
+  the first rejected range it meets in the fixtures that produce many of them;
+  the cursor is kept for the reasoned bound and that limit is recorded here.
+- Documentation: the plan's gate loop now exits non-zero, its error-count claim
+  is limited to rejected examples, and `docs/contents.md` uses a
+  reference-style link for the new index entry.
+- Assertion messages were added to the new doctest and test assertions in
+  `ast/relation/mod.rs`, `ident_case.rs`, and `primary_key_clause/mod.rs`, and
+  the enumeration's panic message uses `concat!()`.
 
 Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
 1,546 net lines. Two malformed-clause tables in

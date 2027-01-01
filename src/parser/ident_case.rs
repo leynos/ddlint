@@ -17,9 +17,9 @@
 /// # Examples
 ///
 /// ```rust,ignore
-/// assert!(is_lc_name("row"));
-/// assert!(is_lc_name("_row"));
-/// assert!(!is_lc_name("Row"));
+/// assert!(is_lc_name("row"), "lowercase name");
+/// assert!(is_lc_name("_row"), "underscore name");
+/// assert!(!is_lc_name("Row"), "uppercase name");
 /// ```
 pub(crate) fn is_lc_name(text: &str) -> bool {
     text.as_bytes()
@@ -32,9 +32,9 @@ pub(crate) fn is_lc_name(text: &str) -> bool {
 /// # Examples
 ///
 /// ```rust,ignore
-/// assert!(is_uc_name("Row"));
-/// assert!(!is_uc_name("row"));
-/// assert!(!is_uc_name("_row"));
+/// assert!(is_uc_name("Row"), "uppercase name");
+/// assert!(!is_uc_name("row"), "lowercase name");
+/// assert!(!is_uc_name("_row"), "underscore name");
 /// ```
 pub(crate) fn is_uc_name(text: &str) -> bool {
     text.as_bytes().first().is_some_and(u8::is_ascii_uppercase)

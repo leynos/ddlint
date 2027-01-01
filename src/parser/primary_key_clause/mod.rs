@@ -49,7 +49,7 @@ pub(crate) enum BinderFault {
 ///
 /// ```rust,ignore
 /// let tokens = tokenize_with_trivia("(row) row.id");
-/// assert!(binder_group(&tokens, "(row) row.id", 0).is_ok());
+/// assert!(binder_group(&tokens, "(row) row.id", 0).is_ok(), "binder accepted");
 /// ```
 pub(crate) fn binder_group(
     tokens: &[(SyntaxKind, Span)],
@@ -125,7 +125,7 @@ impl BinderAccumulator {
 /// ```rust,ignore
 /// let src = "(row) row.id";
 /// let tokens = tokenize_with_trivia(src);
-/// assert_eq!(expression_start(&tokens, src, 3), Some(4));
+/// assert_eq!(expression_start(&tokens, src, 3), Some(4), "expression after group");
 /// ```
 pub(crate) fn expression_start(
     tokens: &[(SyntaxKind, Span)],

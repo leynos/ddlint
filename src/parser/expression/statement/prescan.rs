@@ -1,9 +1,8 @@
 //! Finding top-level statements before the other span scanners run.
 //!
-//! A statement must be located before relations, rules, and the rest are
-//! scanned: its body can begin with a bare atom, and a declaration can follow on
-//! the same line. A candidate is a `for` at depth zero that starts a line or
-//! follows a declaration, excluding one in an attribute.
+//! A statement must be located before the other scanners run: its body can begin
+//! with a bare atom, and a declaration can follow on the same line. A candidate
+//! is a `for` at depth zero that starts a line or follows a declaration.
 
 use chumsky::error::Simple;
 
@@ -36,6 +35,7 @@ pub(crate) fn parse_top_level_statements(
         rule_state: OpenRule::default(),
         last_import: None,
         import_end: None,
+        ignored_cursor: 0,
     };
     scan.run();
     scan.statements
@@ -58,6 +58,8 @@ struct PreScan<'a> {
     /// Cached `(import index, end index)` for the boundary check. The end is
     /// `None` when the import is malformed, and is cached anyway.
     import_end: Option<(usize, Option<usize>)>,
+    /// Index of the next rejected range the scan may reach.
+    ignored_cursor: usize,
 }
 
 impl PreScan<'_> {
@@ -85,12 +87,20 @@ impl PreScan<'_> {
     }
 
     /// Step over rejected text, restarting at depth zero: its delimiter may be
-    /// unmatched, so nesting it would hide later statements.
+    /// unmatched, so nesting it would hide later statements. Ranges and tokens
+    /// share source order, so a cursor keeps the lookup linear.
     fn skip_ignored(&mut self, span: Span) -> bool {
+        while self
+            .ignored
+            .get(self.ignored_cursor)
+            .is_some_and(|range| range.end <= span.start)
+        {
+            self.ignored_cursor += 1;
+        }
         let Some(range) = self
             .ignored
-            .iter()
-            .find(|range| range.start <= span.start && span.start < range.end)
+            .get(self.ignored_cursor)
+            .filter(|range| range.start <= span.start && span.start < range.end)
         else {
             return false;
         };
@@ -108,7 +118,7 @@ impl PreScan<'_> {
         begins_statement(self.depth, boundary) && !self.rule_state.open
     }
 
-    /// Consume this token's boundary status; upstream reads declarations with
+    /// Consume this token's boundary status. Upstream reads declarations with
     /// `many`, so `import foo for (A) B` is an import then a statement.
     fn take_boundary(&mut self) -> bool {
         let boundary = self.after_statement
@@ -118,10 +128,9 @@ impl PreScan<'_> {
         boundary
     }
 
-    /// Whether a completed top-level declaration ends where the cursor is.
-    ///
-    /// Only an import ends at another token; its end is cached, so a scoped path
-    /// is parsed once and the line's tokens read a constant.
+    /// Whether a completed top-level declaration ends where the cursor is. Only
+    /// an import ends at another token; its end is cached, so a scoped path is
+    /// parsed once and the line's tokens read a constant.
     fn follows_declaration(&mut self) -> bool {
         let Some(previous) = self.index.checked_sub(1) else {
             return false;

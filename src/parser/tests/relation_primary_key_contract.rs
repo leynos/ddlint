@@ -1,7 +1,5 @@
-//! Contract table for primary-key clauses and their recovery.
-//!
-//! Every row runs through `parse` and asserts the whole error slice, relation
-//! list, and rule count, plus a later declaration that must survive.
+//! Contract table for primary-key clauses and their recovery: every row asserts
+//! the whole error slice, relation list, and rule count, plus a survivor.
 
 use chumsky::error::SimpleReason;
 use googletest::prelude::*;
@@ -81,10 +79,8 @@ fn primary_key_contract(
     );
 }
 
-/// A multi-line string is an expression token, not a statement boundary.
-///
-/// The scanner must consume it and the accessor must expose the same text;
-/// treating a newline-bearing token as a boundary would break `INV-AGREE`.
+/// A multi-line string is an expression token, not a statement boundary: the
+/// scanner consumes it and the accessor exposes the same text.
 #[test]
 fn multiline_string_expression_agrees_between_scanner_and_accessor() {
     let source = "input relation R(x: u32) primary key (x) [|first\nsecond|]";
@@ -94,13 +90,12 @@ fn multiline_string_expression_agrees_between_scanner_and_accessor() {
         "unexpected errors: {:?}",
         parsed.errors()
     );
-    let relation = parsed
+    let key = parsed
         .root()
         .relations()
         .into_iter()
         .next()
-        .expect("relation R should be exposed");
-    let key = relation
+        .expect("relation R should be exposed")
         .primary_key()
         .expect("primary key should be readable")
         .expect("primary key should exist");
@@ -125,13 +120,8 @@ fn renders_contract_rows_as_code_span_and_text() {
         "input relation C(a: u32) primary key (a, b) a",
         "input relation D(x: u32) primary key (x)",
     ];
-    let rendered = corpus
-        .iter()
-        .map(|source| render_row(source))
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    insta::assert_snapshot!(rendered, @r###"
+    let rows: Vec<String> = corpus.iter().map(|source| render_row(source)).collect();
+    insta::assert_snapshot!(rows.join("\n"), @r###"
     accepted | <none> | <none>
     D-REL-007 | 38..41 | Foo
     D-REL-007 | 37..38 | (

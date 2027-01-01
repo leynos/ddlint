@@ -148,8 +148,9 @@
 - [2.6.8 decide the brace-group extension policy](./execplans/2-6-8-decide-brace-group-extension-policy.md):
   Plan for upstream block expressions, bracket map literals, and the scheduled
   lexical-scope alignment.
-- [2.6.9 align primary-key clauses and import aliases with upstream](./execplans/2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders.md):
-  Plan for the upstream primary-key clause and import-alias grammar.
+- [2.6.9 align primary-key clauses and import aliases with
+  upstream][plan-2-6-9]: Plan for the upstream primary-key clause and
+  import-alias grammar.
 - [Issue 411 OrthoConfig CLI configuration
   spine][issue-411-ortho-config-plan]: Plan for the v0.10.0 configuration
   package, source-aware tests, and draft pull request (PR).
@@ -207,3 +208,5 @@
   ./execplans/issue-411-adopt-ortho-config-v0-10-0-for-the-ddlint-cli.md
 [issue-498-ortho-config-plan]:
   ./execplans/issue-498-migrate-from-ortho-config-v0-11-0-to-v0-12-0.md
+[plan-2-6-9]:
+  ./execplans/2-6-9-enforce-lc-name-case-restriction-on-primary-key-binders.md
