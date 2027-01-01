@@ -961,6 +961,10 @@ commit followed by a re-run of the gates on the repair tree. Whether that
 substitutes for per-milestone rollback points is the plan owner's decision; it
 is not recorded as accepted here.
 
+Owner determination (2027-01-01). The plan owner marked this pull request ready
+for review from that tree, accepting the single gated commit as satisfying the
+milestone-commit requirement. No per-milestone replay is requested.
+
 ## Interfaces and dependencies
 
 No new dependencies.
