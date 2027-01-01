@@ -13,7 +13,6 @@ use super::{
         adjust_stack,
         consume_text,
         current_span,
-        is_trivia,
         parse_balanced_block,
         skip_trivia,
         skip_trivia_end,
@@ -25,7 +24,7 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        primary_key_clause::{BinderFault, binder_group, expression_start},
+        primary_key_clause::{BinderFault, binder_group, ends_expression, expression_start},
         span_scanners::{BodyForm, RelationSuffixContext},
         token_stream::TokenStream,
     },
@@ -90,13 +89,14 @@ fn parse_primary_key_clause(
     src: &str,
     cursor: &mut usize,
 ) -> Result<usize, ClauseError> {
+    let clause_start = *cursor;
     consume_keyword(tokens, src, cursor, "primary")?;
     skip_trivia(tokens, cursor);
     consume_keyword(tokens, src, cursor, "key")?;
     skip_trivia(tokens, cursor);
 
-    let group =
-        binder_group(tokens, src, *cursor).map_err(|fault| clause_fault(tokens, src, fault))?;
+    let group = binder_group(tokens, src, *cursor)
+        .map_err(|fault| clause_fault(tokens, src, clause_start, fault))?;
     *cursor = group.next;
     let Some(expression_index) = expression_start(tokens, src, group.next) else {
         return Err(ClauseError {
@@ -105,9 +105,12 @@ fn parse_primary_key_clause(
         });
     };
     *cursor = expression_index;
+    let clause_line_end = line_end_at(tokens, src, expression_index);
+    // An unclosed delimiter runs to EOF, but only the clause's own line is
+    // rejected; later declarations must survive.
     consume_opaque_primary_key_expr(tokens, src, cursor).map_err(|error| ClauseError {
         error,
-        recovery_end: src.len(),
+        recovery_end: clause_line_end,
     })
 }
 
@@ -125,22 +128,27 @@ fn consume_keyword(
 }
 
 /// Convert a binder-group fault into a diagnostic and recovery offset.
-fn clause_fault(tokens: &[(SyntaxKind, Span)], src: &str, fault: BinderFault) -> ClauseError {
-    match fault {
-        BinderFault::MissingOpen { anchor, next } => ClauseError {
-            error: Box::new(custom_error(&anchor, D_REL_007)),
-            recovery_end: line_end_at(tokens, src, next),
-        },
-        BinderFault::Unclosed => ClauseError {
-            error: Box::new(Simple::custom(src.len()..src.len(), "unclosed ')'")),
-            recovery_end: src.len(),
-        },
-        BinderFault::Malformed { anchor, next, .. } | BinderFault::NonLc { anchor, next, .. } => {
-            ClauseError {
-                error: Box::new(custom_error(&anchor, D_REL_007)),
-                recovery_end: line_end_at(tokens, src, next),
-            }
-        }
+///
+/// A fault's `next` may lie on the next declaration, because lookahead skips
+/// trivia across a newline; recovery starts at the clause's own keyword and
+/// ends at that keyword's line, so a later declaration survives.
+fn clause_fault(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+    clause_start: usize,
+    fault: BinderFault,
+) -> ClauseError {
+    let recovery_end = line_end_at(tokens, src, clause_start);
+    let error = match fault {
+        // The group never closes, so it has no anchor of its own.
+        BinderFault::Unclosed => Simple::custom(src.len()..src.len(), "unclosed ')'"),
+        BinderFault::MissingOpen { anchor, .. }
+        | BinderFault::Malformed { anchor, .. }
+        | BinderFault::NonLc { anchor, .. } => custom_error(&anchor, D_REL_007),
+    };
+    ClauseError {
+        error: Box::new(error),
+        recovery_end,
     }
 }
 
@@ -158,7 +166,7 @@ fn consume_opaque_primary_key_expr(
     let mut end = current_span(tokens, src, *cursor).start;
 
     while let Some((kind, span)) = tokens.get(*cursor) {
-        if stack.is_empty() && starts_statement_boundary(*kind, src, span) {
+        if stack.is_empty() && ends_expression(*kind, src, span) {
             break;
         }
         adjust_stack(*kind, &mut stack);
@@ -174,23 +182,6 @@ fn consume_opaque_primary_key_expr(
             D_REL_007,
         )))
     }
-}
-
-/// Whether a depth-zero token starts a new statement rather than continuing
-/// the key expression.
-///
-/// A `;` terminator or newline-bearing trivia ends the declaration. An
-/// expression token may itself contain a newline (a multi-line string), so
-/// only trivia can end the clause.
-///
-/// Keeping the test in a helper also keeps the scan loop's condition within
-/// Whitaker's branch limit.
-fn starts_statement_boundary(kind: SyntaxKind, src: &str, span: &Span) -> bool {
-    kind == SyntaxKind::T_SEMI
-        || (is_trivia(kind)
-            && src
-                .get(span.clone())
-                .is_some_and(|text| text.contains('\n')))
 }
 
 pub(super) fn starts_primary_key(tokens: &[(SyntaxKind, Span)], src: &str, cursor: usize) -> bool {

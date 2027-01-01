@@ -25,7 +25,14 @@ use crate::{
             skip_whitespace_and_comments,
         },
         diagnostics::DiagnosticCode,
-        primary_key_clause::{binder_group, expression_start},
+        primary_key_clause::{
+            binder_group,
+            expression_start,
+            is_balanced,
+            is_trivia,
+            next_significant_index,
+            token_text,
+        },
     },
     tokenize_with_trivia,
 };
@@ -78,8 +85,13 @@ fn interpret_suffix(
     let Some(expression_index) = expression_start(&tokens, &rest, group.next) else {
         return Err(vec![D_REL_007.to_owned()]);
     };
+    // A clause whose expression leaves a delimiter open is rejected by the
+    // scanner, so the reader must not accept it either.
+    if !is_balanced(&tokens, &rest, expression_index) {
+        return Err(vec![D_REL_007.to_owned()]);
+    }
     let expression = capture_expression(&tokens, &rest, expression_index)?;
-    let primary_start = rest_start + token_start(&tokens, prefix.primary);
+    let primary_start = rest_start + tokens.get(prefix.primary).map_or(0, |(_, s)| s.start);
 
     Ok(Some(build_key(KeyParts {
         rest: &rest,
@@ -119,14 +131,18 @@ fn parse_prefix(
     tokens: &[(SyntaxKind, Span)],
     rest: &str,
 ) -> Result<Option<ClausePrefix>, RelationParseErrors> {
-    let Some(primary) = next_significant(tokens, 0) else {
+    let Some(primary) = next_significant_index(tokens, rest, 0) else {
         return Ok(None);
     };
-    if token_text(rest, tokens.get(primary)) != Some("primary") {
+    if tokens
+        .get(primary)
+        .and_then(|(_, span)| token_text(rest, span))
+        != Some("primary")
+    {
         return Ok(None);
     }
-    let key = expect_word(tokens, rest, primary + 1, "key")?;
-    let open = expect_open(tokens, rest, key + 1)?;
+    let key = expect_token(tokens, rest, primary + 1, "key")?;
+    let open = expect_token(tokens, rest, key + 1, "(")?;
     Ok(Some(ClausePrefix { primary, open }))
 }
 
@@ -173,9 +189,9 @@ fn capture_expression(
 ) -> Result<CapturedExpression, RelationParseErrors> {
     let last = tokens
         .iter()
-        .rposition(|(kind, _)| !is_trivia_kind(*kind))
+        .rposition(|(kind, _)| !is_trivia(*kind))
         .ok_or_else(|| vec![D_REL_007.to_owned()])?;
-    let start = token_start(tokens, first);
+    let start = tokens.get(first).map_or(0, |(_, span)| span.start);
     let end = tokens
         .get(last)
         .map(|(_, span)| span.end)
@@ -190,72 +206,29 @@ fn capture_expression(
     })
 }
 
-/// Require the next significant token to be the identifier `expected`.
-fn expect_word(
+/// Require the next significant token to read exactly `expected`.
+///
+/// `primary key (` is a contextual prefix, so both words arrive as identifiers
+/// while the parenthesis does not; the text is what distinguishes them.
+fn expect_token(
     tokens: &[(SyntaxKind, Span)],
     rest: &str,
     after: usize,
     expected: &'static str,
 ) -> Result<usize, RelationParseErrors> {
-    let Some(index) = next_significant(tokens, after) else {
+    let Some(index) = next_significant_index(tokens, rest, after) else {
         return Err(vec![D_REL_007.to_owned()]);
     };
     let (kind, span) = tokens
         .get(index)
         .ok_or_else(|| vec![D_REL_007.to_owned()])?;
     let found = rest.get(span.clone()).unwrap_or("<none>");
-    if *kind == SyntaxKind::T_IDENT && found == expected {
+    if found == expected && matches!(kind, SyntaxKind::T_IDENT | SyntaxKind::T_LPAREN) {
         return Ok(index);
     }
     Err(vec![format!(
         "expected `{expected}`, but found `{found}` at span {span:?}"
     )])
-}
-
-/// Require the next significant token to be the binder group's `(`.
-fn expect_open(
-    tokens: &[(SyntaxKind, Span)],
-    rest: &str,
-    after: usize,
-) -> Result<usize, RelationParseErrors> {
-    let Some(index) = next_significant(tokens, after) else {
-        return Err(vec![D_REL_007.to_owned()]);
-    };
-    let (kind, span) = tokens
-        .get(index)
-        .ok_or_else(|| vec![D_REL_007.to_owned()])?;
-    if *kind == SyntaxKind::T_LPAREN {
-        return Ok(index);
-    }
-    let found = rest.get(span.clone()).unwrap_or("<none>");
-    Err(vec![format!(
-        "expected `(`, but found `{found}` at span {span:?}"
-    )])
-}
-
-/// Return the index of the next non-trivia token at or after `after`.
-fn next_significant(tokens: &[(SyntaxKind, Span)], after: usize) -> Option<usize> {
-    tokens
-        .iter()
-        .enumerate()
-        .skip(after)
-        .find(|(_, (kind, _))| !is_trivia_kind(*kind))
-        .map(|(index, _)| index)
-}
-
-/// Return the source text for the token at `index`.
-fn token_text<'a>(rest: &'a str, token: Option<&(SyntaxKind, Span)>) -> Option<&'a str> {
-    token.and_then(|(_, span)| rest.get(span.clone()))
-}
-
-/// Return the start offset of the token at `index`.
-fn token_start(tokens: &[(SyntaxKind, Span)], index: usize) -> usize {
-    tokens.get(index).map_or(0, |(_, span)| span.start)
-}
-
-/// Return whether `kind` is trivia for clause interpretation.
-const fn is_trivia_kind(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
 }
 
 /// Shift a relative span into source-absolute coordinates.

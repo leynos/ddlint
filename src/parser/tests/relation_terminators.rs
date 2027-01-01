@@ -1,8 +1,8 @@
 //! Differential tests for relation statement boundaries.
 //!
-//! A `;` terminates a relation declaration, so a declaration that follows it
-//! must be scanned whether it starts on the same line or the next. A rejected
-//! key clause must likewise hide its own tokens without hiding what follows.
+//! A `;` terminates a relation declaration, so a declaration that follows must
+//! be scanned on the same line or the next. A rejected key clause must likewise
+//! hide its own tokens without hiding what follows.
 
 use rstest::rstest;
 

@@ -313,7 +313,7 @@ This register tracks parser behaviour against the syntax specification.
   comparisons; and gives each prefix operator its own row (`&`, then `-`, `~`,
   `not`). The `;` divergence is not part of this item; item 16 owns it.
 - Decision status: `scheduled`.
-- Roadmap item: `docs/roadmap.md` item `2.6.16`.
+- Roadmap item: `docs/roadmap.md` item `2.6.21`.
 
 ### 24. `group_by` extraction from nested rule-clause expressions
 
@@ -326,7 +326,7 @@ This register tracks parser behaviour against the syntax specification.
   rewrites it to a fresh variable, and rejects a second occurrence in the same
   expression.
 - Decision status: `scheduled`.
-- Roadmap item: `docs/roadmap.md` item `2.6.17`.
+- Roadmap item: `docs/roadmap.md` item `2.6.22`.
 
 ### 17. Struct-literal and struct-pattern syntax
 

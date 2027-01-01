@@ -299,8 +299,8 @@ Non-goals, each recorded in `docs/parser-conformance-register.md` and scheduled
 in `docs/roadmap.md`:
 
 - `SF-D11`: the remaining upstream operator-table differences (roadmap item
-  2.6.21, register item 23) and `group_by` extraction from nested rule-clause
-  expressions (roadmap item 2.6.22, register item 24).
+  2.6.16, register item 23) and `group_by` extraction from nested rule-clause
+  expressions (roadmap item 2.6.17, register item 24).
 - The bracket-form atom `R[e]` and named arguments `R(.f = e)` in statement
   headers (roadmap items 2.6.14 and 2.6.11).
 - `x @ pat`, general `v in R(…)` expression binders, and bit-slice syntax
@@ -358,3 +358,12 @@ in `docs/roadmap.md`:
 - **Keep relational rule-body `for` flattening.** It contradicts the
   expression meaning the same syntax must have, and upstream type inference
   rejects the expression it would become.
+
+## Addendum 2027-01-01: roadmap renumbering for `SF-D11`
+
+The [non-goals](#goals-and-non-goals) text keeps the roadmap numbers it was
+accepted with. Roadmap item 2.6.9 (primary-key clauses and import aliases)
+inserted items 2.6.16 through 2.6.20 ahead of the two `SF-D11` entries, so the
+operator-table work is now roadmap item 2.6.21 and `group_by` extraction is
+2.6.22. Register items 23 and 24, and the decision itself, are unchanged; only
+the roadmap numbers moved.

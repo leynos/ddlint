@@ -144,14 +144,28 @@ fn primary_key_is_absent(#[case] src: &str) {
     );
 }
 
-/// A synthetic unclosed group is rejected rather than read as a binder.
+/// A synthetic unclosed clause is rejected rather than read as a key.
+///
+/// The first case leaves the binder's own `(` open; the second closes the
+/// group but leaves an opener inside the expression. Both are clauses the
+/// scanner rejects, so the reader must reject them too.
 #[test]
-fn synthetic_unclosed_group_is_rejected() {
-    let src = "input relation R(x: u32) primary key (x";
-    let errors = primary_key_of_node(src).expect_err("unclosed group must be rejected");
+fn synthetic_unclosed_clause_is_rejected() {
+    for src in UNCLOSED_CLAUSES {
+        let errors = primary_key_of_node(src).expect_err("an unclosed clause must be rejected");
 
-    assert!(!errors.is_empty(), "expected at least one clause error");
+        assert!(
+            errors.iter().any(|error| error.contains("D-REL-007")),
+            "expected a D-REL-007 error for {src:?}, got {errors:?}"
+        );
+    }
 }
+
+/// Clauses with an unclosed binder group and with an unclosed expression.
+const UNCLOSED_CLAUSES: [&str; 2] = [
+    "input relation R(x: u32) primary key (x",
+    "input relation R(x: u32) primary key (x) (x.id",
+];
 
 /// One row of the expression table: the source, the captured text, and span.
 #[derive(Debug)]

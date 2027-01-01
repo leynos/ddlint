@@ -1,5 +1,5 @@
-//! Contract table for primary-key clauses and their recovery: every row asserts
-//! the whole error slice, relation list, and rule count, plus a survivor.
+//! Contract table for primary-key clauses and their recovery, asserting the
+//! whole error slice, relation list, and rule count.
 
 use chumsky::error::SimpleReason;
 use googletest::prelude::*;
@@ -11,9 +11,8 @@ use crate::parse;
 /// One expected diagnostic: code, byte start, byte end.
 type ExpectedError = (&'static str, usize, usize);
 
-/// A clause is accepted only with one lowercase binder and an expression.
-///
-/// Rejected clauses report one `D-REL-007` and leave the next line intact.
+/// A clause is accepted only with one lowercase binder and an expression; a
+/// rejected clause reports one `D-REL-007` and leaves the next line intact.
 #[rustfmt::skip]
 #[rstest]
 #[case::accepted_field("input relation R(x: u32) primary key (x) x.id\noutput relation S(x: u32)", &[], &["R", "S"], 0)]
@@ -42,6 +41,10 @@ type ExpectedError = (&'static str, usize, usize);
 #[case::group_fault_without_expression("input relation R(x: u32)\n  primary key (x,)", &[("D-REL-007", 39, 40)], &[], 0)]
 #[case::unmatched_delimiter_before_relation("input relation R(x: u32) primary key (Foo) (\noutput relation S(x: u32)", &[("D-REL-007", 38, 41)], &["S"], 0)]
 #[case::dotted_group_before_rule("input relation R(x: u32) primary key (x.y) x\nS2(y) :- T(y).", &[("D-REL-007", 37, 38)], &[], 1)]
+#[case::unclosed_expression_keeps_later_import("input relation Bad(x: u32) primary key (x) (\nimport foo", &[("D-REL-007", 55, 55)], &[], 0)]
+#[case::unclosed_group_keeps_later_import("input relation Bad(x: u32) primary key (x\nimport foo", &[("unclosed", 52, 52)], &[], 0)]
+#[case::missing_group_keeps_later_relation("input relation Bad(x: u32) primary key\noutput relation Good(y: u32)", &[("D-REL-007", 39, 45)], &["Good"], 0)]
+#[case::compatibility_keyword_expression("input relation R(x: u32) primary key (x) FlatMap\noutput relation S(x: u32)", &[], &["R", "S"], 0)]
 #[case::malformed_output_clause("output R(id: u32) primary key (Foo) Foo.x\noutput S(id: u32)", &[("D-REL-007", 31, 34)], &["S"], 0)]
 #[case::malformed_bracket_clause("input R[u32] primary key (Foo) Foo.x\noutput S(id: u32)", &[("D-REL-007", 26, 29)], &["S"], 0)]
 #[case::well_formed_output_clause("output R(id: u32) primary key (id) id\noutput S(id: u32)", &[("D-REL-006", 17, 37)], &["R", "S"], 0)]

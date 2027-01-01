@@ -62,9 +62,8 @@ pub(crate) fn binder_group(
             .map_or_else(|| eof_span(src), |(_, span)| span.clone());
         return Err(BinderFault::MissingOpen { anchor, next: open });
     };
-    let group_open = open_span.clone();
     let mut stack = vec![SyntaxKind::T_RPAREN];
-    let mut binder = BinderAccumulator::default();
+    let mut binder = BinderAccumulator::new(open_span.clone());
     let mut index = open + 1;
 
     while let Some((kind, span)) = tokens.get(index) {
@@ -73,17 +72,7 @@ pub(crate) fn binder_group(
             continue;
         }
         if closes_outer_group(*kind, &stack) {
-            let close = span.clone();
-            return classify(
-                binder.binder,
-                binder.has_extra,
-                GroupExtent {
-                    open: group_open,
-                    close,
-                    next: index + 1,
-                },
-                src,
-            );
+            return binder.finish(span.clone(), index + 1, src);
         }
         if stack.len() == 1 {
             binder.observe(*kind, span);
@@ -96,13 +85,23 @@ pub(crate) fn binder_group(
 }
 
 /// Accumulates the binder group's identifier and any extra content.
-#[derive(Default)]
 struct BinderAccumulator {
+    /// The group's opening `(`, which anchors a malformed-group diagnostic.
+    open: Span,
     binder: Option<Span>,
     has_extra: bool,
 }
 
 impl BinderAccumulator {
+    /// Start accumulating the group opened at `open`.
+    const fn new(open: Span) -> Self {
+        Self {
+            open,
+            binder: None,
+            has_extra: false,
+        }
+    }
+
     /// Record one token at the group's top level.
     fn observe(&mut self, kind: SyntaxKind, span: &Span) {
         if self.binder.is_none() && kind == SyntaxKind::T_IDENT {
@@ -110,6 +109,30 @@ impl BinderAccumulator {
         } else {
             self.has_extra = true;
         }
+    }
+
+    /// Classify the group once its extent is known: `close` is the group's
+    /// closing `)` and `next` is the index after it.
+    fn finish(self, close: Span, next: usize, src: &str) -> Result<BinderGroup, BinderFault> {
+        let Some(accepted) = self.binder.filter(|_| !self.has_extra) else {
+            return Err(BinderFault::Malformed {
+                anchor: self.open,
+                close,
+                next,
+            });
+        };
+        if src.get(accepted.clone()).is_some_and(is_lc_name) {
+            return Ok(BinderGroup {
+                binder: accepted,
+                close,
+                next,
+            });
+        }
+        Err(BinderFault::NonLc {
+            anchor: accepted,
+            close,
+            next,
+        })
     }
 }
 
@@ -143,42 +166,47 @@ pub(crate) fn expression_start(
     Some(index)
 }
 
-/// Classify a balanced group once its extent is known.
-fn classify(
-    binder: Option<Span>,
-    has_extra: bool,
-    extent: GroupExtent,
-    src: &str,
-) -> Result<BinderGroup, BinderFault> {
-    let GroupExtent { open, close, next } = extent;
-    let Some(accepted_binder) = binder.filter(|_| !has_extra) else {
-        return Err(BinderFault::Malformed {
-            anchor: open,
-            close,
-            next,
-        });
-    };
-    let name = src.get(accepted_binder.clone()).unwrap_or("");
-    if is_lc_name(name) {
-        Ok(BinderGroup {
-            binder: accepted_binder,
-            close,
-            next,
-        })
-    } else {
-        Err(BinderFault::NonLc {
-            anchor: accepted_binder,
-            close,
-            next,
-        })
-    }
+/// Return whether `kind` ends a key expression at delimiter depth zero.
+///
+/// A `;` terminator or newline-bearing trivia ends the clause. An expression
+/// token may itself contain a newline (a multi-line string), so only trivia can
+/// end it. The scanner and the typed accessor both read extents through this
+/// rule, so neither can drift from the other.
+///
+/// # Examples
+///
+/// ```rust,ignore
+/// assert!(ends_expression(SyntaxKind::T_SEMI, ";", &(0..1)), "a `;` ends it");
+/// ```
+pub(crate) fn ends_expression(kind: SyntaxKind, src: &str, span: &Span) -> bool {
+    kind == SyntaxKind::T_SEMI
+        || (is_trivia(kind) && token_text(src, span).is_some_and(|text| text.contains('\n')))
 }
 
-/// Extent of a balanced group: its delimiters and the index after its close.
-struct GroupExtent {
-    open: Span,
-    close: Span,
-    next: usize,
+/// Return whether every delimiter opened at or after `first` is closed.
+///
+/// The typed accessor reads a clause's tokens directly, so it needs the same
+/// structural test the scanner applies: a clause is complete only when its
+/// expression's delimiters balance. The scan stops where [`ends_expression`]
+/// says the expression ends while the stack is empty, which is exactly the
+/// extent the scanner accepts — so an unclosed opener inside the expression is
+/// a real fault, while a later declaration's own unbalanced text is never read.
+///
+/// # Examples
+///
+/// ```rust,ignore
+/// let tokens = tokenize_with_trivia("x.id");
+/// assert!(is_balanced(&tokens, "x.id", 0), "delimiters balance");
+/// ```
+pub(crate) fn is_balanced(tokens: &[(SyntaxKind, Span)], src: &str, first: usize) -> bool {
+    let mut stack = Vec::new();
+    for (kind, span) in tokens.get(first..).unwrap_or_default() {
+        if stack.is_empty() && ends_expression(*kind, src, span) {
+            break;
+        }
+        adjust_delimiters(*kind, &mut stack);
+    }
+    stack.is_empty()
 }
 
 /// Return whether `kind` closes the outermost group.
@@ -220,7 +248,11 @@ fn next_significant(
 }
 
 /// Return the index of the next non-trivia token after `after`.
-fn next_significant_index(tokens: &[(SyntaxKind, Span)], src: &str, after: usize) -> Option<usize> {
+pub(crate) fn next_significant_index(
+    tokens: &[(SyntaxKind, Span)],
+    src: &str,
+    after: usize,
+) -> Option<usize> {
     next_significant(tokens, src, after).map(|(index, _)| index)
 }
 
@@ -253,6 +285,8 @@ const fn can_start_expression(kind: SyntaxKind) -> bool {
             | SyntaxKind::K_NOT
             | SyntaxKind::K_INDEX
             | SyntaxKind::K_ON
+            | SyntaxKind::K_FLATMAP
+            | SyntaxKind::K_AGGREGATE
     )
 }
 
@@ -307,12 +341,12 @@ fn next_path_segment(tokens: &[(SyntaxKind, Span)], src: &str, segment: usize) -
 }
 
 /// Return whether `kind` is trivia for clause scanning.
-const fn is_trivia(kind: SyntaxKind) -> bool {
+pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
     matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
 }
 
 /// Return the source text covered by `span`.
-fn token_text<'a>(src: &'a str, span: &Span) -> Option<&'a str> { src.get(span.clone()) }
+pub(crate) fn token_text<'a>(src: &'a str, span: &Span) -> Option<&'a str> { src.get(span.clone()) }
 
 /// Return the zero-width span at the end of the source.
 const fn eof_span(src: &str) -> Span { src.len()..src.len() }

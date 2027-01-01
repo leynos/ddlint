@@ -155,9 +155,11 @@ Times come from git commits (UTC) or, without a commit, the date.
 - [x] (2027-01-01) Restored the code budget by making the contract table the
   only home for malformed-clause rows, then by bounding the same-line boundary
   check to one line, then by caching both import parses and combining the two
-  rejection tables into one table-driven test, and finally by merging the two
-  import-adjacency tables. It is 45 files and 1,499 net lines. Gates re-run on
-  the trimmed tree and all pass.
+  rejection tables into one table-driven test, then by merging the two
+  import-adjacency tables, then by merging the clause reader's two prefix
+  checks into one, and finally by tabulating the accepted expression-start
+  tokens. It is 46 files and 1,504 net lines. Gates re-run on the trimmed tree
+  and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
@@ -304,8 +306,8 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 45 files and 1,499 net lines (limit
-48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
+against the merge-base with `main`: code is 46 files and 1,504 net lines (limit
+48 files and 1,500 lines); documentation is 12 files and 293 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
 in this series landed. Two redundant accessor tests and one duplicated snapshot
@@ -964,6 +966,64 @@ items, all fixed:
 - Assertion messages were added to the new doctest and test assertions in
   `ast/relation/mod.rs`, `ident_case.rs`, and `primary_key_clause/mod.rs`, and
   the enumeration's panic message uses `concat!()`.
+
+A tenth review round found four code items and two pre-merge items, all fixed:
+
+- The accessor accepted a clause whose expression leaves a delimiter open. It
+  now applies the scanner's structural test through the shared
+  `primary_key_clause::is_balanced`, so a synthetic unclosed expression is
+  rejected rather than read as a key (`synthetic_unclosed_clause_is_rejected`).
+  The scan stops at the end of the first line that closes every opener, so a
+  later declaration's own unbalanced text cannot fail an accepted clause.
+- `K_FLATMAP` and `K_AGGREGATE` joined `can_start_expression`, matching the
+  Pratt parser's identifier-like expressions. The contract table's
+  `compatibility_keyword_expression` case covers the bare form; the
+  parenthesized form was already accepted.
+- Recovery for a missing keyword, a missing binder group, an unclosed group,
+  and an unclosed expression now ends at the first later line that
+  `starts_declaration_or_rule` recognizes, falling back to the end of the line
+  containing the unmatched opener. Three contract rows assert the surviving
+  import or relation: `unclosed_expression_keeps_later_import`,
+  `unclosed_group_keeps_later_import`, and `missing_group_keeps_later_relation`.
+- Register items 23 and 24 pointed at roadmap 2.6.16 and 2.6.17, which the
+  roadmap now gives to transformers and key placement. They point at 2.6.21 and
+  2.6.22. ADR-0010's accepted non-goals text keeps the numbers it was accepted
+  with, and a dated addendum records the renumbering rather than editing the
+  decision in place.
+- `parse_tokens_full`'s order, the shared `parse_import` rule, and
+  `RelationScan` as the carrier are now stated in `docs/developers-guide.md`.
+- `tests/ui/const_api_pass.rs` binds `PrimaryKey::binder()` from a `const fn`,
+  so removing its `const` fails the compile-time fixture.
+
+Four trimming passes paid for those additions. The clause reader's duplicated
+`token_text`, `next_significant`, `token_start`, and `is_trivia_kind` were
+replaced by the shared `primary_key_clause` versions, `expect_word` and
+`expect_open` became one `expect_token`, and `GroupExtent` was inlined into the
+classification. In the clause tests, the 30 same-line and 23 accepted later-line
+`#[case]` rows became two constant tables driven by one test, leaving only the
+nine rejected decisions as named cases. `BinderAccumulator` took ownership of
+the group's opening `(` and its classification, which removed a five-argument
+`classify`, and `clause_fault` now builds one diagnostic instead of three
+identical recovery blocks. The scanner and the accessor also gained one owner
+for where a key expression ends: `primary_key_clause::ends_expression`, which
+replaced the scanner's private `starts_statement_boundary` and is what
+`is_balanced` now reads. Code is 46 files and 1,504 net lines, four over the
+1,500 stop.
+
+That overrun is recorded rather than absorbed. The stop condition is an
+exception trigger, not a self-approving budget, so the overrun belongs to the
+plan owner. The remaining four lines could come only from deleting coverage
+this round added at a reviewer's request: the unclosed-expression rejection,
+the surviving-declaration rows, or the bare `FlatMap` row. Trading a real
+guarantee for a line count is the worse outcome, so none were deleted.
+
+A CodeScene regression also had to be repaired. The new clause test pushed
+`src/parser/ast/relation/primary_key/tests.rs` to 9.68 (*String Heavy Function
+Arguments*: 83.3% of arguments across 12 functions, threshold 39.0%). Turning
+its two `#[case]` strings into a constant table removed the extra string
+argument and the file scores 10.00. Every other changed Rust file scores 10.00.
+`src/parser/ast/relation/tests.rs` reads 9.38 both here and at the merge-base,
+so its *Large Assertion Blocks* findings are pre-existing.
 
 Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
 1,546 net lines. Two malformed-clause tables in

@@ -377,6 +377,31 @@ on the same line stays scannable. A malformed statement instead recovers to the
 next line-start declaration or the end of input, so a declaration inside that
 recovery span is skipped rather than misread as a separate declaration.
 
+`parse_tokens_full` in `src/parser/span_scanner.rs` fixes the order, and each
+step feeds the next:
+
+1. Rejected-range discovery: an unobserved relation scan records the ranges the
+   relation scanner cannot parse.
+2. The statement prescan, given those ranges, so it steps over text it cannot
+   read rather than nesting its delimiters.
+3. A second relation scan with the statements as boundaries, so a declaration
+   after a same-line statement is still found.
+4. The rule scan, over the tokens left once accepted spans, skipped ranges, and
+   statement extents are masked out.
+
+The first two scans share one observer attempt, and only the second scan's
+diagnostics are reported, so a parse event is emitted once.
+
+- `RelationScan` in `span_scanners/relations/mod.rs` is the carrier that
+  relation scanning returns: the accepted spans, the skipped ranges later
+  scanners must not reinterpret, and the diagnostics.
+- `span_scanners::parse_import` (re-exported from
+  `src/parser/span_scanners/imports.rs`) is the shared import-end function. The
+  import scanner and the statement prescan both call it, the prescan to decide
+  whether a `for` follows a completed import on the same line. No other module
+  may duplicate import-end logic; a second copy would drift from the alias and
+  newline rules the scanner enforces.
+
 A new statement form must extend three things together, in one change:
 
 1. the structural parser: the dispatch arm in `statement/dispatch.rs` (or the

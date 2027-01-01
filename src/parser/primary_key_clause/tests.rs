@@ -114,70 +114,42 @@ fn reports_a_missing_open_paren() {
     }
 }
 
+/// Suffixes that begin an expression on the clause's own line, each led by
+/// a space: 30 token shapes that must be accepted there.
+#[rustfmt::skip]
+const SAME_LINE: [&str; 30] = [
+    " x", " x.id", " 1", " \"s\"", " 'x", " (x.id)", " { x }", " [x]", " |x|", " -x",
+    " ~x", " &x", " _", " true", " false", " match x", " if x", " for x", " var x",
+    " continue", " break", " return x", " function f", " not x", " index", " on",
+    " Row", " Foo::Bar", " y in R(x)", " foo::bar(y)",
+];
+
+/// Suffixes that begin an expression on the line after the clause, each led
+/// by a newline.
+#[rustfmt::skip]
+const NEXT_LINE: [&str; 23] = [
+    "\n  x", "\n  x.id", "\n  1", "\n  \"s\"", "\n  'x", "\n  (x.id)", "\n  { x }",
+    "\n  [x]", "\n  |x|", "\n  -x", "\n  ~x", "\n  _", "\n  true", "\n  false",
+    "\n  match x", "\n  if x", "\n  var x", "\n  continue", "\n  break", "\n  return x",
+    "\n  not x", "\n  on", "\n  foo::bar(y)",
+];
+
+/// Rejected later-line decisions, each of which also starts a declaration or
+/// rule, plus the `;` terminator and the empty suffix.
 #[rstest]
-#[case::same_line_ident(" x", true)]
-#[case::same_line_ident_field(" x.id", true)]
-#[case::same_line_number(" 1", true)]
-#[case::same_line_string(" \"s\"", true)]
-#[case::same_line_apostrophe(" 'x", true)]
-#[case::same_line_paren(" (x.id)", true)]
-#[case::same_line_brace(" { x }", true)]
-#[case::same_line_bracket(" [x]", true)]
-#[case::same_line_pipe(" |x|", true)]
-#[case::same_line_minus(" -x", true)]
-#[case::same_line_tilde(" ~x", true)]
-#[case::same_line_amp(" &x", true)]
-#[case::same_line_underscore_keyword(" _", true)]
-#[case::same_line_true(" true", true)]
-#[case::same_line_false(" false", true)]
-#[case::same_line_match(" match x", true)]
-#[case::same_line_if(" if x", true)]
-#[case::same_line_for(" for x", true)]
-#[case::same_line_var(" var x", true)]
-#[case::same_line_continue(" continue", true)]
-#[case::same_line_break(" break", true)]
-#[case::same_line_return(" return x", true)]
-#[case::same_line_function(" function f", true)]
-#[case::same_line_not(" not x", true)]
-#[case::same_line_index_keyword(" index", true)]
-#[case::same_line_on_keyword(" on", true)]
-#[case::same_line_uppercase_ident(" Row", true)]
-#[case::same_line_uppercase_path(" Foo::Bar", true)]
-#[case::same_line_ident_before_in(" y in R(x)", true)]
-#[case::same_line_lowercase_path(" foo::bar(y)", true)]
-#[case::next_line_ident("\n  x", true)]
-#[case::next_line_ident_field("\n  x.id", true)]
-#[case::next_line_number("\n  1", true)]
-#[case::next_line_string("\n  \"s\"", true)]
-#[case::next_line_apostrophe("\n  'x", true)]
-#[case::next_line_paren("\n  (x.id)", true)]
-#[case::next_line_brace("\n  { x }", true)]
-#[case::next_line_bracket("\n  [x]", true)]
-#[case::next_line_pipe("\n  |x|", true)]
-#[case::next_line_minus("\n  -x", true)]
-#[case::next_line_tilde("\n  ~x", true)]
 #[case::next_line_amp("\n  &x", false)]
-#[case::next_line_underscore_keyword("\n  _", true)]
-#[case::next_line_true("\n  true", true)]
-#[case::next_line_false("\n  false", true)]
-#[case::next_line_match("\n  match x", true)]
-#[case::next_line_if("\n  if x", true)]
 #[case::next_line_for("\n  for x", false)]
-#[case::next_line_var("\n  var x", true)]
-#[case::next_line_continue("\n  continue", true)]
-#[case::next_line_break("\n  break", true)]
-#[case::next_line_return("\n  return x", true)]
 #[case::next_line_function("\n  function f", false)]
-#[case::next_line_not("\n  not x", true)]
 #[case::next_line_index_keyword("\n  index", false)]
-#[case::next_line_on_keyword("\n  on", true)]
 #[case::next_line_uppercase_ident("\n  R2(y) :- S(y).", false)]
 #[case::next_line_uppercase_path("\n  Foo::Bar(y)", false)]
-#[case::next_line_lowercase_path("\n  foo::bar(y)", true)]
 #[case::next_line_ident_before_in("\n  y in R(x)", false)]
 #[case::next_line_semicolon(";", false)]
 #[case::empty("", false)]
-fn decides_whether_an_expression_starts(#[case] suffix: &str, #[case] expected: bool) {
+fn later_line_declaration_tokens_do_not_start_an_expression(
+    #[case] suffix: &str,
+    #[case] expected: bool,
+) {
     let src = format!("(x){suffix}");
     let tokens = tokenize(&src);
     let close = src.find(')').expect("closing paren");
@@ -200,6 +172,22 @@ fn a_newline_inside_a_comment_makes_the_next_token_later_line() {
         expression_start(&tokens, src, after).is_none(),
         "a newline in a comment must make the next token later-line"
     );
+}
+
+/// Every token that can begin an expression is accepted on the clause's line,
+/// and every token that can begin one on a later line is accepted there too.
+#[test]
+fn expression_tokens_are_accepted_on_either_line() {
+    for suffix in SAME_LINE.iter().chain(&NEXT_LINE) {
+        let src = format!("(x){suffix}");
+        let tokens = tokenize(&src);
+        let after = src.find(')').expect("closing paren") + 1;
+
+        assert!(
+            expression_start(&tokens, &src, after).is_some(),
+            "expression rejected for {suffix:?}"
+        );
+    }
 }
 
 /// One token in the binder-group enumeration alphabet.
