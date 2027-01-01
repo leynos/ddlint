@@ -154,7 +154,7 @@ Times come from git commits (UTC) or, without a commit, the date.
   `make markdownlint`, `make nixie`).
 - [x] (2027-01-01) Restored the code budget by making the contract table the
   only home for malformed-clause rows, then by bounding the same-line boundary
-  check to one line. It is 45 files and 1,499 net lines. Gates re-run on the
+  check to one line. It is 45 files and 1,498 net lines. Gates re-run on the
   trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
@@ -302,7 +302,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 45 files and 1,499 net lines (limit
+against the merge-base with `main`: code is 45 files and 1,498 net lines (limit
 48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
