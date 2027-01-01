@@ -152,6 +152,9 @@ Times come from git commits (UTC) or, without a commit, the date.
   longer hides a later top-level statement, and imports end before `typedef` and
   `for`. Gates pass (`make check-fmt`, `make lint`, `make test`,
   `make markdownlint`, `make nixie`).
+- [x] (2027-01-01) Restored the code budget to 44 files and 1,446 net lines by
+  making the contract table the only home for malformed-clause rows. Gates
+  re-run on the trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
