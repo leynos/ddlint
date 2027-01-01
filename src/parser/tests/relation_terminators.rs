@@ -129,38 +129,24 @@ fn keyed_relation_owns_the_same_trivia_as_its_keyless_twin(
     );
 }
 
-/// Rejected relation text must not expose keywords to other scanners.
-#[test]
-fn rejected_clause_hides_import_keywords_from_the_import_scanner() {
-    let src =
-        "input relation R(x: u32) primary key (Foo) import phantom\noutput relation S(x: u32)";
+/// A rejected clause hides its own tokens without hiding what follows.
+///
+/// The skipped text must expose no keyword to another scanner, and an unmatched
+/// `(` in it must not hide a later top-level `for` from the statement prescan.
+#[rstest]
+#[case::import_keyword("input relation R(x: u32) primary key (Foo) import phantom\noutput relation S(x: u32)", &["S"], 0)]
+#[case::top_level_for("input relation R(x: u32) primary key (Foo) (\nfor (A(a)) B(a)\n", &[], 1)]
+fn rejected_clause_hides_its_tokens_only(
+    #[case] src: &str,
+    #[case] relations: &[&str],
+    #[case] rules: usize,
+) {
     let parsed = parse(src);
+    assert_eq!(relation_names(src), relations, "relations for {src:?}");
     assert_eq!(
         parsed.root().imports().len(),
         0,
-        "rejected clause exposed an import"
+        "leaked import for {src:?}"
     );
-    assert_eq!(relation_names(src), ["S"], "next relation must survive");
-}
-
-/// A top-level `for` after a rejected clause still lowers.
-///
-/// The rejected clause leaves an unmatched `(` in its skipped text. The
-/// statement prescan resumes after the relation scanner's recovery, so the
-/// `for` is still read at depth zero and becomes a semantic rule.
-#[test]
-fn rejected_clause_preserves_a_later_top_level_for() {
-    let src = "input relation R(x: u32) primary key (Foo) (\nfor (A(a)) B(a)\n";
-    let parsed = parse(src);
-    assert_eq!(
-        parsed.root().relations().len(),
-        0,
-        "a rejected clause must expose no relation"
-    );
-    assert_eq!(
-        parsed.semantic_rules().len(),
-        1,
-        "the later statement must still lower; errors: {:?}",
-        parsed.errors()
-    );
+    assert_eq!(parsed.semantic_rules().len(), rules, "lowering for {src:?}");
 }

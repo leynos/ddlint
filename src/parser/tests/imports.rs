@@ -102,6 +102,19 @@ fn imports_end_before_remaining_declaration_forms(
 
 /// Aliases follow upstream `modname`: any case and an optional `::` path.
 #[rstest]
+#[case::lowercase("import foo as baz", "baz")]
+#[case::uppercase("import foo as Baz", "Baz")]
+#[case::underscore("import foo as _baz", "_baz")]
+#[case::scoped_lower("import foo as a::b", "a::b")]
+#[case::scoped_upper_start("import foo as A::b", "A::b")]
+#[case::scoped_upper_middle("import foo as a::B", "a::B")]
+fn import_aliases_preserve_the_whole_path(#[case] src: &str, #[case] expected: &str) {
+    let imp = parse_import(src).expect("expected a single import");
+    assert_eq!(imp.alias().as_deref(), Some(expected));
+}
+
+/// A malformed import reports exactly one error and exposes no import.
+#[rstest]
 #[case::trailing_separator("import foo::", 0)]
 #[case::trailing_separator_after_alias("import foo as a::", 0)]
 #[case::bare_as("import foo as", 0)]

@@ -55,8 +55,9 @@ struct PreScan<'a> {
     rule_state: OpenRule,
     /// Index of a recent `import`, which outlives lines as a path may continue.
     last_import: Option<usize>,
-    /// Cached `(import index, end index)` for the boundary check.
-    import_end: Option<(usize, usize)>,
+    /// Cached `(import index, end index)` for the boundary check. The end is
+    /// `None` when the import is malformed, and is cached anyway.
+    import_end: Option<(usize, Option<usize>)>,
 }
 
 impl PreScan<'_> {
@@ -135,14 +136,14 @@ impl PreScan<'_> {
             for _ in import..=previous {
                 super::super::test_support::record_visit();
             }
-            self.import_end = parse_import(self.tokens, self.src, import).ok().map(|end| {
-                (
-                    import,
-                    self.tokens.partition_point(|(_, token)| token.end <= end),
-                )
-            });
+            // A failed parse is cached too: retrying it per token rescans it.
+            let end = parse_import(self.tokens, self.src, import)
+                .ok()
+                .map(|end| self.tokens.partition_point(|(_, token)| token.end <= end));
+            self.import_end = Some((import, end));
         }
-        self.import_end.is_some_and(|(_, end)| end == previous + 1)
+        self.import_end
+            .is_some_and(|(_, end)| end == Some(previous + 1))
     }
 
     /// Parse the statement at the cursor and advance past it.

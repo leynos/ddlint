@@ -8,6 +8,7 @@ use rstest::rstest;
 
 use crate::parser::{
     expression::take_token_visits,
+    parse,
     tests::helpers::{parse_err, parse_ok},
 };
 
@@ -74,23 +75,23 @@ fn a_terminating_dot_before_a_declaration_is_reported() {
     );
 }
 
-/// Boundary work must stay linear, for plain declarations and scoped imports.
-///
-/// A per-token prefix search, or re-parsing an import for every token on its
-/// line, makes the prescan quadratic.
+/// Boundary work must stay linear: a per-token prefix search, or re-parsing an
+/// import for every later token, makes the prescan quadratic.
 #[rstest]
-#[case::no_imports(|n: usize| "A(x) :- B(x).\n".repeat(n), 50, 100)]
-#[case::scoped_import(|n: usize| format!("import {} for (A(a)) B(a)", vec!["a"; n].join("::")), 20, 40)]
+#[case::no_imports(|n: usize| "A(x) :- B(x).\n".repeat(n), 50, 100, false)]
+#[case::scoped_import(|n: usize| format!("import {} for (A(a)) B(a)", vec!["a"; n].join("::")), 20, 40, false)]
+#[case::malformed_import(|n: usize| format!("import {}:: for (A(a)) B(a)", vec!["a"; n].join("::")), 20, 40, true)]
 fn boundary_work_scales_linearly(
     #[case] build: fn(usize) -> String,
     #[case] small_count: usize,
     #[case] large_count: usize,
+    #[case] is_malformed: bool,
 ) {
     let work = |count: usize| {
         let source = build(count);
         let _ = take_token_visits();
-        let parsed = parse_ok(source.as_str());
-        assert!(parsed.errors().is_empty(), "clean parse for {count}");
+        let parsed = parse(source.as_str());
+        assert_eq!(!parsed.errors().is_empty(), is_malformed, "diagnostics");
         take_token_visits()
     };
     let (small, large) = (work(small_count), work(large_count));

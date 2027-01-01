@@ -154,8 +154,9 @@ Times come from git commits (UTC) or, without a commit, the date.
   `make markdownlint`, `make nixie`).
 - [x] (2027-01-01) Restored the code budget by making the contract table the
   only home for malformed-clause rows, then by bounding the same-line boundary
-  check to one line, then by caching the import end. It is 45 files and 1,498
-  net lines. Gates re-run on the trimmed tree and all pass.
+  check to one line, then by caching both import parses and combining the two
+  rejection tables into one table-driven test. It is 45 files and 1,499 net
+  lines. Gates re-run on the trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
@@ -302,7 +303,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 45 files and 1,498 net lines (limit
+against the merge-base with `main`: code is 45 files and 1,499 net lines (limit
 48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
@@ -450,7 +451,7 @@ ADR-0002 INV-AGREE -> REQ-AGREE -> EP-M1, EP-M2
 D11 -> REQ-RECOVER -> EP-M1
   -> src/parser/tests/relation_primary_key_contract.rs (primary_key_contract,
      malformed rows) and src/parser/tests/relation_terminators.rs
-     (rejected_clause_hides_import_keywords_from_the_import_scanner)
+     (rejected_clause_hides_its_tokens_only)
 Parse.hs imprt, modname -> spec 5.2 -> REQ-ALIAS -> EP-M3
   -> src/parser/tests/imports.rs (import_aliases_preserve_the_whole_path,
      malformed_imports_are_rejected)
@@ -822,7 +823,7 @@ five in-scope defects; each is fixed with a regression test:
   (`unmatched_delimiter_before_next_relation`).
 - Declaration scanners run on a token view with rejected relation ranges
   masked, so `import phantom` inside a rejected clause exposes no import
-  (`rejected_clause_hides_import_keywords_from_the_import_scanner`).
+  (`rejected_clause_hides_its_tokens_only`).
 - Only newline-bearing trivia ends a key expression; a multi-line string is
   consumed and the accessor sees the same text
   (`multiline_string_expression_agrees_between_scanner_and_accessor`).
@@ -856,8 +857,8 @@ A fourth review round found two more items, also fixed:
 - A rejected clause no longer hides a later top-level statement. The relation
   scanner reports the range it rejected; the statement prescan steps over that
   range and restarts at depth zero, because the token that broke the clause can
-  be an unmatched opener. Regression:
-  `rejected_clause_preserves_a_later_top_level_for`.
+  be an unmatched opener. Regression: `rejected_clause_hides_its_tokens_only`
+  (`top_level_for`).
 - An import ends before the remaining upstream declaration forms, so the legacy
   `typedef` keyword and a top-level `for` after an import leave the import
   valid. Regression: `imports_end_before_remaining_declaration_forms`.
@@ -878,10 +879,10 @@ A fifth review round found three more items, also fixed:
   measuring the attempt missed that work. Diagnostics and completion events are
   still emitted once, by the second scan only.
 - The recovery trace now names the contract table and
-  `rejected_clause_hides_import_keywords_from_the_import_scanner`, rather than
-  the removed rejection table. The seeded-fault record was re-measured:
-  removing the skipped exclusion fails `case_26_dotted_group_before_rule`,
-  which was confirmed against the code before this plan was updated.
+  `rejected_clause_hides_its_tokens_only`, rather than the removed rejection
+  table. The seeded-fault record was re-measured: removing the skipped
+  exclusion fails `case_26_dotted_group_before_rule`, which was confirmed
+  against the code before this plan was updated.
 
 A sixth review round found one more item, also fixed:
 
@@ -904,20 +905,37 @@ A seventh review round found two more items, also fixed:
 - The same-line boundary must survive a newline inside the import. Clearing the
   tracked import at each line start lost the statement in
   `import foo::\nbar for (A(a)) B(a)` and `import foo as\nbar for (A(a)) B(a)`,
-  because the import scanner accepts a path or alias continued on the next line.
-  The tracked import now outlives line boundaries; both cases are regressions in
-  `imports_end_before_remaining_declaration_forms`, and both fail against the
-  line-start reset.
+  because the import scanner accepts a path or alias continued on the next
+  line. The tracked import now outlives line boundaries; both cases are
+  regressions in `imports_end_before_remaining_declaration_forms`, and both
+  fail against the line-start reset.
 - Re-parsing the import for every token on its line made a long scoped path
   quadratic. The import's end is now cached per import, so the path is parsed
-  once. `boundary_work_scales_linearly` gained a `scoped_import` case that fails
-  with `926 -> 3426` against the uncached form; its `no_imports` case fails
-  against a per-token prefix search, and both pass for the current code.
+  once. `boundary_work_scales_linearly` gained a `scoped_import` case that
+  fails with `926 -> 3426` against the uncached form; its `no_imports` case
+  fails against a per-token prefix search, and both pass for the current code.
 
 The instrumented record needed a correction this round. The cache initially
 removed the only counter for this work, which would have recreated the flaw the
 previous round fixed, so `follows_declaration` records one visit per check plus
 one per token when it must re-read the import.
+
+An eighth review round found two more items, also fixed:
+
+- A failed import parse is cached like a successful one. Caching only the
+  success left `import_end` at `None`, so each later boundary check re-read the
+  same malformed path; a single-line import with many segments and a trailing
+  `::` was quadratic. `boundary_work_scales_linearly` gains a
+  `malformed_import` case that reports `1429 -> 4369` and fails without the
+  cache.
+- `import_aliases_preserve_the_whole_path` was restored. An earlier edit
+  replaced the region holding it and left its doc comment on the malformed
+  table, so the planned alias coverage, including `_baz` and the scoped cases,
+  was missing. It is back, and the malformed table has its own doc comment.
+
+Separately, hosted CI failed on the previous head at the Markdown gate:
+`mdtablefix` wanted to rewrap a paragraph this plan gained after the last
+`make fmt`. `make fmt` was re-run before the next push.
 
 Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
 1,546 net lines. Two malformed-clause tables in
