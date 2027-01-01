@@ -155,7 +155,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 - [x] (2027-01-01) Restored the code budget by making the contract table the
   only home for malformed-clause rows, then by bounding the same-line boundary
   check to one line, then by caching both import parses and combining the two
-  rejection tables into one table-driven test. It is 45 files and 1,499 net
+  rejection tables into one table-driven test. It is 45 files and 1,486 net
   lines. Gates re-run on the trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
@@ -303,7 +303,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 45 files and 1,499 net lines (limit
+against the merge-base with `main`: code is 45 files and 1,486 net lines (limit
 48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
@@ -934,8 +934,10 @@ An eighth review round found two more items, also fixed:
   whole second table pushed this file to the CodeScene *String Heavy Function
   Arguments* threshold (9.68), so the six alias cases joined the existing
   `import_statement_parses` table instead. The first merge kept only three of
-  them; all six (`baz`, `Baz`, `_baz`, `a::b`, `A::b`, `a::B`) are present, and
-  the file scores 10.00.
+  them. Five (`Baz`, `_baz`, `a::b`, `A::b`, `a::B`) are in that table; the
+  lowercase alias is covered by `import_statement_parses` cases in
+  `src/parser/ast/import.rs` and the reserved-token tests. The file scores
+  10.00.
 
 Separately, hosted CI failed on the previous head at the Markdown gate:
 `mdtablefix` wanted to rewrap a paragraph this plan gained after the last
