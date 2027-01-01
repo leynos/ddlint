@@ -246,7 +246,7 @@ mod tests {
         let src = concat!(
             "import foo::bar\n",
             "type UserId = u64\n",
-            "input relation User(id: UserId, name: string) primary key (id)\n",
+            "input relation User(id: UserId, name: string) primary key (id) id.id\n",
             "index Idx_User_name(name: string) on User[name]\n",
             "function greet(name: string): string {\n",
             "}\n",

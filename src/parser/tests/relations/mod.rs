@@ -13,7 +13,7 @@ use fixtures::{
 };
 use rstest::rstest;
 
-use super::helpers::{owned_binder_names, parse_relation, pretty_print};
+use super::helpers::{parse_relation, pretty_print};
 use crate::{
     parser::ast::{AstNode, RelationBody, RelationKind, RelationRole},
     test_util::{assert_custom_parse_error_contains, assert_no_parse_errors, assert_parse_error},
@@ -41,8 +41,8 @@ struct ExpectedRelation<'a> {
     is_output: bool,
     /// Field names and types in declaration order.
     columns: Vec<(&'a str, &'a str)>,
-    /// Primary-key field names, absent when no primary key is declared.
-    primary_key: Option<Vec<&'a str>>,
+    /// Primary-key binder name, absent when no primary key is declared.
+    primary_key: Option<&'a str>,
 }
 
 #[rstest]
@@ -51,7 +51,7 @@ struct ExpectedRelation<'a> {
     is_input: true,
     is_output: false,
     columns: vec![("user_id", "u32"), ("username", "string")],
-    primary_key: Some(vec!["user_id"]),
+    primary_key: Some("user_id"),
 })]
 #[case::output(output_relation_no_pk(), ExpectedRelation {
     name: "Alert",
@@ -80,11 +80,8 @@ fn parses_relations(#[case] src: &str, #[case] expected: ExpectedRelation<'_>) {
     assert_eq!(rel.columns(), Ok(cols));
     let pk = rel
         .primary_key()
-        .map(|clause| clause.map(|key| owned_binder_names(&key)));
-    let expected_pk = expected
-        .primary_key
-        .map(|names| names.into_iter().map(str::to_owned).collect::<Vec<_>>());
-    assert_eq!(pk, Ok(expected_pk));
+        .map(|clause| clause.map(|key| key.binder().name().to_owned()));
+    assert_eq!(pk, Ok(expected.primary_key.map(str::to_owned)));
 }
 
 #[rstest]
@@ -101,8 +98,8 @@ fn multiline_relation_parsed(multiline_relation: &str) {
     );
     assert_eq!(
         rel.primary_key()
-            .map(|clause| clause.map(|key| owned_binder_names(&key))),
-        Ok(Some(vec!["id".to_owned()]))
+            .map(|clause| clause.map(|key| key.binder().name().to_owned())),
+        Ok(Some("id".to_owned()))
     );
     assert_eq!(pretty_print(rel.syntax()), multiline_relation);
 }
@@ -123,8 +120,8 @@ fn preserves_spec_form_primary_key_text() {
 
     assert_eq!(
         rel.primary_key()
-            .map(|clause| clause.map(|key| owned_binder_names(&key))),
-        Ok(Some(vec!["row".to_owned()]))
+            .map(|clause| clause.map(|key| key.binder().name().to_owned())),
+        Ok(Some("row".to_owned()))
     );
     assert_eq!(pretty_print(rel.syntax()), source);
 }
@@ -180,7 +177,7 @@ struct RelationFormCase {
     body: element_type("u32"),
 })]
 #[case::input_record_pk(RelationFormCase {
-    src: "input R(id: u32) primary key (id)",
+    src: "input R(id: u32) primary key (id) id.id",
     role: RelationRole::Input,
     role_keyword_present: true,
     kind: RelationKind::Relation,
@@ -198,7 +195,7 @@ struct RelationFormCase {
     body: fields(&[("id", "u32")]),
 })]
 #[case::input_kind_record_pk(RelationFormCase {
-    src: "input relation R(id: u32) primary key (id)",
+    src: "input relation R(id: u32) primary key (id) id.id",
     role: RelationRole::Input,
     role_keyword_present: true,
     kind: RelationKind::Relation,
@@ -252,7 +249,7 @@ struct RelationFormCase {
     body: fields(&[("id", "u32")]),
 })]
 #[case::input_multiset_record_pk(RelationFormCase {
-    src: "input multiset R(id: u32) primary key (id)",
+    src: "input multiset R(id: u32) primary key (id) id.id",
     role: RelationRole::Input,
     role_keyword_present: true,
     kind: RelationKind::Multiset,
@@ -345,10 +342,10 @@ fn parses_relation_form_matrix(#[case] case: RelationFormCase) {
 #[case::kind_before_role("relation input R(id: u32)\noutput R(id: u32)", "D-REL-001", 1)]
 #[case::two_roles("input output R(id: u32)\noutput R(id: u32)", "D-REL-002", 1)]
 #[case::two_kinds("stream multiset R(id: u32)\noutput R(id: u32)", "D-REL-003", 1)]
-#[case::bracket_primary_key("input R[u32] primary key (id)\noutput R(id: u32)", "D-REL-004", 2)]
+#[case::bracket_primary_key("input R[u32] primary key (id) id\noutput R(id: u32)", "D-REL-004", 2)]
 #[case::empty_bracket("input R[]\noutput R(id: u32)", "D-REL-005", 1)]
 #[case::non_input_primary_key(
-    "output R(id: u32) primary key (id)\ninput R(id: u32)",
+    "output R(id: u32) primary key (id) id\ninput R(id: u32)",
     "D-REL-006",
     2
 )]

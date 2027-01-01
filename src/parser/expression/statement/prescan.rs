@@ -1,10 +1,8 @@
 //! Finding top-level statements before the other span scanners run.
 //!
-//! A statement must be located before relations, rules, and the rest are
-//! scanned, because its body can begin with a bare atom on its own line and a
-//! declaration can follow it on the same line. A candidate is a `for` at
-//! delimiter depth zero and at a line start, which excludes one inside a
-//! function body or an attribute.
+//! A statement must be located before the other scanners run: its body can begin
+//! with a bare atom, and a declaration can follow on the same line. A candidate
+//! is a `for` at depth zero that starts a line or follows a declaration.
 
 use chumsky::error::Simple;
 
@@ -12,23 +10,32 @@ use super::{TopLevelStatement, parse_top_level_statement};
 use crate::{
     Span,
     SyntaxKind,
-    parser::{delimiter::is_access_dot, error_messages::STATEMENT_ATTRIBUTE_ERROR},
+    parser::{
+        delimiter::is_access_dot,
+        error_messages::STATEMENT_ATTRIBUTE_ERROR,
+        span_scanners::parse_import,
+    },
 };
 
 /// Parse every top-level `for` statement in `tokens`.
 pub(crate) fn parse_top_level_statements(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
+    ignored: &[Span],
 ) -> Vec<TopLevelStatement> {
     let significant = significant_tokens(tokens);
     let mut scan = PreScan {
         tokens: &significant,
         src,
+        ignored,
         statements: Vec::new(),
         index: 0,
         depth: 0,
         after_statement: false,
         rule_state: OpenRule::default(),
+        last_import: None,
+        import_end: None,
+        ignored_cursor: 0,
     };
     scan.run();
     scan.statements
@@ -38,12 +45,21 @@ pub(crate) fn parse_top_level_statements(
 struct PreScan<'a> {
     tokens: &'a [(SyntaxKind, Span)],
     src: &'a str,
+    /// Rejected text the prescan must not read as nesting.
+    ignored: &'a [Span],
     statements: Vec<TopLevelStatement>,
     index: usize,
     depth: usize,
     after_statement: bool,
     /// Whether the tokens scanned so far are inside a rule body.
     rule_state: OpenRule,
+    /// Index of a recent `import`, which outlives lines as a path may continue.
+    last_import: Option<usize>,
+    /// Cached `(import index, end index)` for the boundary check. The end is
+    /// `None` when the import is malformed, and is cached anyway.
+    import_end: Option<(usize, Option<usize>)>,
+    /// Index of the next rejected range the scan may reach.
+    ignored_cursor: usize,
 }
 
 impl PreScan<'_> {
@@ -53,7 +69,13 @@ impl PreScan<'_> {
             #[cfg(test)]
             super::super::test_support::record_visit();
             let boundary = self.take_boundary();
-            if self.is_statement_start(kind, boundary) {
+            if self.skip_ignored(span.clone()) {
+                continue;
+            }
+            if kind == SyntaxKind::K_IMPORT {
+                self.last_import = Some(self.index);
+            }
+            if kind == SyntaxKind::K_FOR && self.starts_top_level(boundary) {
                 self.read_statement(span);
                 self.rule_state = OpenRule::default();
                 continue;
@@ -64,9 +86,31 @@ impl PreScan<'_> {
         }
     }
 
-    /// Whether this token starts a top-level statement.
-    fn is_statement_start(&self, kind: SyntaxKind, boundary: bool) -> bool {
-        kind == SyntaxKind::K_FOR && self.starts_top_level(boundary)
+    /// Step over rejected text, restarting at depth zero: its delimiter may be
+    /// unmatched, so nesting it would hide later statements. Ranges and tokens
+    /// share source order, so a cursor keeps the lookup linear.
+    fn skip_ignored(&mut self, span: Span) -> bool {
+        while self
+            .ignored
+            .get(self.ignored_cursor)
+            .is_some_and(|range| range.end <= span.start)
+        {
+            self.ignored_cursor += 1;
+        }
+        let Some(range) = self
+            .ignored
+            .get(self.ignored_cursor)
+            .filter(|range| range.start <= span.start && span.start < range.end)
+        else {
+            return false;
+        };
+        self.index = self
+            .tokens
+            .partition_point(|(_, token)| token.end <= range.end);
+        self.depth = 0;
+        self.rule_state = OpenRule::default();
+        self.after_statement = false;
+        true
     }
 
     /// Whether a `for` here is a top-level statement rather than a rule body.
@@ -74,19 +118,48 @@ impl PreScan<'_> {
         begins_statement(self.depth, boundary) && !self.rule_state.open
     }
 
-    /// Consume this token's boundary status.
+    /// Consume this token's boundary status. Upstream reads declarations with
+    /// `many`, so `import foo for (A) B` is an import then a statement.
     fn take_boundary(&mut self) -> bool {
-        let boundary = self.after_statement || is_line_start(self.tokens, self.src, self.index);
+        let boundary = self.after_statement
+            || is_line_start(self.tokens, self.src, self.index)
+            || self.follows_declaration();
         self.after_statement = false;
         boundary
+    }
+
+    /// Whether a completed top-level declaration ends where the cursor is. Only
+    /// an import ends at another token; its end is cached, so a scoped path is
+    /// parsed once and the line's tokens read a constant.
+    fn follows_declaration(&mut self) -> bool {
+        let Some(previous) = self.index.checked_sub(1) else {
+            return false;
+        };
+        let Some(import) = self.last_import else {
+            return false;
+        };
+        #[cfg(test)]
+        super::super::test_support::record_visit();
+        if self.import_end.is_none_or(|(cached, _)| cached != import) {
+            #[cfg(test)]
+            for _ in import..=previous {
+                super::super::test_support::record_visit();
+            }
+            // A failed parse is cached too: retrying it per token rescans it.
+            let end = parse_import(self.tokens, self.src, import)
+                .ok()
+                .map(|end| self.tokens.partition_point(|(_, token)| token.end <= end));
+            self.import_end = Some((import, end));
+        }
+        self.import_end
+            .is_some_and(|(_, end)| end == Some(previous + 1))
     }
 
     /// Parse the statement at the cursor and advance past it.
     fn read_statement(&mut self, span: Span) {
         if let Some(attribute_span) = preceding_attribute(self.tokens, self.index) {
-            // Parse the attributed statement only to claim its extent, so a
-            // nested `for` in its body is not scanned as an independent
-            // statement. Its diagnostics are replaced by the attribute error.
+            // Claim only the statement's extent, so a nested `for` in its body
+            // is not scanned independently; the attribute error replaces its own.
             let mut statement =
                 parse_top_level_statement(self.tokens, self.src, self.index, self.tokens.len());
             if statement.tree.is_none() {
@@ -127,10 +200,14 @@ impl PreScan<'_> {
             .tokens
             .partition_point(|(_, token)| token.end <= end)
             .max(self.index + 1);
+        self.after_statement = statement.tree.is_some();
         if statement.tree.is_none() {
             self.index = recovery_index(self.tokens, self.src, self.index);
+            // A failed statement gives no trustworthy delimiter depth: the
+            // token that broke it may be an unmatched opener. Restart at depth
+            // zero so a later top-level `for` is still found.
+            self.depth = 0;
         }
-        self.after_statement = statement.tree.is_some();
     }
 
     /// Track bracket depth so a nested `for` is not a top-level statement.

@@ -13,13 +13,13 @@ use crate::{
 
 #[rstest]
 #[case::standard("import standard_library", "standard_library", None)]
-#[case::with_alias(
-    "import collections::vector as vec",
-    "collections::vector",
-    Some("vec")
-)]
-#[case::multi_segment("import foo::bar::baz", "foo::bar::baz", None)]
 #[case::whitespace("  import  foo  as  f  ", "foo", Some("f"))]
+#[case::multi_segment("import foo::bar::baz", "foo::bar::baz", None)]
+#[case::alias_uppercase("import foo as Baz", "foo", Some("Baz"))]
+#[case::alias_underscore("import foo as _baz", "foo", Some("_baz"))]
+#[case::alias_scoped_lower("import foo as a::b", "foo", Some("a::b"))]
+#[case::alias_scoped_upper_start("import foo as A::b", "foo", Some("A::b"))]
+#[case::alias_scoped_upper_middle("import foo as a::B", "foo", Some("a::B"))]
 fn import_statement_parses(#[case] src: &str, #[case] path: &str, #[case] alias: Option<&str>) {
     let imp = parse_import(src).expect("expected a single import");
     assert_eq!(imp.path(), path);
@@ -53,4 +53,61 @@ fn import_multiple_statements() {
     let imports = parsed.root().imports();
     let paths: Vec<_> = imports.iter().map(|i| (i.path(), i.alias())).collect();
     assert_eq!(paths, [("a".into(), None), ("b".into(), Some("c".into()))]);
+}
+
+/// A declaration, rule, or statement may follow an import on the same line.
+///
+/// `decl` admits a legacy `typedef` (reported later) and a `for`, which must
+/// lower or the statement is lost. A path and alias may continue on the next
+/// line, so the boundary survives a newline.
+#[rstest]
+#[case::import("import foo import bar", &["foo", "bar"], false, 0)]
+#[case::extern_function("import foo extern function f()", &["foo"], false, 0)]
+#[case::type_declaration("import foo type T = u32", &["foo"], false, 0)]
+#[case::attributed("import foo #[cold] extern function f()", &["foo"], false, 0)]
+#[case::rule("import foo R(x) :- S(x).", &["foo"], false, 0)]
+#[case::legacy_typedef("import foo typedef T = u32", &["foo"], true, 0)]
+#[case::for_statement("import foo for (A(a)) B(a)", &["foo"], false, 1)]
+#[case::path_on_next_line("import foo::\nbar for (A(a)) B(a)", &["foo::bar"], false, 1)]
+#[case::alias_on_next_line("import foo as\nbar for (A(a)) B(a)", &["foo"], false, 1)]
+fn imports_end_before_what_follows(
+    #[case] src: &str,
+    #[case] imports: &[&str],
+    #[case] has_error: bool,
+    #[case] rules: usize,
+) {
+    let parsed = parse(src);
+    let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
+    assert_eq!(paths, imports, "unexpected imports for {src:?}");
+    assert_eq!(
+        !parsed.errors().is_empty(),
+        has_error,
+        "unexpected diagnostics for {src:?}: {:?}",
+        parsed.errors()
+    );
+    assert_eq!(parsed.semantic_rules().len(), rules, "lowering for {src:?}");
+}
+
+/// A malformed import reports exactly one error and exposes no import.
+#[rstest]
+#[case::trailing_separator("import foo::", 0)]
+#[case::trailing_separator_after_alias("import foo as a::", 0)]
+#[case::bare_as("import foo as", 0)]
+#[case::keyword_alias("import foo as type", 0)]
+#[case::unexpected_token("import foo bar", 0)]
+#[case::newline_string("import foo [|first\nsecond|]", 0)]
+#[case::as_at_end_of_line("import foo as\nimport bar", 1)]
+fn malformed_imports_are_rejected(#[case] src: &str, #[case] expected_imports: usize) {
+    let parsed = parse(src);
+    assert_eq!(
+        parsed.errors().len(),
+        1,
+        "expected one error for {src:?}, got {:?}",
+        parsed.errors()
+    );
+    assert_eq!(
+        parsed.root().imports().len(),
+        expected_imports,
+        "unexpected imports for {src:?}"
+    );
 }

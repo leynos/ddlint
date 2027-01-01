@@ -19,6 +19,7 @@
 //! - `RuleCtx::config`;
 //! - `Parsed::green`;
 //! - `Parsed::root`;
+//! - `PrimaryKey::binder`;
 //! - `PrimaryKey::expression`;
 //! - `BlockExpr::ends_with_semicolon`;
 //! - `SemanticLiteral::atom`;
@@ -121,6 +122,7 @@ const fn check_parsed(parsed: &Parsed) {
 
 /// Primary-key accessors are callable from a `const fn`.
 const fn check_primary_key(key: &PrimaryKey) {
+    let _ = key.binder();
     let _ = key.expression();
 }
 

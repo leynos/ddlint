@@ -144,12 +144,17 @@ fn record_relation_body_accessors_are_ok() {
 }
 
 #[rstest]
-#[case::single("input relation R(x: u32) primary key (x)", vec!["x".to_owned()])]
-#[case::compound(
-    "input relation R(x: u32, y: string) primary key (x, y)",
-    vec!["x".to_owned(), "y".to_owned()]
+#[case::field("input relation R(x: u32) primary key (x) x.id", "x", "x.id")]
+#[case::tuple(
+    "input relation Book(row: BookRow) primary key (row) (row.author, row.title)",
+    "row",
+    "(row.author, row.title)"
 )]
-fn input_record_primary_key_is_ok(#[case] src: &str, #[case] expected: Vec<String>) {
+fn input_record_primary_key_is_ok(
+    #[case] src: &str,
+    #[case] expected_binder: &str,
+    #[case] expected_expression: &str,
+) {
     let parsed = parse(src);
     crate::test_util::assert_no_parse_errors(parsed.errors());
     let rel = parsed
@@ -159,13 +164,15 @@ fn input_record_primary_key_is_ok(#[case] src: &str, #[case] expected: Vec<Strin
         .cloned()
         .expect("relation missing");
 
-    let binders = rel.primary_key().map(|clause| {
-        clause.map(|key| {
-            key.binder_names()
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-    });
-    assert_eq!(binders, Ok(Some(expected)));
+    let key = rel.primary_key().expect("valid key").expect("key present");
+    assert_eq!(
+        key.binder().name(),
+        expected_binder,
+        "binder name should match the table"
+    );
+    assert_eq!(
+        key.expression().text(),
+        expected_expression,
+        "expression text should match the table"
+    );
 }
