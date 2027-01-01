@@ -1,8 +1,8 @@
 //! Contract table for primary-key clauses and their recovery.
 //!
-//! Every row runs through `parse` and asserts the whole error slice, the
-//! relation list, and the rule count. Rejected rows include a later-line
-//! declaration or rule that must survive, exposing any leaked clause token.
+//! Every row runs through `parse` and asserts the whole error slice, relation
+//! list, and rule count. Rejected rows include a later declaration or rule that
+//! must survive, exposing any leaked clause token.
 
 use chumsky::error::SimpleReason;
 use googletest::prelude::*;
@@ -16,8 +16,7 @@ type ExpectedError = (&'static str, usize, usize);
 
 /// A clause is accepted only with one lowercase binder and an expression.
 ///
-/// Rejected clauses report one `D-REL-007` and leave the next line intact;
-/// `D-REL-004` and `D-REL-006` apply only to well-formed clauses.
+/// Rejected clauses report one `D-REL-007` and leave the next line intact.
 #[rustfmt::skip]
 #[rstest]
 #[case::accepted_field("input relation R(x: u32) primary key (x) x.id\noutput relation S(x: u32)", &[], &["R", "S"], 0)]

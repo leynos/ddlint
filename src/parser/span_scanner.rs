@@ -59,15 +59,12 @@ pub(super) fn parse_tokens_full(
     observer: &dyn ParseObserver,
 ) -> TokenScan {
     // The relation scan runs first: its rejected ranges hide their tokens from
-    // the other declaration scanners, and the statement prescan steps over them
-    // because its forward read cannot recover from rejected text. The scan then
-    // repeats with the statements as boundaries, so a declaration that follows
-    // a statement on the same line is still found.
-    //
-    // One observer attempt spans the whole sequence, including the prescan that
-    // reads the first scan's result, because that is the work the category
-    // costs. Only the second scan's diagnostics are reported, so each diagnostic
-    // and completion event is emitted once.
+    // the other scanners, and the prescan steps over them because its forward
+    // read cannot recover from rejected text. The scan then repeats with the
+    // statements as boundaries, so a declaration after a same-line statement is
+    // still found. One observer attempt spans the sequence, including the
+    // prescan, because that is the work the category costs; only the second
+    // scan's diagnostics are reported, so each event is emitted once.
     let (relations, statements) = observe_relation_scan(observer, || {
         let skipped = discover_rejected_ranges(tokens, src);
         let statements = parse_top_level_statements(tokens, src, &skipped);
@@ -265,11 +262,7 @@ fn mask_rejected_ranges(
         .collect()
 }
 
-/// Run the relation stage inside one observer attempt.
-///
-/// The stage both discovers the rejected ranges and re-scans with the statement
-/// boundaries; the closure returns the observed scan with the statements it
-/// needed, and only that scan's diagnostics are reported.
+/// Run the relation stage, reporting only its final scan's diagnostics.
 fn observe_relation_scan(
     observer: &dyn ParseObserver,
     scan: impl FnOnce() -> (RelationScan, Vec<TopLevelStatement>),
@@ -280,11 +273,9 @@ fn observe_relation_scan(
     (result, statements)
 }
 
-/// The ranges the first relation scan rejected.
+/// The ranges the first relation scan rejected, for the prescan to skip.
 ///
-/// The scan runs without an observer because its diagnostics are reported by
-/// the observed scan that follows it; only its rejected ranges are used, to
-/// keep the statement prescan out of text that no construct owns.
+/// It runs unobserved; the scan that follows reports the diagnostics.
 fn discover_rejected_ranges(tokens: &[(SyntaxKind, Span)], src: &str) -> Vec<Span> {
     collect_relation_spans(tokens, src).skipped
 }

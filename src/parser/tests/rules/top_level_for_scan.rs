@@ -71,3 +71,29 @@ fn a_terminating_dot_before_a_declaration_is_reported() {
         "a statement with a terminator should lower no rules"
     );
 }
+
+/// Declarations must not pay a per-token prefix search: it is quadratic.
+#[test]
+fn declaration_boundaries_scale_without_imports() {
+    let work = |count: usize| {
+        let declarations = (0..count)
+            .map(|index| format!("input relation R{index}(x: u32) primary key (x) x.id\n"))
+            .fold(String::new(), |mut all, line| {
+                all.push_str(&line);
+                all
+            });
+        let _ = take_token_visits();
+        let parsed = parse_ok(declarations.as_str());
+        assert_eq!(
+            parsed.root().relations().len(),
+            count,
+            "declarations scanned"
+        );
+        take_token_visits()
+    };
+    let (small, large) = (work(50), work(100));
+    assert!(
+        large <= small.max(1) * 3,
+        "boundary work grew: {small} -> {large}"
+    );
+}

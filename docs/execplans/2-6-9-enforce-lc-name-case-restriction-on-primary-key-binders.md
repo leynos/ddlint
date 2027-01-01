@@ -152,9 +152,10 @@ Times come from git commits (UTC) or, without a commit, the date.
   longer hides a later top-level statement, and imports end before `typedef` and
   `for`. Gates pass (`make check-fmt`, `make lint`, `make test`,
   `make markdownlint`, `make nixie`).
-- [x] (2027-01-01) Restored the code budget to 44 files and 1,446 net lines by
-  making the contract table the only home for malformed-clause rows. Gates
-  re-run on the trimmed tree and all pass.
+- [x] (2027-01-01) Restored the code budget by making the contract table the
+  only home for malformed-clause rows, then by bounding the same-line boundary
+  check to one line. It is 45 files and 1,499 net lines. Gates re-run on the
+  trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
@@ -301,7 +302,7 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 44 files and 1,446 net lines (limit
+against the merge-base with `main`: code is 45 files and 1,499 net lines (limit
 48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
@@ -881,6 +882,22 @@ A fifth review round found three more items, also fixed:
   the removed rejection table. The seeded-fault record was re-measured:
   removing the skipped exclusion fails `case_26_dotted_group_before_rule`,
   which was confirmed against the code before this plan was updated.
+
+A sixth review round found one more item, also fixed:
+
+- The same-line boundary check must not cost a prefix search per token. The
+  prescan runs the boundary rule for every significant token, so searching back
+  to the nearest `import` made an import-free file quadratic. The prescan now
+  tracks the import on the current line as the cursor advances, so the check
+  reads no more than one line. `declaration_boundaries_scale_without_imports`
+  measures that work through the existing token-visit counter; it fails with
+  `300000 -> 1200000` against the prefix search and passes for the bounded
+  version, which was confirmed both ways. The first attempt at this test passed
+  against the regression as well: with no import in the file the recorded work
+  was zero in both versions, so the counter now records a unit for every check
+  that has no import to bound it. The exercise also showed that tracking only
+  the import was still linear-by-accident rather than bounded, which is why the
+  line cursor exists.
 
 Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
 1,546 net lines. Two malformed-clause tables in

@@ -5,9 +5,8 @@
 //!
 //! Upstream `Parse.hs` reads an import as an optional alias over a
 //! `::`-separated module path (`modname`). The alias may use any case and may
-//! itself be scoped, so `import tinyset as TS` and `import foo as a::b` are
-//! both accepted. The whole import must be consumed: a trailing `::`, a bare
-//! `as`, and a keyword alias are errors.
+//! be scoped, so `import tinyset as TS` and `import foo as a::b` both parse. A
+//! trailing `::`, a bare `as`, and a keyword alias are errors.
 
 use chumsky::error::Simple;
 
@@ -66,10 +65,9 @@ pub(crate) fn parse_import(
     finish_statement(tokens, src, cursor)
 }
 
-/// Parse a `::`-separated module path, returning the index after the path.
+/// Parse a `::`-separated module path, returning the index after it.
 ///
-/// A missing identifier or a trailing `::` is an error, so a path is never
-/// silently truncated.
+/// A trailing `::` is an error, so a path is never silently truncated.
 fn parse_path(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<usize, ImportError> {
     let mut last = require_identifier(tokens, cursor)?;
     loop {
@@ -82,7 +80,7 @@ fn parse_path(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<usize, Imp
     }
 }
 
-/// Require an identifier at the next significant position, returning its index.
+/// Require an identifier at the next significant position.
 ///
 /// Trivia may contain newlines: upstream reads imports as whitespace-separated
 /// syntax, so a path or alias can continue on the next line.
@@ -104,9 +102,8 @@ fn require_identifier(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<us
 
 /// Consume the end of the import statement at `cursor`.
 ///
-/// Accepts an optional `;`, inline trivia, a newline-bearing trivia token, and
-/// a declaration of any kind starting on the same line. Any other significant
-/// token means the import was not fully consumed.
+/// Accepts an optional `;`, inline trivia, a newline-bearing trivia token, and a
+/// declaration starting on the same line; anything else was not consumed.
 fn finish_statement(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
@@ -143,13 +140,9 @@ fn finish_statement(
     )))
 }
 
-/// Return whether `kind` starts a top-level declaration, its attribute, or a
-/// top-level statement.
+/// Return whether `kind` starts a declaration, an attribute, or a statement.
 ///
-/// Upstream's `decl` accepts an import followed by any declaration on the same
-/// line, including the legacy `typedef` keyword (reserved-token validation
-/// rejects it later) and a top-level `for` statement. Recognizing these keeps
-/// the import valid while the following construct reports its own error.
+/// Upstream's `decl` accepts any of these after an import on the same line.
 const fn starts_declaration(kind: SyntaxKind) -> bool {
     matches!(
         kind,
