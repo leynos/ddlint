@@ -4,7 +4,10 @@ error[E0624]: associated function `new` is private
 6 |     let _constructor = SemanticRule::new;
   |                                      ^^^ private associated function
   |
- ::: src/parser/ast/semantic_rule.rs
+note: private associated function defined here
+ --> src/parser/ast/semantic_rule.rs
   |
+  | impl SemanticRule {
+  |     /// Construct a semantic rule.
   |     pub(crate) fn new(spec: SemanticRuleSpec) -> Self {
-  |     ------------------------------------------------- private associated function defined here
+  |                   ^^^

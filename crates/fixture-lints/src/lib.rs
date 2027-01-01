@@ -19,7 +19,9 @@
 //!
 //! The macro emits a reasoned `allow` only when the fixture body is exactly one
 //! expression statement without a trailing semicolon. Multi-statement fixtures
-//! are returned unchanged, so a genuine `unused_braces` finding still surfaces.
+//! are returned unchanged. From nightly-2026-12-31 rustc no longer reports
+//! `unused_braces` in `rstest` fixtures; the helper stays while Whitaker
+//! compiles with an older nightly.
 //! It cannot use `#[expect]`: `rstest` drops user-written expectations, and a
 //! macro-emitted expectation is silently unchecked because
 //! `report_in_external_macro` is false. The attribute must not be used to
@@ -59,9 +61,7 @@ fn has_single_expression_body(item: &TokenStream2) -> bool {
 /// does not require it to be an `expect`.
 ///
 /// Items that are not a single-expression function, and items that cannot be
-/// parsed as a function, pass through unchanged. That narrowing leaves genuine
-/// `unused_braces` findings in multi-statement fixtures visible to the
-/// compiler.
+/// parsed as a function, pass through unchanged.
 ///
 /// # Parameters
 ///

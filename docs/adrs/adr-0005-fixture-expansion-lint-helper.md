@@ -136,3 +136,9 @@ This addendum supersedes the broader claim, retained above as history, that
   radius.
 - **Emitting the allowance for every fixture.** Simpler, but it would hide a
   genuine finding in any multi-statement or trailing-semicolon fixture.
+
+## Addendum 2026-12-31: newer rustc
+
+From nightly-2026-12-31 rustc no longer reports `unused_braces` in `rstest`
+fixtures, so the compile-fail cases that relied on it are removed; the helper
+stays while Whitaker compiles with an older nightly.
