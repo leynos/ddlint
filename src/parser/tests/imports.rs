@@ -17,7 +17,9 @@ use crate::{
 #[case::multi_segment("import foo::bar::baz", "foo::bar::baz", None)]
 #[case::alias_uppercase("import foo as Baz", "foo", Some("Baz"))]
 #[case::alias_underscore("import foo as _baz", "foo", Some("_baz"))]
-#[case::alias_scoped("import foo as a::b", "foo", Some("a::b"))]
+#[case::alias_scoped_lower("import foo as a::b", "foo", Some("a::b"))]
+#[case::alias_scoped_upper_start("import foo as A::b", "foo", Some("A::b"))]
+#[case::alias_scoped_upper_middle("import foo as a::B", "foo", Some("a::B"))]
 fn import_statement_parses(#[case] src: &str, #[case] path: &str, #[case] alias: Option<&str>) {
     let imp = parse_import(src).expect("expected a single import");
     assert_eq!(imp.path(), path);

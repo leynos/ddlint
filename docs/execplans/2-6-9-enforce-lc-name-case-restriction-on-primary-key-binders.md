@@ -933,8 +933,9 @@ An eighth review round found two more items, also fixed:
   the malformed table, so the `_baz` and scoped cases were missing. Restoring a
   whole second table pushed this file to the CodeScene *String Heavy Function
   Arguments* threshold (9.68), so the six alias cases joined the existing
-  `import_statement_parses` table instead; coverage is unchanged and the file
-  scores 10.00.
+  `import_statement_parses` table instead. The first merge kept only three of
+  them; all six (`baz`, `Baz`, `_baz`, `a::b`, `A::b`, `a::B`) are present, and
+  the file scores 10.00.
 
 Separately, hosted CI failed on the previous head at the Markdown gate:
 `mdtablefix` wanted to rewrap a paragraph this plan gained after the last
