@@ -4,9 +4,9 @@
 //! imports while skipping invalid lines to keep later passes aligned.
 //!
 //! Upstream `Parse.hs` reads an import as an optional alias over a
-//! `::`-separated module path (`modname`). The alias may use any case and may
-//! be scoped, so `import tinyset as TS` and `import foo as a::b` both parse. A
-//! trailing `::`, a bare `as`, and a keyword alias are errors.
+//! `::`-separated `modname`. The alias may use any case and may be scoped, so
+//! `import tinyset as TS` and `import foo as a::b` parse; a trailing `::`, a
+//! bare `as`, and a keyword alias are errors.
 
 use chumsky::error::Simple;
 
@@ -82,8 +82,8 @@ fn parse_path(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<usize, Imp
 
 /// Require an identifier at the next significant position.
 ///
-/// Trivia may contain newlines: upstream reads imports as whitespace-separated
-/// syntax, so a path or alias can continue on the next line.
+/// Upstream reads imports as whitespace-separated syntax, so trivia may contain
+/// newlines and a path or alias can continue on the next line.
 fn require_identifier(tokens: &[(SyntaxKind, Span)], cursor: usize) -> Result<usize, ImportError> {
     let mut index = cursor;
     skip_trivia(tokens, &mut index);

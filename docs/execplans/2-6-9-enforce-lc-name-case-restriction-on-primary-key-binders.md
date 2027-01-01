@@ -154,8 +154,8 @@ Times come from git commits (UTC) or, without a commit, the date.
   `make markdownlint`, `make nixie`).
 - [x] (2027-01-01) Restored the code budget by making the contract table the
   only home for malformed-clause rows, then by bounding the same-line boundary
-  check to one line. It is 45 files and 1,498 net lines. Gates re-run on the
-  trimmed tree and all pass.
+  check to one line, then by caching the import end. It is 45 files and 1,498
+  net lines. Gates re-run on the trimmed tree and all pass.
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
@@ -898,6 +898,26 @@ A sixth review round found one more item, also fixed:
   that has no import to bound it. The exercise also showed that tracking only
   the import was still linear-by-accident rather than bounded, which is why the
   line cursor exists.
+
+A seventh review round found two more items, also fixed:
+
+- The same-line boundary must survive a newline inside the import. Clearing the
+  tracked import at each line start lost the statement in
+  `import foo::\nbar for (A(a)) B(a)` and `import foo as\nbar for (A(a)) B(a)`,
+  because the import scanner accepts a path or alias continued on the next line.
+  The tracked import now outlives line boundaries; both cases are regressions in
+  `imports_end_before_remaining_declaration_forms`, and both fail against the
+  line-start reset.
+- Re-parsing the import for every token on its line made a long scoped path
+  quadratic. The import's end is now cached per import, so the path is parsed
+  once. `boundary_work_scales_linearly` gained a `scoped_import` case that fails
+  with `926 -> 3426` against the uncached form; its `no_imports` case fails
+  against a per-token prefix search, and both pass for the current code.
+
+The instrumented record needed a correction this round. The cache initially
+removed the only counter for this work, which would have recreated the flaw the
+previous round fixed, so `follows_declaration` records one visit per check plus
+one per token when it must re-read the import.
 
 Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
 1,546 net lines. Two malformed-clause tables in

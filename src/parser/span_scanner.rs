@@ -62,9 +62,8 @@ pub(super) fn parse_tokens_full(
     // the other scanners, and the prescan steps over them because its forward
     // read cannot recover from rejected text. The scan then repeats with the
     // statements as boundaries, so a declaration after a same-line statement is
-    // still found. One observer attempt spans the sequence, including the
-    // prescan, because that is the work the category costs; only the second
-    // scan's diagnostics are reported, so each event is emitted once.
+    // still found. One observer attempt spans the sequence, prescan included;
+    // only the second scan's diagnostics are reported, so events occur once.
     let (relations, statements) = observe_relation_scan(observer, || {
         let skipped = discover_rejected_ranges(tokens, src);
         let statements = parse_top_level_statements(tokens, src, &skipped);

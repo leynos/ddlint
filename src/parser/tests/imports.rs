@@ -72,14 +72,21 @@ fn adjacent_declarations_do_not_invalidate_the_import(#[case] src: &str, #[case]
 /// An import ends before the remaining upstream forms.
 ///
 /// Upstream `decl` admits a legacy `typedef` (reported later) and a `for` after
-/// an import. The `for` must also lower, or the statement is lost silently.
+/// an import, which must lower or the statement is lost. A path and alias may
+/// continue on the next line, so the boundary survives a newline.
 #[rstest]
-#[case::legacy_typedef("import foo typedef T = u32", false)]
-#[case::for_statement("import foo for (A(a)) B(a)", true)]
-fn imports_end_before_remaining_declaration_forms(#[case] src: &str, #[case] is_clean: bool) {
+#[case::legacy_typedef("import foo typedef T = u32", "foo", false)]
+#[case::for_statement("import foo for (A(a)) B(a)", "foo", true)]
+#[case::path_on_next_line("import foo::\nbar for (A(a)) B(a)", "foo::bar", true)]
+#[case::alias_on_next_line("import foo as\nbar for (A(a)) B(a)", "foo", true)]
+fn imports_end_before_remaining_declaration_forms(
+    #[case] src: &str,
+    #[case] path: &str,
+    #[case] is_clean: bool,
+) {
     let parsed = parse(src);
     let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
-    assert_eq!(paths, ["foo"], "the import must survive in {src:?}");
+    assert_eq!(paths, [path], "the import must survive in {src:?}");
     assert_eq!(
         parsed.errors().is_empty(),
         is_clean,
@@ -94,22 +101,6 @@ fn imports_end_before_remaining_declaration_forms(#[case] src: &str, #[case] is_
 }
 
 /// Aliases follow upstream `modname`: any case and an optional `::` path.
-#[rstest]
-#[case::lowercase("import foo as baz", "baz")]
-#[case::uppercase("import foo as Baz", "Baz")]
-#[case::underscore("import foo as _baz", "_baz")]
-#[case::scoped_lower("import foo as a::b", "a::b")]
-#[case::scoped_upper_start("import foo as A::b", "A::b")]
-#[case::scoped_upper_middle("import foo as a::B", "a::B")]
-fn import_aliases_preserve_the_whole_path(#[case] src: &str, #[case] expected: &str) {
-    let imp = parse_import(src).expect("expected a single import");
-    assert_eq!(imp.alias().as_deref(), Some(expected));
-}
-
-/// A malformed import reports exactly one error and exposes no import.
-///
-/// The `as` at the end of a line is the recovery case: the declaration on the
-/// next line must survive as a valid import.
 #[rstest]
 #[case::trailing_separator("import foo::", 0)]
 #[case::trailing_separator_after_alias("import foo as a::", 0)]

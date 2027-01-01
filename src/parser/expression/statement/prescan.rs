@@ -3,7 +3,7 @@
 //! A statement must be located before relations, rules, and the rest are
 //! scanned: its body can begin with a bare atom, and a declaration can follow on
 //! the same line. A candidate is a `for` at depth zero that starts a line or
-//! follows a declaration, excluding one inside a body or attribute.
+//! follows a declaration, excluding one in an attribute.
 
 use chumsky::error::Simple;
 
@@ -35,6 +35,7 @@ pub(crate) fn parse_top_level_statements(
         after_statement: false,
         rule_state: OpenRule::default(),
         last_import: None,
+        import_end: None,
     };
     scan.run();
     scan.statements
@@ -52,8 +53,10 @@ struct PreScan<'a> {
     after_statement: bool,
     /// Whether the tokens scanned so far are inside a rule body.
     rule_state: OpenRule,
-    /// Index of the most recent `import` on the current line.
+    /// Index of a recent `import`, which outlives lines as a path may continue.
     last_import: Option<usize>,
+    /// Cached `(import index, end index)` for the boundary check.
+    import_end: Option<(usize, usize)>,
 }
 
 impl PreScan<'_> {
@@ -65,9 +68,6 @@ impl PreScan<'_> {
             let boundary = self.take_boundary();
             if self.skip_ignored(span.clone()) {
                 continue;
-            }
-            if is_line_start(self.tokens, self.src, self.index) {
-                self.last_import = None;
             }
             if kind == SyntaxKind::K_IMPORT {
                 self.last_import = Some(self.index);
@@ -83,9 +83,8 @@ impl PreScan<'_> {
         }
     }
 
-    /// Step over rejected text, restarting at depth zero.
-    ///
-    /// Its delimiter may be unmatched, so nesting it would hide later statements.
+    /// Step over rejected text, restarting at depth zero: its delimiter may be
+    /// unmatched, so nesting it would hide later statements.
     fn skip_ignored(&mut self, span: Span) -> bool {
         let Some(range) = self
             .ignored
@@ -108,10 +107,8 @@ impl PreScan<'_> {
         begins_statement(self.depth, boundary) && !self.rule_state.open
     }
 
-    /// Consume this token's boundary status.
-    ///
-    /// Upstream reads declarations with `many`: `import foo for (A(a)) B(a)` is
-    /// an import then a statement.
+    /// Consume this token's boundary status; upstream reads declarations with
+    /// `many`, so `import foo for (A) B` is an import then a statement.
     fn take_boundary(&mut self) -> bool {
         let boundary = self.after_statement
             || is_line_start(self.tokens, self.src, self.index)
@@ -122,9 +119,9 @@ impl PreScan<'_> {
 
     /// Whether a completed top-level declaration ends where the cursor is.
     ///
-    /// Only an import ends at another token; re-reading it rejects an open `as`
-    /// or `::`, and the tracked index bounds the cost.
-    fn follows_declaration(&self) -> bool {
+    /// Only an import ends at another token; its end is cached, so a scoped path
+    /// is parsed once and the line's tokens read a constant.
+    fn follows_declaration(&mut self) -> bool {
         let Some(previous) = self.index.checked_sub(1) else {
             return false;
         };
@@ -132,12 +129,20 @@ impl PreScan<'_> {
             return false;
         };
         #[cfg(test)]
-        for _ in import..=previous {
-            super::super::test_support::record_visit();
+        super::super::test_support::record_visit();
+        if self.import_end.is_none_or(|(cached, _)| cached != import) {
+            #[cfg(test)]
+            for _ in import..=previous {
+                super::super::test_support::record_visit();
+            }
+            self.import_end = parse_import(self.tokens, self.src, import).ok().map(|end| {
+                (
+                    import,
+                    self.tokens.partition_point(|(_, token)| token.end <= end),
+                )
+            });
         }
-        parse_import(self.tokens, self.src, import).is_ok_and(|end| {
-            self.tokens.partition_point(|(_, token)| token.end <= end) == previous + 1
-        })
+        self.import_end.is_some_and(|(_, end)| end == previous + 1)
     }
 
     /// Parse the statement at the cursor and advance past it.

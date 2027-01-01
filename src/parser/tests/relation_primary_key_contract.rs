@@ -1,8 +1,7 @@
 //! Contract table for primary-key clauses and their recovery.
 //!
 //! Every row runs through `parse` and asserts the whole error slice, relation
-//! list, and rule count. Rejected rows include a later declaration or rule that
-//! must survive, exposing any leaked clause token.
+//! list, and rule count, plus a later declaration that must survive.
 
 use chumsky::error::SimpleReason;
 use googletest::prelude::*;
