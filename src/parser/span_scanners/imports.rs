@@ -171,7 +171,7 @@ fn starts_rule(tokens: &[(SyntaxKind, Span)], cursor: usize) -> bool {
 /// Return whether `kind` starts a declaration, an attribute, or a statement.
 ///
 /// Upstream's `decl` accepts any of these after an import on the same line.
-const fn starts_declaration(kind: SyntaxKind) -> bool {
+pub(crate) const fn starts_declaration(kind: SyntaxKind) -> bool {
     matches!(
         kind,
         SyntaxKind::T_HASH

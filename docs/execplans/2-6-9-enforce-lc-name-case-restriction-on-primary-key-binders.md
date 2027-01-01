@@ -980,10 +980,17 @@ A tenth review round found four code items and two pre-merge items, all fixed:
   `compatibility_keyword_expression` case covers the bare form; the
   parenthesized form was already accepted.
 - Recovery for a missing keyword, a missing binder group, an unclosed group,
-  and an unclosed expression now ends at the first later line that
-  `starts_declaration_or_rule` recognizes, falling back to the end of the line
-  containing the unmatched opener. Three contract rows assert the surviving
-  import or relation: `unclosed_expression_keeps_later_import`,
+  and an unclosed expression now ends at the start of the first later line
+  whose first token begins a declaration or rule, through the shared
+  `primary_key_clause::recovery_end`. When no such line exists it falls back to
+  the end of the line containing the furthest token the failed parse reached,
+  and it never ends before the clause's own start. A clause that legitimately
+  spans lines still recovers correctly: an expression on its own line, a
+  multi-line string, and a block comment all continue the clause rather than
+  ending recovery, so a rule head on the line after an unclosed opener is not
+  leaked to the rule scanner as a spurious extra rule. Three contract rows
+  assert the surviving import or relation:
+  `unclosed_expression_keeps_later_import`,
   `unclosed_group_keeps_later_import`, and `missing_group_keeps_later_relation`.
 - Register items 23 and 24 pointed at roadmap 2.6.16 and 2.6.17, which the
   roadmap now gives to transformers and key placement. They point at 2.6.21 and

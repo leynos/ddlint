@@ -24,7 +24,13 @@ use crate::{
     Span,
     SyntaxKind,
     parser::{
-        primary_key_clause::{BinderFault, binder_group, ends_expression, expression_start},
+        primary_key_clause::{
+            BinderFault,
+            binder_group,
+            ends_expression,
+            expression_start,
+            recovery_end,
+        },
         span_scanners::{BodyForm, RelationSuffixContext},
         token_stream::TokenStream,
     },
@@ -90,9 +96,16 @@ fn parse_primary_key_clause(
     cursor: &mut usize,
 ) -> Result<usize, ClauseError> {
     let clause_start = *cursor;
-    consume_keyword(tokens, src, cursor, "primary")?;
+    let recovery = |pointer: usize| recovery_end(tokens, src, clause_start, pointer);
+    consume_text(tokens, src, cursor, "primary").map_err(|error| ClauseError {
+        error,
+        recovery_end: recovery(*cursor),
+    })?;
     skip_trivia(tokens, cursor);
-    consume_keyword(tokens, src, cursor, "key")?;
+    consume_text(tokens, src, cursor, "key").map_err(|error| ClauseError {
+        error,
+        recovery_end: recovery(*cursor),
+    })?;
     skip_trivia(tokens, cursor);
 
     let group = binder_group(tokens, src, *cursor)
@@ -101,44 +114,37 @@ fn parse_primary_key_clause(
     let Some(expression_index) = expression_start(tokens, src, group.next) else {
         return Err(ClauseError {
             error: Box::new(custom_error(&group.close, D_REL_007)),
-            recovery_end: line_end_at(tokens, src, group.next),
+            recovery_end: recovery_end(tokens, src, clause_start, group.next),
         });
     };
     *cursor = expression_index;
-    let clause_line_end = line_end_at(tokens, src, expression_index);
-    // An unclosed delimiter runs to EOF, but only the clause's own line is
-    // rejected; later declarations must survive.
+    // An unclosed delimiter runs to EOF, but it must not swallow the
+    // declarations that follow the clause.
+    let recovered = recovery_end(tokens, src, clause_start, expression_index);
     consume_opaque_primary_key_expr(tokens, src, cursor).map_err(|error| ClauseError {
         error,
-        recovery_end: clause_line_end,
-    })
-}
-
-/// Consume a clause keyword, mapping failures to clause recovery.
-fn consume_keyword(
-    tokens: &[(SyntaxKind, Span)],
-    src: &str,
-    cursor: &mut usize,
-    expected: &'static str,
-) -> Result<usize, ClauseError> {
-    consume_text(tokens, src, cursor, expected).map_err(|error| ClauseError {
-        error,
-        recovery_end: line_end_at(tokens, src, *cursor),
+        recovery_end: recovered,
     })
 }
 
 /// Convert a binder-group fault into a diagnostic and recovery offset.
 ///
 /// A fault's `next` may lie on the next declaration, because lookahead skips
-/// trivia across a newline; recovery starts at the clause's own keyword and
-/// ends at that keyword's line, so a later declaration survives.
+/// trivia across a newline. Recovery is measured from the clause's own start so
+/// a later declaration survives, whatever the lookahead consumed.
 fn clause_fault(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     clause_start: usize,
     fault: BinderFault,
 ) -> ClauseError {
-    let recovery_end = line_end_at(tokens, src, clause_start);
+    let pointer = match &fault {
+        BinderFault::MissingOpen { next, .. }
+        | BinderFault::Malformed { next, .. }
+        | BinderFault::NonLc { next, .. } => *next,
+        BinderFault::Unclosed => clause_start,
+    };
+    let end = recovery_end(tokens, src, clause_start, pointer);
     let error = match fault {
         // The group never closes, so it has no anchor of its own.
         BinderFault::Unclosed => Simple::custom(src.len()..src.len(), "unclosed ')'"),
@@ -148,13 +154,8 @@ fn clause_fault(
     };
     ClauseError {
         error: Box::new(error),
-        recovery_end,
+        recovery_end: end,
     }
-}
-
-/// Return the end of the line containing the token at `index`.
-fn line_end_at(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> usize {
-    TokenStream::new(tokens, src).line_end(index)
 }
 
 fn consume_opaque_primary_key_expr(

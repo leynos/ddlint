@@ -5,8 +5,13 @@
 //! required expression. Upstream requires one lowercase binder and an
 //! expression.
 
-use super::ident_case::{is_lc_name, is_uc_name};
+use super::ident_case::is_lc_name;
 use crate::{Span, SyntaxKind};
+
+mod recovery;
+
+pub(crate) use recovery::recovery_end;
+use recovery::starts_declaration_or_rule;
 
 /// A balanced binder group holding exactly one lowercase binder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -290,66 +295,16 @@ const fn can_start_expression(kind: SyntaxKind) -> bool {
     )
 }
 
-/// Return whether `index` begins a declaration or rule on a later line.
-///
-/// A relation declaration, a rule head, and a top-level `for` look like
-/// expressions at their first token; the exclusions keep them out of the key
-/// clause.
-fn starts_declaration_or_rule(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool {
-    let Some((kind, _)) = tokens.get(index) else {
-        return false;
-    };
-    match kind {
-        SyntaxKind::T_AMP | SyntaxKind::K_FOR | SyntaxKind::K_FUNCTION | SyntaxKind::K_INDEX => {
-            true
-        }
-        SyntaxKind::T_IDENT | SyntaxKind::K_ON => {
-            identifier_is_followed_by_in(tokens, src, index)
-                || path_ends_uppercase(tokens, src, index)
-        }
-        _ => false,
-    }
-}
-
-/// Return whether the identifier at `index` is followed by `in`.
-fn identifier_is_followed_by_in(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool {
-    next_significant_index(tokens, src, index + 1)
-        .and_then(|next| tokens.get(next))
-        .is_some_and(|(kind, _)| *kind == SyntaxKind::K_IN)
-}
-
-/// Return whether the `::` path at `index` ends in an uppercase segment.
-fn path_ends_uppercase(tokens: &[(SyntaxKind, Span)], src: &str, index: usize) -> bool {
-    let mut last_segment = index;
-    while let Some(next) = next_path_segment(tokens, src, last_segment) {
-        last_segment = next;
-    }
-    tokens
-        .get(last_segment)
-        .and_then(|(_, span)| token_text(src, span))
-        .is_some_and(is_uc_name)
-}
-
-/// Follow one `::` step from `segment`, returning the next segment's index.
-fn next_path_segment(tokens: &[(SyntaxKind, Span)], src: &str, segment: usize) -> Option<usize> {
-    let separator = next_significant_index(tokens, src, segment + 1)?;
-    if tokens.get(separator)?.0 != SyntaxKind::T_COLON_COLON {
-        return None;
-    }
-    let next = next_significant_index(tokens, src, separator + 1)?;
-    (tokens.get(next)?.0 == SyntaxKind::T_IDENT).then_some(next)
-}
-
-/// Return whether `kind` is trivia for clause scanning.
-pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
-}
-
 /// Return the source text covered by `span`.
 pub(crate) fn token_text<'a>(src: &'a str, span: &Span) -> Option<&'a str> { src.get(span.clone()) }
 
 /// Return the zero-width span at the end of the source.
 const fn eof_span(src: &str) -> Span { src.len()..src.len() }
+
+/// Return whether `kind` is trivia for clause scanning.
+pub(crate) const fn is_trivia(kind: SyntaxKind) -> bool {
+    matches!(kind, SyntaxKind::T_WHITESPACE | SyntaxKind::T_COMMENT)
+}
 
 #[cfg(test)]
 mod tests;

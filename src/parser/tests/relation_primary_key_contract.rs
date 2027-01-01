@@ -44,6 +44,7 @@ type ExpectedError = (&'static str, usize, usize);
 #[case::unclosed_expression_keeps_later_import("input relation Bad(x: u32) primary key (x) (\nimport foo", &[("D-REL-007", 55, 55)], &[], 0)]
 #[case::unclosed_group_keeps_later_import("input relation Bad(x: u32) primary key (x\nimport foo", &[("unclosed", 52, 52)], &[], 0)]
 #[case::missing_group_keeps_later_relation("input relation Bad(x: u32) primary key\noutput relation Good(y: u32)", &[("D-REL-007", 39, 45)], &["Good"], 0)]
+#[case::unclosed_expression_does_not_leak_rule("input relation Bad(x: u32) primary key (x) (\n  foo(y) :- bar(y).", &[("D-REL-007", 64, 64)], &[], 0)]
 #[case::compatibility_keyword_expression("input relation R(x: u32) primary key (x) FlatMap\noutput relation S(x: u32)", &[], &["R", "S"], 0)]
 #[case::malformed_output_clause("output R(id: u32) primary key (Foo) Foo.x\noutput S(id: u32)", &[("D-REL-007", 31, 34)], &["S"], 0)]
 #[case::malformed_bracket_clause("input R[u32] primary key (Foo) Foo.x\noutput S(id: u32)", &[("D-REL-007", 26, 29)], &["S"], 0)]

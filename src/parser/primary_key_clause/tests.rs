@@ -310,8 +310,13 @@ fn binder_group_matches_the_token_label_oracle() {
             }
             (oracle_expected, parser_actual) => {
                 panic!(
-                    "unexpected classification for {src:?}: {oracle_expected:?} vs \
-                     {parser_actual:?}"
+                    concat!(
+                        "unexpected classification for {src:?}: {oracle_expected:?} vs ",
+                        "{parser_actual:?}"
+                    ),
+                    src = src,
+                    oracle_expected = oracle_expected,
+                    parser_actual = parser_actual
                 );
             }
         }
