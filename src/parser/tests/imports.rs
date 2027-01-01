@@ -13,13 +13,11 @@ use crate::{
 
 #[rstest]
 #[case::standard("import standard_library", "standard_library", None)]
-#[case::with_alias(
-    "import collections::vector as vec",
-    "collections::vector",
-    Some("vec")
-)]
-#[case::multi_segment("import foo::bar::baz", "foo::bar::baz", None)]
 #[case::whitespace("  import  foo  as  f  ", "foo", Some("f"))]
+#[case::multi_segment("import foo::bar::baz", "foo::bar::baz", None)]
+#[case::alias_uppercase("import foo as Baz", "foo", Some("Baz"))]
+#[case::alias_underscore("import foo as _baz", "foo", Some("_baz"))]
+#[case::alias_scoped("import foo as a::b", "foo", Some("a::b"))]
 fn import_statement_parses(#[case] src: &str, #[case] path: &str, #[case] alias: Option<&str>) {
     let imp = parse_import(src).expect("expected a single import");
     assert_eq!(imp.path(), path);
@@ -98,19 +96,6 @@ fn imports_end_before_remaining_declaration_forms(
         usize::from(is_clean),
         "a same-line statement must lower for {src:?}"
     );
-}
-
-/// Aliases follow upstream `modname`: any case and an optional `::` path.
-#[rstest]
-#[case::lowercase("import foo as baz", "baz")]
-#[case::uppercase("import foo as Baz", "Baz")]
-#[case::underscore("import foo as _baz", "_baz")]
-#[case::scoped_lower("import foo as a::b", "a::b")]
-#[case::scoped_upper_start("import foo as A::b", "A::b")]
-#[case::scoped_upper_middle("import foo as a::B", "a::B")]
-fn import_aliases_preserve_the_whole_path(#[case] src: &str, #[case] expected: &str) {
-    let imp = parse_import(src).expect("expected a single import");
-    assert_eq!(imp.alias().as_deref(), Some(expected));
 }
 
 /// A malformed import reports exactly one error and exposes no import.

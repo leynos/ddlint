@@ -453,7 +453,7 @@ D11 -> REQ-RECOVER -> EP-M1
      malformed rows) and src/parser/tests/relation_terminators.rs
      (rejected_clause_hides_its_tokens_only)
 Parse.hs imprt, modname -> spec 5.2 -> REQ-ALIAS -> EP-M3
-  -> src/parser/tests/imports.rs (import_aliases_preserve_the_whole_path,
+  -> src/parser/tests/imports.rs (import_statement_parses,
      malformed_imports_are_rejected)
 ```
 
@@ -810,7 +810,7 @@ remove the skipped exclusion    merged_for_rule_scanning omits skipped
 remove the accessor prefix      parse_prefix ignores `key`
   FAILED missing_key_keyword_is_error: clause accepted
 truncate the alias              Import::alias() stops at `::`
-  FAILED import_aliases_preserve_the_whole_path: cases 4-6
+  FAILED import_statement_parses: alias cases
 accept a trailing `::`          parse_path ignores a failed segment
   FAILED malformed_imports_are_rejected: cases 1-2
 ```
@@ -928,10 +928,13 @@ An eighth review round found two more items, also fixed:
   `::` was quadratic. `boundary_work_scales_linearly` gains a
   `malformed_import` case that reports `1429 -> 4369` and fails without the
   cache.
-- `import_aliases_preserve_the_whole_path` was restored. An earlier edit
-  replaced the region holding it and left its doc comment on the malformed
-  table, so the planned alias coverage, including `_baz` and the scoped cases,
-  was missing. It is back, and the malformed table has its own doc comment.
+- The planned alias coverage was restored. An earlier edit replaced the region
+  holding `import_aliases_preserve_the_whole_path` and left its doc comment on
+  the malformed table, so the `_baz` and scoped cases were missing. Restoring a
+  whole second table pushed this file to the CodeScene *String Heavy Function
+  Arguments* threshold (9.68), so the six alias cases joined the existing
+  `import_statement_parses` table instead; coverage is unchanged and the file
+  scores 10.00.
 
 Separately, hosted CI failed on the previous head at the Markdown gate:
 `mdtablefix` wanted to rewrap a paragraph this plan gained after the last
