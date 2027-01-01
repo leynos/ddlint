@@ -19,11 +19,13 @@ use crate::{
 pub(crate) fn parse_top_level_statements(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
+    ignored: &[Span],
 ) -> Vec<TopLevelStatement> {
     let significant = significant_tokens(tokens);
     let mut scan = PreScan {
         tokens: &significant,
         src,
+        ignored,
         statements: Vec::new(),
         index: 0,
         depth: 0,
@@ -38,6 +40,8 @@ pub(crate) fn parse_top_level_statements(
 struct PreScan<'a> {
     tokens: &'a [(SyntaxKind, Span)],
     src: &'a str,
+    /// Rejected text the prescan must not read as nesting.
+    ignored: &'a [Span],
     statements: Vec<TopLevelStatement>,
     index: usize,
     depth: usize,
@@ -53,6 +57,9 @@ impl PreScan<'_> {
             #[cfg(test)]
             super::super::test_support::record_visit();
             let boundary = self.take_boundary();
+            if self.skip_ignored(span.clone()) {
+                continue;
+            }
             if self.is_statement_start(kind, boundary) {
                 self.read_statement(span);
                 self.rule_state = OpenRule::default();
@@ -62,6 +69,28 @@ impl PreScan<'_> {
             self.track_depth(kind);
             self.index += 1;
         }
+    }
+
+    /// Step over rejected text, restarting at depth zero.
+    ///
+    /// Rejected text belongs to no construct, and the delimiter that broke it
+    /// may be unmatched. Reading it as nesting would hide every later
+    /// statement.
+    fn skip_ignored(&mut self, span: Span) -> bool {
+        let Some(range) = self
+            .ignored
+            .iter()
+            .find(|range| range.start <= span.start && span.start < range.end)
+        else {
+            return false;
+        };
+        self.index = self
+            .tokens
+            .partition_point(|(_, token)| token.end <= range.end);
+        self.depth = 0;
+        self.rule_state = OpenRule::default();
+        self.after_statement = false;
+        true
     }
 
     /// Whether this token starts a top-level statement.
@@ -127,10 +156,14 @@ impl PreScan<'_> {
             .tokens
             .partition_point(|(_, token)| token.end <= end)
             .max(self.index + 1);
+        self.after_statement = statement.tree.is_some();
         if statement.tree.is_none() {
             self.index = recovery_index(self.tokens, self.src, self.index);
+            // A failed statement gives no trustworthy delimiter depth: the
+            // token that broke it may be an unmatched opener. Restart at depth
+            // zero so a later top-level `for` is still found.
+            self.depth = 0;
         }
-        self.after_statement = statement.tree.is_some();
     }
 
     /// Track bracket depth so a nested `for` is not a top-level statement.

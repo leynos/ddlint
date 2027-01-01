@@ -143,7 +143,13 @@ fn finish_statement(
     )))
 }
 
-/// Return whether `kind` starts a top-level declaration or its attribute.
+/// Return whether `kind` starts a top-level declaration, its attribute, or a
+/// top-level statement.
+///
+/// Upstream's `decl` accepts an import followed by any declaration on the same
+/// line, including the legacy `typedef` keyword (reserved-token validation
+/// rejects it later) and a top-level `for` statement. Recognizing these keeps
+/// the import valid while the following construct reports its own error.
 const fn starts_declaration(kind: SyntaxKind) -> bool {
     matches!(
         kind,
@@ -152,6 +158,8 @@ const fn starts_declaration(kind: SyntaxKind) -> bool {
             | SyntaxKind::K_EXTERN
             | SyntaxKind::K_FUNCTION
             | SyntaxKind::K_TYPE
+            | SyntaxKind::K_TYPEDEF
+            | SyntaxKind::K_FOR
             | SyntaxKind::K_TRANSFORMER
             | SyntaxKind::K_INPUT
             | SyntaxKind::K_OUTPUT

@@ -11,7 +11,6 @@ use crate::{Span, SyntaxKind};
 /// A balanced binder group holding exactly one lowercase binder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BinderGroup {
-    /// Precise span of the binder name.
     pub(crate) binder: Span,
     pub(crate) close: Span,
     pub(crate) next: usize,
@@ -21,23 +20,17 @@ pub(crate) struct BinderGroup {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BinderFault {
     /// No `(` appears where the group must start.
-    MissingOpen {
-        /// Span of the offending token, or the end of input.
-        anchor: Span,
-        next: usize,
-    },
+    MissingOpen { anchor: Span, next: usize },
     /// The group never closes before the end of input.
     Unclosed,
     /// A balanced group that is not exactly one identifier.
     Malformed {
-        /// Diagnostic anchor: the group's opening `(`.
         anchor: Span,
         close: Span,
         next: usize,
     },
     /// A balanced group with one identifier whose name is not lowercase.
     NonLc {
-        /// Diagnostic anchor: the binder itself.
         anchor: Span,
         close: Span,
         next: usize,

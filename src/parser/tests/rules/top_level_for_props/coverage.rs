@@ -45,7 +45,7 @@ fn assert_tokens_covered(source: &str) -> Result<(), String> {
         return Err(format!("source {source:?} reported {:?}", parsed.errors()));
     }
     let tokens = crate::tokenize_with_trivia(source);
-    let statements = crate::parser::expression::parse_top_level_statements(&tokens, source);
+    let statements = crate::parser::expression::parse_top_level_statements(&tokens, source, &[]);
     let node_ranges: Vec<crate::Span> = parsed
         .root()
         .syntax()

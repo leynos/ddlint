@@ -69,6 +69,25 @@ fn adjacent_declarations_do_not_invalidate_the_import(#[case] src: &str, #[case]
     assert_eq!(paths, imports, "unexpected imports for {src:?}");
 }
 
+/// An import ends before the remaining upstream forms.
+///
+/// Upstream `decl` admits the legacy `typedef` keyword (reported later) and a
+/// top-level `for` after an import, so `foo` stays a valid import in both.
+#[rstest]
+#[case::legacy_typedef("import foo typedef T = u32", false)]
+#[case::for_statement("import foo for (A(a)) B(a)", true)]
+fn imports_end_before_remaining_declaration_forms(#[case] src: &str, #[case] is_clean: bool) {
+    let parsed = parse(src);
+    let paths: Vec<String> = parsed.root().imports().iter().map(Import::path).collect();
+    assert_eq!(paths, ["foo"], "the import must survive in {src:?}");
+    assert_eq!(
+        parsed.errors().is_empty(),
+        is_clean,
+        "unexpected diagnostics for {src:?}: {:?}",
+        parsed.errors()
+    );
+}
+
 /// Aliases follow upstream `modname`: any case and an optional `::` path.
 #[rstest]
 #[case::lowercase("import foo as baz", "baz")]

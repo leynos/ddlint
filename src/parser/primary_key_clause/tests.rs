@@ -205,22 +205,15 @@ fn a_newline_inside_a_comment_makes_the_next_token_later_line() {
 /// One token in the binder-group enumeration alphabet.
 #[derive(Clone, Copy)]
 enum Piece {
-    /// A lowercase identifier.
     Lc(&'static str),
-    /// A capitalized identifier.
     Uc(&'static str),
-    /// The comma separator.
     Comma,
-    /// A block comment.
     Comment,
-    /// The `_` keyword token.
     Underscore,
-    /// The `type` keyword token.
     TypeKeyword,
 }
 
 impl Piece {
-    /// Source text for this token.
     const fn text(self) -> &'static str {
         match self {
             Self::Lc(name) | Self::Uc(name) => name,
@@ -232,7 +225,6 @@ impl Piece {
     }
 }
 
-/// The enumeration alphabet.
 const PIECES: [Piece; 7] = [
     Piece::Lc("a"),
     Piece::Lc("_b"),
@@ -246,11 +238,8 @@ const PIECES: [Piece; 7] = [
 /// Expected classification of one enumerated group.
 #[derive(Debug, PartialEq, Eq)]
 enum Expected {
-    /// A single lowercase binder with this name.
     Lowercase(&'static str),
-    /// A single capitalized binder with this name.
     NonLc(&'static str),
-    /// Anything else.
     Malformed,
 }
 
@@ -333,7 +322,8 @@ fn binder_group_matches_the_token_label_oracle() {
             }
             (oracle_expected, parser_actual) => {
                 panic!(
-                    "unexpected classification for {src:?}: {oracle_expected:?} vs                      {parser_actual:?}"
+                    "unexpected classification for {src:?}: {oracle_expected:?} vs \
+                     {parser_actual:?}"
                 );
             }
         }

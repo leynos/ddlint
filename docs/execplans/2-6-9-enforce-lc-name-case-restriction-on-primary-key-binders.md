@@ -148,6 +148,10 @@ Times come from git commits (UTC) or, without a commit, the date.
 - [x] `EP-M4` case-predicate consolidation.
   (2026-12-11) Implemented: `pattern/mod.rs` and `qualified.rs` use
   `ident_case`; the transformer helper is untouched. Gates pass (2026-12-11).
+- [x] (2027-01-01) Addressed the fourth completeness round: rejected text no
+  longer hides a later top-level statement, and imports end before `typedef` and
+  `for`. Gates pass (`make check-fmt`, `make lint`, `make test`,
+  `make markdownlint`, `make nixie`).
 - [x] (2026-12-31) Merged `main`'s 2.6.10 statement-prescan work and reconciled
   it with the relation scanner: statement boundaries and rejected-range masking
   now compose in one orchestration. All gates pass on the merged tree and the
@@ -294,13 +298,17 @@ Times come from git commits (UTC) or, without a commit, the date.
 Complete (2026-12-11). The shared clause rules, skipped-range recovery,
 `PrimaryKey` API, imports, case-predicate consolidation, tests, and
 documentation are delivered. Final budget, counting `src/` and `tests/` changes
-against the merge-base with `main`: code is 42 files and 1,479 net lines (limit
+against the merge-base with `main`: code is 44 files and 1,446 net lines (limit
 48 files and 1,500 lines); documentation is 14 files and 276 net lines (limit
 16 files and 450 lines); the configuration changes are none. The documentation
 file count includes `AGENTS.md`, whose upstream-fidelity policy earlier plans
 in this series landed. Two redundant accessor tests and one duplicated snapshot
 test were removed while trimming to the code budget; the contract table,
 generated agreement properties, and the BDD features cover the same behaviour.
+The contract table was later made the single home for malformed-clause rows, so
+the overlapping `malformed_key_clauses_are_rejected` and
+`rejected_clause_yields_one_error_and_leaks_no_tokens` tables were folded into
+it, case by case, rather than kept beside it.
 
 Every gate passes: `make check-fmt`; `make lint`, including interrogate,
 Clippy, rustdoc, the Clippy policy proof, Whitaker, spelling, YAML lint, and
@@ -837,6 +845,27 @@ A third review round found two more items, also fixed:
 - The accepted-case scanner property again queries `Relation::primary_key` on
   the relation the parser produced and asserts its binder name, so a truncated
   accepted relation cannot pass both agreement properties.
+
+A fourth review round found two more items, also fixed:
+
+- A rejected clause no longer hides a later top-level statement. The relation
+  scanner reports the range it rejected; the statement prescan steps over that
+  range and restarts at depth zero, because the token that broke the clause can
+  be an unmatched opener. Regression:
+  `rejected_clause_preserves_a_later_top_level_for`.
+- An import ends before the remaining upstream declaration forms, so the legacy
+  `typedef` keyword and a top-level `for` after an import leave the import
+  valid. Regression: `imports_end_before_remaining_declaration_forms`.
+
+Budget repair (2027-01-01). The fourth-round repairs pushed the code budget to
+1,546 net lines. Two malformed-clause tables in
+`src/parser/tests/relation_terminators.rs` re-tested cases the contract table
+already asserts with codes and byte spans, so their distinct rows (`(x y)`,
+`(x,)` with no expression, the unmatched delimiter before a later relation, and
+`(x.y)` before a rule) were added to the contract table and both tables were
+then removed. The budget is 1,446 lines in 44 files; the
+`relation_terminators.rs` module now covers statement boundaries and rejection
+leakage only, and `custom_error_messages` went with its last caller.
 
 Process deviation (2026-12-11). The assessment observed that the milestones
 landed as one commit rather than one gated commit per milestone. The evidence

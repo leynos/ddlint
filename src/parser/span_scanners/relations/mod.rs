@@ -93,8 +93,9 @@ pub(crate) struct RelationScan {
 
 /// Extract relation declaration spans without statement boundaries.
 ///
-/// Test helper for [`collect_relation_spans_with_boundaries`].
-#[cfg(test)]
+/// The orchestration calls this first, only for the rejected ranges, so the
+/// statement prescan can step over text it cannot parse; it then repeats the
+/// scan with those statements as boundaries.
 pub(crate) fn collect_relation_spans(tokens: &[(SyntaxKind, Span)], src: &str) -> RelationScan {
     collect_relation_spans_with_boundaries(tokens, src, &[])
 }

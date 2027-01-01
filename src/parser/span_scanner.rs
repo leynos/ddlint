@@ -11,11 +11,13 @@ use super::{
     expression::{TopLevelStatement, parse_top_level_statements},
     observability::{ParseObserver, complete_attempt},
     span_scanners::{
+        RelationScan,
         collect_apply_spans,
         collect_attribute_spans,
         collect_function_spans,
         collect_import_spans,
         collect_index_spans,
+        collect_relation_spans,
         collect_relation_spans_with_boundaries,
         collect_rule_spans,
         collect_transformer_spans,
@@ -56,16 +58,26 @@ pub(super) fn parse_tokens_full(
     src: &str,
     observer: &dyn ParseObserver,
 ) -> TokenScan {
-    let statements = parse_top_level_statements(tokens, src);
-    let statement_errors: Vec<chumsky::error::Simple<SyntaxKind>> = statements
-        .iter()
-        .flat_map(|statement| statement.diagnostics.iter().cloned())
-        .collect();
+    // The relation scan runs first: its rejected ranges hide their tokens from
+    // the other declaration scanners, and the statement prescan steps over them
+    // because its forward read cannot recover from rejected text. The scan then
+    // repeats with the statements as boundaries, so a declaration that follows
+    // a statement on the same line is still found. Only the second scan is
+    // observed, so the categories and diagnostics are reported once.
+    let skipped = collect_relation_spans(tokens, src).skipped;
+    let statements = parse_top_level_statements(tokens, src, &skipped);
     let statement_spans: Vec<Span> = statements
         .iter()
         .map(|statement| statement.span.clone())
         .collect();
-    let scanned = scan_non_rule_spans(tokens, src, observer, &statement_spans);
+    let relations = observe_relation_scan(observer, || {
+        collect_relation_spans_with_boundaries(tokens, src, &statement_spans)
+    });
+    let statement_errors = statements
+        .iter()
+        .flat_map(|statement| statement.diagnostics.iter().cloned())
+        .collect();
+    let scanned = scan_masked_spans(tokens, src, observer, relations);
     let excluded_spans = scanned.merged_for_rule_scanning();
     let rule_scan = observe_rule_scan(observer, || {
         collect_rule_spans(tokens, src, &excluded_spans, &statements)
@@ -163,30 +175,26 @@ impl NonRuleScanResults {
     }
 }
 
-fn scan_non_rule_spans(
+/// Scan every other category over a view with the rejected ranges masked, then
+/// splice the relation scan's own results and errors back in.
+///
+/// `relations` was scanned before the prescan ran; its observer event is
+/// reported first, and its errors stay in the category order below.
+fn scan_masked_spans(
     tokens: &[(SyntaxKind, Span)],
     src: &str,
     observer: &dyn ParseObserver,
-    statement_spans: &[Span],
+    relations: RelationScan,
 ) -> NonRuleScanResults {
-    // Relations run first so their rejected ranges can hide their own tokens
-    // from the declaration scanners. Observer events are still emitted in the
-    // documented category order below.
-    let relation_scan = observe_relation_scan(observer, || {
-        collect_relation_spans_with_boundaries(tokens, src, statement_spans)
-    });
-    let masked = mask_rejected_ranges(tokens, &relation_scan);
-    let mut scanned = scan_masked_spans(&masked, src, observer, relation_scan.errors);
-    scanned.relations = relation_scan.spans;
-    scanned.skipped = relation_scan.skipped;
+    let masked = mask_rejected_ranges(tokens, &relations);
+    let mut scanned = scan_masked_body(&masked, src, observer, relations.errors);
+    scanned.relations = relations.spans;
+    scanned.skipped = relations.skipped;
     scanned
 }
 
 /// Scan every non-relation category, in documented observability order.
-///
-/// `relation_errors` are spliced in after the typedef category, so diagnostics
-/// keep the same order whether the relation scan runs first or in place.
-fn scan_masked_spans(
+fn scan_masked_body(
     masked: &[(SyntaxKind, Span)],
     src: &str,
     observer: &dyn ParseObserver,
