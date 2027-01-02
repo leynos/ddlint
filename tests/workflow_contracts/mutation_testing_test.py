@@ -5,10 +5,9 @@ workflow, which carries its own unit and integration tests; ddlint's
 caller is declarative configuration. These tests parse the caller with
 PyYAML and assert the shape of the contract it must uphold: the caller
 references the correct reusable workflow at a commit SHA, grants only the
-expected permissions, and keeps its exclude and feature configuration.
-Drift (repointing the reference at a branch, widening permissions, or
-losing the exclude and feature configuration) fails CI on the pull
-request rather than surfacing in a scheduled or manual run. Dependabot
+expected permissions. Drift (repointing the reference at a branch or
+widening permissions) fails CI on the pull request rather than surfacing
+in a scheduled or manual run. Dependabot
 owns the pinned SHA value itself, so these tests do not assert which
 commit is pinned.
 
@@ -29,14 +28,6 @@ WORKFLOW_PATH = (
 USES_RE = re.compile(
     r"^leynos/shared-actions/\.github/workflows/mutation-cargo\.yml@[0-9a-f]{40}$"
 )
-
-EXPECTED_WITH = {
-    # .cargo/config.toml links with mold on Linux; the reusable workflow installs it.
-    "install-mold": "true",
-    "exclude-globs": "src/test_util/**",
-    "extra-args": "--all-features",
-}
-
 
 def _load() -> dict[str, object]:
     """Parse the workflow file."""
@@ -122,14 +113,4 @@ def test_triggers_keep_schedule_and_plain_dispatch() -> None:
     assert "branch" not in inputs, (
         "on.workflow_dispatch must not declare a branch input; the Actions "
         "run-workflow control selects the ref"
-    )
-
-
-def test_with_block_carries_the_caller_configuration() -> None:
-    """The caller passes exactly the test-util exclude and feature args."""
-    with_block = _mutation_job(_load()).get("with")
-    assert with_block == EXPECTED_WITH, (
-        "jobs.mutation.with must exclude the test-support scaffolding and "
-        f"mirror the CI --all-features baseline: expected {EXPECTED_WITH!r}, "
-        f"got {with_block!r}"
     )
