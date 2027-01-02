@@ -82,6 +82,7 @@ fn span_builder_failure_reports_diagnostic_after_existing_errors() {
             imports: Vec::new(),
             typedefs: Vec::new(),
             relations: vec![2..4, 1..3],
+            skipped: Vec::new(),
             indexes: Vec::new(),
             functions: Vec::new(),
             transformers: Vec::new(),

@@ -26,10 +26,7 @@ use super::{
 use crate::{
     Parsed,
     parse,
-    parser::{
-        ast::{PrimaryKey, PrimaryKeyExpression},
-        expression::parse_expression,
-    },
+    parser::{ast::PrimaryKey, expression::parse_expression},
 };
 
 /// Diagnostic messages of `parsed`, without spans.
@@ -82,23 +79,21 @@ fn check_agreement(generated: &GeneratedKey) -> Result<(), TestCaseError> {
         diagnostic_messages(&parsed)
     );
     let key = primary_key_of(&parsed)?;
-    let expected: Vec<&str> = generated.binders.iter().map(String::as_str).collect();
-    prop_assert_eq!(key.binder_names(), expected);
-    let text = key.expression().map(PrimaryKeyExpression::text);
-    prop_assert_eq!(text, generated.expression.as_deref());
-    for binder in key.binders() {
-        prop_assert_eq!(generated.source.get(binder.span()), Some(binder.name()));
-    }
-    if let Some(expression) = key.expression() {
-        prop_assert_eq!(
-            generated.source.get(expression.span()),
-            Some(expression.text())
-        );
-        prop_assert!(
-            expression.span().start > 0,
-            "expression must start after the relation prefix"
-        );
-    }
+    prop_assert_eq!(key.binder().name(), generated.binder.as_str());
+    prop_assert_eq!(
+        generated.source.get(key.binder().span()),
+        Some(generated.binder.as_str())
+    );
+    let expression = key.expression();
+    prop_assert_eq!(expression.text(), generated.expression.as_str());
+    prop_assert_eq!(
+        generated.source.get(expression.span()),
+        Some(expression.text())
+    );
+    prop_assert!(
+        expression.span().start > 0,
+        "expression must start after the relation prefix"
+    );
     Ok(())
 }
 
@@ -106,26 +101,17 @@ fn check_agreement(generated: &GeneratedKey) -> Result<(), TestCaseError> {
 fn check_independence(pair: &IndependencePair) -> Result<(), TestCaseError> {
     let valid = primary_key_of(&parse(&pair.valid_source))?;
     let invalid = primary_key_of(&parse(&pair.invalid_source))?;
-    let expected: Vec<&str> = pair.binders.iter().map(String::as_str).collect();
-    prop_assert_eq!(valid.binder_names(), expected.clone());
-    prop_assert_eq!(invalid.binder_names(), expected);
-    let valid_expression = valid
-        .expression()
-        .ok_or_else(|| TestCaseError::fail("valid arm has no expression"))?;
-    prop_assert!(valid_expression.parse().is_ok());
-    let invalid_expression = invalid
-        .expression()
-        .ok_or_else(|| TestCaseError::fail("invalid arm has no expression"))?;
-    prop_assert!(invalid_expression.parse().is_err());
+    prop_assert_eq!(valid.binder().name(), pair.binder.as_str());
+    prop_assert_eq!(invalid.binder().name(), pair.binder.as_str());
+    prop_assert!(valid.expression().parse().is_ok());
+    prop_assert!(invalid.expression().parse().is_err());
     Ok(())
 }
 
 /// `INV-SHIFT`: expression errors move by exactly the expression's start.
 fn check_shift(generated: &GeneratedKey) -> Result<(), TestCaseError> {
     let key = primary_key_of(&parse(&generated.source))?;
-    let expression = key
-        .expression()
-        .ok_or_else(|| TestCaseError::fail("invalid mutation has no expression"))?;
+    let expression = key.expression();
     // A panic inside a proptest closure bypasses shrinking, so an unexpected
     // success is reported as a `TestCaseError` instead.
     let absolute = expression
@@ -155,9 +141,7 @@ fn check_shift(generated: &GeneratedKey) -> Result<(), TestCaseError> {
 /// `INV-FIDELITY`: the lazy parse agrees with the direct parse.
 fn check_fidelity(generated: &GeneratedKey) -> Result<(), TestCaseError> {
     let key = primary_key_of(&parse(&generated.source))?;
-    let Some(expression) = key.expression() else {
-        return Ok(());
-    };
+    let expression = key.expression();
     let parsed_expression = expression.parse().map_err(|errors| {
         TestCaseError::fail(format!("generated valid expression must parse: {errors:?}"))
     })?;

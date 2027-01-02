@@ -3,7 +3,7 @@
 //! These predicates enforce the parser-side rule that only fully qualified
 //! names with a lowercase terminal segment are parsed as [`Expr::Call`].
 
-use crate::parser::ast::Expr;
+use crate::parser::{ast::Expr, ident_case::is_lc_name};
 
 pub(super) fn is_qualified_function_callee(callee: &Expr) -> bool {
     match callee {
@@ -27,7 +27,7 @@ fn is_qualified_function_name(name: &str) -> bool {
         return false;
     };
 
-    count >= 2 && is_lowercase_identifier_segment(last)
+    count >= 2 && is_lc_name(last)
 }
 
 fn is_identifier_segment(segment: &str) -> bool {
@@ -36,14 +36,5 @@ fn is_identifier_segment(segment: &str) -> bool {
         return false;
     };
     (first == '_' || first.is_ascii_alphabetic())
-        && chars.all(|ch| ch == '_' || ch.is_ascii_alphanumeric())
-}
-
-fn is_lowercase_identifier_segment(segment: &str) -> bool {
-    let mut chars = segment.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    (first == '_' || first.is_ascii_lowercase())
         && chars.all(|ch| ch == '_' || ch.is_ascii_alphanumeric())
 }

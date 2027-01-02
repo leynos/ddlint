@@ -9,7 +9,7 @@ use rstest::fixture;
 #[allow_fixture_expansion_lints]
 #[fixture]
 pub fn input_relation_pk() -> &'static str {
-    "input relation User(user_id: u32, username: string) primary key (user_id)"
+    "input relation User(user_id: u32, username: string) primary key (user_id) user_id.id"
 }
 
 #[allow_fixture_expansion_lints]
@@ -27,7 +27,7 @@ pub fn internal_relation_no_pk() -> &'static str {
 #[allow_fixture_expansion_lints]
 #[fixture]
 pub fn multiline_relation() -> &'static str {
-    "input relation Log(\n    id: u32,\n    message: string\n) primary key (id)\n"
+    "input relation Log(\n    id: u32,\n    message: string\n) primary key (id) id\n"
 }
 
 #[allow_fixture_expansion_lints]

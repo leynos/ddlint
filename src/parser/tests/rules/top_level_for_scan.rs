@@ -1,11 +1,13 @@
 //! Consecutive-statement recovery and scan-work tests.
 //!
 //! These cases parse many statements in sequence, check recovery at a stray
-//! terminator, and use the token-stream visit counter to show that parsing
-//! work grows linearly with the number of statements.
+//! terminator, and use the visit counter to show linear parse work.
+
+use rstest::rstest;
 
 use crate::parser::{
     expression::take_token_visits,
+    parse,
     tests::helpers::{parse_err, parse_ok},
 };
 
@@ -70,4 +72,27 @@ fn a_terminating_dot_before_a_declaration_is_reported() {
         parsed.semantic_rules().is_empty(),
         "a statement with a terminator should lower no rules"
     );
+}
+
+/// Boundary work must stay linear; a prefix search or a per-token re-parse of an
+/// import makes the prescan quadratic.
+#[rstest]
+#[case::no_imports(|n: usize| "A(x) :- B(x).\n".repeat(n), 50, 100, false)]
+#[case::scoped_import(|n: usize| format!("import {} for (A(a)) B(a)", vec!["a"; n].join("::")), 20, 40, false)]
+#[case::malformed_import(|n: usize| format!("import {}:: for (A(a)) B(a)", vec!["a"; n].join("::")), 20, 40, true)]
+fn boundary_work_scales_linearly(
+    #[case] build: fn(usize) -> String,
+    #[case] small_count: usize,
+    #[case] large_count: usize,
+    #[case] is_malformed: bool,
+) {
+    let work = |count: usize| {
+        let source = build(count);
+        let _ = take_token_visits();
+        let parsed = parse(source.as_str());
+        assert_eq!(!parsed.errors().is_empty(), is_malformed, "diagnostics");
+        take_token_visits()
+    };
+    let (small, large) = (work(small_count), work(large_count));
+    assert!(large <= small.max(1) * 3, "work grew: {small} -> {large}");
 }

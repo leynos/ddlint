@@ -25,9 +25,9 @@ use support::{RecordedParseEvent, RecordingParseObserver};
     7..15
 )]
 #[case::bracket_primary_key(
-    "input R[u32] primary key (id)\noutput R(id: u32)",
+    "input R[u32] primary key (id) id\noutput R(id: u32)",
     DiagnosticCode::RelationBracketPrimaryKey,
-    12..29
+    12..32
 )]
 #[case::invalid_bracket_element(
     "input R[]\noutput R(id: u32)",
@@ -35,14 +35,24 @@ use support::{RecordedParseEvent, RecordingParseObserver};
     9..10
 )]
 #[case::primary_key_on_non_input(
-    "output R(id: u32) primary key (id)\noutput S(id: u32)",
+    "output R(id: u32) primary key (id) id\noutput S(id: u32)",
     DiagnosticCode::RelationPrimaryKeyOnNonInput,
-    17..34
+    17..37
 )]
 #[case::malformed_primary_key(
     "input R(id: u32) primary value\noutput R(id: u32)",
     DiagnosticCode::RelationMalformedPrimaryKey,
     25..30
+)]
+#[case::non_lowercase_binder(
+    "input R(id: u32) primary key (Id) Id.x\noutput S(id: u32)",
+    DiagnosticCode::RelationMalformedPrimaryKey,
+    30..32
+)]
+#[case::missing_primary_key_expression(
+    "input R(id: u32) primary key (id)\noutput S(id: u32)",
+    DiagnosticCode::RelationMalformedPrimaryKey,
+    32..33
 )]
 #[case::bracket_wrapped_primary_key(
     "input R(id: u32) [ primary key (id) ]\noutput S(id: u32)",
@@ -98,6 +108,25 @@ fn relation_diagnostics_emit_stable_code_and_span(
     );
 }
 
+/// Assert the relation attempt starts and completes before the other scans.
+fn assert_relation_attempt_precedes_the_other_scanners(events: &[RecordedParseEvent]) {
+    assert!(
+        matches!(
+            events,
+            [
+                RecordedParseEvent::AttemptStarted(DiagnosticCategory::Parser),
+                RecordedParseEvent::AttemptStarted(DiagnosticCategory::Relation),
+                RecordedParseEvent::AttemptCompleted {
+                    category: DiagnosticCategory::Relation,
+                    ..
+                },
+                ..
+            ]
+        ),
+        "the relation attempt must start and complete before other scanners: {events:?}"
+    );
+}
+
 #[test]
 fn valid_parse_attempts_cover_every_parser_category_in_order() {
     let observer = RecordingParseObserver::default();
@@ -106,6 +135,8 @@ fn valid_parse_attempts_cover_every_parser_category_in_order() {
     let parsed = parse_with_observer(source, &observer);
 
     assert_eq!(parsed.errors(), []);
+    let events = observer.events();
+    assert_relation_attempt_precedes_the_other_scanners(&events);
     let started: Vec<_> = observer
         .events()
         .into_iter()
@@ -114,14 +145,16 @@ fn valid_parse_attempts_cover_every_parser_category_in_order() {
             _ => None,
         })
         .collect();
+    // Relations are scanned first so their rejected ranges can hide tokens
+    // from the declaration scanners; every other category keeps its order.
     assert_eq!(
         started,
         vec![
             DiagnosticCategory::Parser,
+            DiagnosticCategory::Relation,
             DiagnosticCategory::Attribute,
             DiagnosticCategory::Import,
             DiagnosticCategory::Typedef,
-            DiagnosticCategory::Relation,
             DiagnosticCategory::Index,
             DiagnosticCategory::Function,
             DiagnosticCategory::Transformer,
@@ -147,10 +180,10 @@ fn valid_parse_attempts_cover_every_parser_category_in_order() {
     assert_eq!(
         completed,
         [
+            DiagnosticCategory::Relation,
             DiagnosticCategory::Attribute,
             DiagnosticCategory::Import,
             DiagnosticCategory::Typedef,
-            DiagnosticCategory::Relation,
             DiagnosticCategory::Index,
             DiagnosticCategory::Function,
             DiagnosticCategory::Transformer,

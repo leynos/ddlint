@@ -4,17 +4,12 @@
 //! role/kind/body/ref forms and rejects invalid primary-key combinations.
 
 use ddlint::{
-    ast::{PrimaryKey, Relation, RelationBody, RelationKind, RelationRole},
+    ast::{Relation, RelationBody, RelationKind, RelationRole},
     parse,
     test_util::{assert_custom_parse_error_contains, assert_no_parse_errors},
 };
 use fixture_lints::allow_fixture_expansion_lints;
 use rstest::{fixture, rstest};
-
-/// Binder names of a primary-key clause as owned strings.
-fn owned_binder_names(key: &PrimaryKey) -> Vec<String> {
-    key.binder_names().into_iter().map(str::to_owned).collect()
-}
 
 #[allow_fixture_expansion_lints]
 #[fixture]
@@ -29,7 +24,7 @@ fn parsed_relation(#[default("")] source: &str) -> Relation {
 
 #[rstest]
 fn canonical_record_relation_preserves_role_kind_and_primary_key(
-    #[with("input stream Orders(id: OrderId) primary key (id)")] parsed_relation: Relation,
+    #[with("input stream Orders(id: OrderId) primary key (id) id")] parsed_relation: Relation,
 ) {
     let relation = parsed_relation;
     assert_eq!(relation.name().as_deref(), Some("Orders"));
@@ -47,8 +42,9 @@ fn canonical_record_relation_preserves_role_kind_and_primary_key(
     assert_eq!(
         relation
             .primary_key()
-            .map(|clause| clause.map(|key| owned_binder_names(&key))),
-        Ok(Some(vec!["id".to_owned()]))
+            .map(|clause| clause.map(|key| key.binder().name().to_owned())),
+        Ok(Some("id".to_owned())),
+        "the canonical input relation should expose its binder"
     );
 }
 
@@ -87,7 +83,7 @@ fn multiline_relation_preamble_parses(
 
 #[test]
 fn bracket_relation_rejects_primary_key() {
-    let parsed = parse("input R[Row] primary key (id)");
+    let parsed = parse("input R[Row] primary key (id) id");
     assert_custom_parse_error_contains(
         parsed.errors(),
         "D-REL-004: bracket-form relations cannot declare a primary key clause",

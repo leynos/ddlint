@@ -358,3 +358,12 @@ in `docs/roadmap.md`:
 - **Keep relational rule-body `for` flattening.** It contradicts the
   expression meaning the same syntax must have, and upstream type inference
   rejects the expression it would become.
+
+## Addendum 2027-01-01: roadmap renumbering for `SF-D11`
+
+The [non-goals](#goals-and-non-goals) text keeps the roadmap numbers it was
+accepted with. Roadmap item 2.6.9 (primary-key clauses and import aliases)
+inserted items 2.6.16 through 2.6.20 ahead of the two `SF-D11` entries, so the
+operator-table work is now roadmap item 2.6.21 and `group_by` extraction is
+2.6.22. Register items 23 and 24, and the decision itself, are unchanged; only
+the roadmap numbers moved.
