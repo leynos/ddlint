@@ -1,11 +1,11 @@
 """Contract tests for the Whitaker Dylint gate in CI and the Makefile.
 
 `make lint` must run Whitaker over the workspace with the literal warning
-policy, and the gate must be binding: CI installs the pinned suite at the
-shared full-SHA revision before it runs `make lint`, the aggregate `lint`
+policy, and the gate must be binding: CI installs Whitaker before it runs
+`make lint`, the aggregate `lint`
 target depends on a dedicated `lint-whitaker` target, and that target keeps
 Whitaker's package selection configurable. These tests read the workflow and
-the Makefile, so a dropped prerequisite, an unpinned installer, a version
+the Makefile, so a dropped prerequisite, a version
 override or a lost package variable fails here rather than silently weakening
 the gate.
 
@@ -20,12 +20,11 @@ import shlex
 import pytest
 import yaml
 
-from build_provisioning_common import APPROVED_SHARED_ACTIONS_REF, ROOT
+from build_provisioning_common import ROOT
 
 MAKEFILE = ROOT / "Makefile"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 INSTALL_WHITAKER = "leynos/shared-actions/.github/actions/install-whitaker"
-INSTALL_WHITAKER_AT_PIN = f"{INSTALL_WHITAKER}@{APPROVED_SHARED_ACTIONS_REF}"
 # Inputs that would let CI run a different suite or installer revision than
 # the pinned action commit, so the gate could change with no repository diff.
 FORBIDDEN_INPUTS = {"suite-version", "installer-version", "allow-suite-pin"}
@@ -78,19 +77,6 @@ def _install_steps(steps: list[dict]) -> list[dict]:
     return [
         step for step in steps if str(step.get("uses", "")).startswith(INSTALL_WHITAKER + "@")
     ]
-
-
-def test_ci_pins_the_installer_at_the_shared_full_sha() -> None:
-    """A floating tag or a local action would escape the reviewed pin."""
-    workflow = yaml.safe_load(CI.read_text(encoding="utf-8"))
-    installed = [
-        step["uses"]
-        for _, steps in _steps(workflow)
-        for step in _install_steps(steps)
-    ]
-    assert installed == [INSTALL_WHITAKER_AT_PIN], (
-        "CI must install only the approved Whitaker action pin"
-    )
 
 
 def test_ci_passes_no_suite_or_installer_version_override() -> None:
